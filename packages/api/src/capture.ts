@@ -24,7 +24,7 @@ const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 
 const isPending = eq(submission.coverState, "pending");
 
-export const assertCaptureBudget = async (db: Database, userId: string) => {
+export const captureUsageToday = async (db: Database, userId: string) => {
   const [usage] = await db
     .select({
       total: sql<number>`coalesce(sum(${captureUsage.captures}), 0)`,
@@ -32,13 +32,18 @@ export const assertCaptureBudget = async (db: Database, userId: string) => {
     })
     .from(captureUsage)
     .where(eq(captureUsage.day, utcDay()));
-  if ((usage?.mine ?? 0) >= CAPTURES_PER_USER_PER_DAY) {
+  return { total: usage?.total ?? 0, mine: usage?.mine ?? 0 };
+};
+
+export const assertCaptureBudget = async (db: Database, userId: string) => {
+  const usage = await captureUsageToday(db, userId);
+  if (usage.mine >= CAPTURES_PER_USER_PER_DAY) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message: `You can send ${CAPTURES_PER_USER_PER_DAY} frontends a day. Send this one tomorrow (UTC).`,
     });
   }
-  if ((usage?.total ?? 0) >= CAPTURES_PER_DAY) {
+  if (usage.total >= CAPTURES_PER_DAY) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message:

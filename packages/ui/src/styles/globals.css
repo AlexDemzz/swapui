@@ -146,10 +146,40 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
+    /* viewport-fit=cover lets the page under the notch in landscape; content stays beside it. */
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
   html {
-    @apply font-sans;
+    @apply font-sans antialiased;
+    /* Controls draw their own pressed state; the gray tap flash would double it. */
+    -webkit-tap-highlight-color: transparent;
   }
+  :where(a, button, [role="button"], [role="tab"], label, summary) {
+    touch-action: manipulation;
+  }
+}
+
+/* Edge-anchored chrome: pb-safe-3 pads 0.75rem, or the home-indicator inset when it is larger. */
+@utility pt-safe-* {
+  padding-block-start: max(
+    calc(var(--spacing) * --value(number)),
+    env(safe-area-inset-top, 0px)
+  );
+}
+
+@utility pb-safe-* {
+  padding-block-end: max(
+    calc(var(--spacing) * --value(number)),
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
+@utility bottom-safe-* {
+  inset-block-end: max(
+    calc(var(--spacing) * --value(number)),
+    env(safe-area-inset-bottom, 0px)
+  );
 }
 
 /* A parent can set --cover-pad, --cover-frame-background, --cover-window-radius and --cover-window-shadow. */
@@ -235,34 +265,57 @@
   }
 }
 
-/* iOS-style bar: a blur under a dark veil, both fading out below it. */
+/*
+ * iOS-style bar: a blur under a dark veil, both fading out below it.
+ * --glass-reach-up stretches the surface up behind the chrome above it, so stacked bars read as
+ * one sheet; --glass-solid sets where the blur starts to fade, and --glass-veil, --glass-veil-end
+ * and --glass-veil-at shape the tint over it.
+ * The layers sit at z-index 0 under positioned children: at -1, Chromium blurs an empty backdrop.
+ */
 @utility header-glass {
   isolation: isolate;
 
-  &::before {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: 0;
-    z-index: -1;
-    block-size: calc(100% + 2.5rem);
-    pointer-events: none;
-    backdrop-filter: blur(18px);
-    mask-image: linear-gradient(to bottom, black 45%, transparent);
+  :where(& > *) {
+    position: relative;
+    z-index: 1;
   }
 
+  &::before,
   &::after {
     content: "";
     position: absolute;
-    inset-inline: 0;
-    inset-block-start: 0;
-    z-index: -1;
-    block-size: calc(100% + 2.5rem);
+    /* Physical sides: in landscape the surface runs under the notch, past the body's safe-area padding. */
+    left: calc(-1 * env(safe-area-inset-left, 0px));
+    right: calc(-1 * env(safe-area-inset-right, 0px));
+    inset-block-start: calc(-1 * var(--glass-reach-up, 0px));
+    z-index: 0;
+    block-size: calc(100% + var(--glass-reach-up, 0px) + 2.5rem);
     pointer-events: none;
+  }
+
+  &::before {
+    backdrop-filter: blur(18px);
+    mask-image: linear-gradient(
+      to bottom,
+      black var(--glass-solid, 45%),
+      transparent
+    );
+  }
+
+  &::after {
     background: linear-gradient(
       to bottom,
-      color-mix(in oklch, var(--background) 60%, transparent),
-      color-mix(in oklch, var(--background) 25%, transparent) 55%,
+      color-mix(
+        in oklch,
+        var(--background) var(--glass-veil, 60%),
+        transparent
+      ),
+      color-mix(
+          in oklch,
+          var(--background) var(--glass-veil-end, 25%),
+          transparent
+        )
+        var(--glass-veil-at, 55%),
       transparent
     );
   }
@@ -294,5 +347,25 @@
 
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* The build page's dock on phones keeps its controls clear of the home indicator and the notch; the page scrolls clear of the dock. */
+@theme {
+  --spacing-build-dock: calc(12rem + env(safe-area-inset-bottom, 0px));
+}
+
+@utility build-dock {
+  padding-block: 0.5rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  box-shadow:
+    0 -1px 0 oklch(0 0 none / 0.06),
+    0 -12px 32px -16px oklch(0 0 none / 0.35);
+
+  @variant dark {
+    box-shadow:
+      0 -1px 0 oklch(1 0 none / 0.06),
+      0 -12px 32px -16px oklch(0 0 none / 0.6);
   }
 }

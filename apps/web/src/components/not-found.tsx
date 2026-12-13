@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 
 export const NotFound = () => (
   <main className="flex flex-1 flex-col">
-    <Empty className="min-h-[60vh]">
+    <Empty className="min-h-[60svh]">
       <EmptyHeader>
         <h1
           data-slot="empty-title"

@@ -48,7 +48,10 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
+      },
       {
         title: matches.some(
           (match) => match.status === "notFound" || match._notFound

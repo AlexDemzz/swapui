@@ -50,8 +50,8 @@ const SecurityPage = () => {
   ].filter((tag) => tag !== null);
 
   return (
-    <main className="max-w-page mx-auto grid w-full flex-1 gap-12 px-4 pt-10 pb-24 sm:px-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="flex min-w-0 flex-col gap-6">
+    <main className="max-w-page mx-auto grid w-full flex-1 content-start gap-x-12 gap-y-8 px-4 pt-10 pb-24 sm:px-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -83,10 +83,9 @@ const SecurityPage = () => {
           <h1 className="text-3xl font-medium tracking-tight text-balance">
             {item.title}
           </h1>
-          <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <CheckBadge status={overall} />
-            Checked automatically when it was listed, on{" "}
-            {formatDay(item.addedAt)}
+            <span>Checked automatically on {formatDay(item.addedAt)}</span>
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -99,20 +98,23 @@ const SecurityPage = () => {
             </Badge>
           ))}
         </div>
-        <section aria-labelledby="analysis" className="bg-card rounded-2xl">
-          <div className="px-4 py-3">
-            <SectionLabel id="analysis" level={2}>
-              Full analysis
-            </SectionLabel>
-          </div>
-          <ul className="flex flex-col gap-5 px-4 py-5">
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">
+        <section
+          aria-labelledby="analysis"
+          className="bg-card flex flex-col gap-5 rounded-2xl p-4 sm:p-5"
+        >
+          <SectionLabel id="analysis" level={2}>
+            Full analysis
+          </SectionLabel>
+          <ul className="flex flex-col gap-5">
             {checks.map((check) => (
               <li
                 key={check.id}
                 id={check.id}
                 className="flex scroll-mt-24 flex-col gap-1.5"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-sm font-medium">{check.name}</span>
                   <CheckBadge status={check.status} />
                 </div>
@@ -131,7 +133,7 @@ const SecurityPage = () => {
       </div>
       <aside
         aria-labelledby="audit-metadata"
-        className="flex flex-col gap-5 lg:pt-32"
+        className="flex flex-col gap-5 lg:pt-5"
       >
         <SectionLabel id="audit-metadata" level={2}>
           Audit metadata

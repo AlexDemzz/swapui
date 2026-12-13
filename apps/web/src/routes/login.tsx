@@ -1,3 +1,4 @@
+import { FieldError } from "@swapui/ui/components/field";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -5,21 +6,30 @@ import { SocialSignIn } from "@/components/social-sign-in";
 import { SITE_NAME } from "@/lib/frontends";
 
 const LoginPage = () => {
-  const { redirect = "/" } = Route.useSearch();
+  const { redirect = "/", error } = Route.useSearch();
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main className="flex flex-1 justify-center px-4 pt-10 pb-16 sm:items-center">
       <div className="flex w-full max-w-sm flex-col gap-8">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-medium tracking-tight">
             Log in to {SITE_NAME}
           </h1>
           <p className="text-muted-foreground text-sm/relaxed">
-            You only need an account to share or manage a frontend. Browsing and
-            installing work without one.
+            You only need an account to share a frontend or manage your
+            listings. Browsing and installing work without one.
           </p>
         </div>
-        <SocialSignIn redirect={redirect} />
+        <div className="flex flex-col gap-3">
+          {error ? (
+            <FieldError>
+              {error === "access_denied"
+                ? "Log in cancelled. Pick an account to try again."
+                : "Unable to log in with that account. Try again."}
+            </FieldError>
+          ) : null}
+          <SocialSignIn redirect={redirect} />
+        </div>
       </div>
     </main>
   );
@@ -32,6 +42,7 @@ export const Route = createFileRoute("/login")({
       .regex(/^\/(?!\/)/u)
       .optional()
       .catch(undefined),
+    error: z.string().optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: `Log in · ${SITE_NAME}` }] }),
   component: LoginPage,

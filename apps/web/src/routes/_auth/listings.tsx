@@ -95,8 +95,8 @@ const LinkGithub = () => {
       <EmptyHeader>
         <EmptyTitle>Link your GitHub account</EmptyTitle>
         <EmptyDescription>
-          A listing belongs to the GitHub account that published it. Link yours
-          to edit or remove your listings.
+          A listing belongs to the GitHub account that owns its repository. Link
+          that account to edit or remove your listings.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -154,7 +154,7 @@ const RemoveListing = ({ item }: { item: Listing }) => {
           <DialogTitle>Remove {item.title}?</DialogTitle>
           <DialogDescription>
             It leaves the catalog at once and{" "}
-            <code>
+            <code className="whitespace-nowrap">
               {CLI} use {item.slug}
             </code>{" "}
             stops working. You can&apos;t undo this.
@@ -396,8 +396,8 @@ const ListingsPage = () => {
             <EmptyHeader>
               <EmptyTitle>No listings yet</EmptyTitle>
               <EmptyDescription>
-                Frontends you publish from your GitHub account show up here once
-                they&apos;re in the catalog.
+                Frontends from repositories your GitHub account owns show up
+                here once they&apos;re listed.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
@@ -414,16 +414,18 @@ const ListingsPage = () => {
 
   return (
     <main className="max-w-page mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-10 pb-20 *:max-w-3xl sm:px-5">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="text-2xl font-medium tracking-tight">Your listings</h1>
-        <Button
-          shape="pill"
-          size="xl"
-          variant="secondary"
-          render={<Link to="/submit" />}
-        >
-          Submit a frontend
-        </Button>
+        {githubLinked && listings.length === 0 ? null : (
+          <Button
+            shape="pill"
+            size="xl"
+            variant="secondary"
+            render={<Link to="/submit" />}
+          >
+            Share your frontend
+          </Button>
+        )}
       </div>
       {content()}
     </main>

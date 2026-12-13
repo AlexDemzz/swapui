@@ -67,7 +67,14 @@ const AccountMenu = ({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button shape="pill" variant="ghost" size="icon-lg" />}
+        render={
+          <Button
+            shape="pill"
+            variant="ghost"
+            size="icon-lg"
+            className="relative after:absolute after:-inset-1"
+          />
+        }
         aria-label="Account"
       >
         <Avatar>
@@ -88,7 +95,9 @@ const AccountMenu = ({
             <HugeiconsIcon icon={SentIcon} strokeWidth={2} />
             Submissions
             {inReview > 0 ? (
-              <DropdownMenuShortcut>{inReview} in review</DropdownMenuShortcut>
+              <DropdownMenuShortcut>
+                {inReview} in progress
+              </DropdownMenuShortcut>
             ) : null}
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link to="/listings" />}>
@@ -141,7 +150,10 @@ export const SiteHeader = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
 
   return (
-    <header className="header-glass sticky top-0 z-30">
+    <header
+      data-site-header
+      className="header-glass pt-safe-0 sticky top-0 z-30"
+    >
       <div className="max-w-page mx-auto flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-5">
         <Link
           to="/"

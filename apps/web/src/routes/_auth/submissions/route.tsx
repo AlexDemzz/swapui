@@ -1,3 +1,5 @@
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { submissionStatuses } from "@swapui/db/catalog-values";
 import { Button } from "@swapui/ui/components/button";
 import {
@@ -68,8 +70,7 @@ const EmptySubmissions = ({ status }: { status?: Exclude<Tab, "all"> }) => {
       <EmptyHeader>
         <EmptyTitle>No submissions yet</EmptyTitle>
         <EmptyDescription>
-          Share a branch of your T3 Code fork. We check it, capture a preview,
-          then list it.
+          Share a frontend and follow its preview here until it&apos;s listed.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -97,16 +98,18 @@ const SubmissionsPage = () => {
   return (
     <main className="max-w-page mx-auto flex w-full flex-1 flex-col px-4 pt-10 pb-20 sm:px-5">
       <div className="flex w-full max-w-3xl flex-col gap-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
-          <Button
-            shape="pill"
-            size="xl"
-            variant="secondary"
-            render={<Link to="/submit" />}
-          >
-            Submit a frontend
-          </Button>
+          {submissions.length > 0 ? (
+            <Button
+              shape="pill"
+              size="xl"
+              variant="secondary"
+              render={<Link to="/submit" />}
+            >
+              Share your frontend
+            </Button>
+          ) : null}
         </div>
         <Tabs
           value={tab}
@@ -131,15 +134,24 @@ const SubmissionsPage = () => {
               <div className="bg-card rounded-2xl p-2">
                 <ItemGroup>
                   {visible.map((item) => (
-                    <Item key={item.id}>
-                      <div className="w-24 shrink-0 overflow-hidden rounded-lg">
+                    <Item
+                      key={item.id}
+                      render={
+                        <Link
+                          to="/submissions/$id"
+                          params={{ id: item.id }}
+                          search={(prev) => prev}
+                        />
+                      }
+                    >
+                      <div className="w-20 shrink-0 overflow-hidden rounded-lg sm:w-28">
                         <CoverFrame
                           state={item.coverState}
                           src={item.coverUrl}
                           queued={capturePhase(item) === "queued"}
                         />
                       </div>
-                      <ItemContent>
+                      <ItemContent className="min-w-0">
                         <ItemTitle>{item.title}</ItemTitle>
                         <ItemDescription>
                           <SubmissionStatusLabel item={item} />
@@ -154,21 +166,12 @@ const SubmissionsPage = () => {
                         </p>
                       </ItemContent>
                       <ItemActions>
-                        <Button
-                          shape="pill"
-                          variant="secondary"
-                          size="xl"
-                          aria-label={`View ${item.title}`}
-                          render={
-                            <Link
-                              to="/submissions/$id"
-                              params={{ id: item.id }}
-                              search={(prev) => prev}
-                            />
-                          }
-                        >
-                          View
-                        </Button>
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          strokeWidth={2}
+                          className="text-muted-foreground size-4"
+                          aria-hidden="true"
+                        />
                       </ItemActions>
                     </Item>
                   ))}

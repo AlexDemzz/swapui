@@ -42,7 +42,7 @@ export const securityChecks = (item: Frontend): SecurityCheck[] => [
     finding:
       filesOutsideWeb(item).length === 0
         ? "Every change sits under apps/web, the part T3 Code swaps when you pick a custom frontend."
-        : `It also changes ${filesOutsideWeb(item).join(", ")}. Read those before you build.`,
+        : `It also changes ${filesOutsideWeb(item).join(", ")}. Read that code before you install it.`,
   },
   {
     id: "pinned",

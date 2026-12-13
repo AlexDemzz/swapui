@@ -25,6 +25,8 @@ import { useRef } from "react";
 import { FrontendCover } from "@/components/frontend-card";
 import { authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
+import { PREVIEW_T3_VERSION, submitAllowance } from "@/lib/submit-rules";
+import type { SubmitAllowance } from "@/lib/submit-rules";
 import { useTRPC } from "@/utils/trpc";
 
 const FeedBackdrop = () => {
@@ -54,17 +56,37 @@ const FeedBackdrop = () => {
   );
 };
 
+const allowanceText = (allowance: SubmitAllowance) => {
+  if (allowance.kind === "daily-limit") {
+    return `You've reached today's limit of ${CAPTURES_PER_USER_PER_DAY} frontends. Send the next one tomorrow (UTC).`;
+  }
+  if (allowance.kind === "in-progress-limit") {
+    return `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`;
+  }
+  return allowance.sentToday > 0
+    ? `You can send ${allowance.leftToday} more today.`
+    : null;
+};
+
+const AllowanceNote = ({ allowance }: { allowance: SubmitAllowance }) => {
+  const text = allowanceText(allowance);
+  return text ? (
+    <p className="text-muted-foreground text-xs/relaxed">{text}</p>
+  ) : null;
+};
+
 const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const mine = useQuery({
-    ...trpc.submission.mine.queryOptions(),
+  const usage = useQuery({
+    ...trpc.submission.allowance.queryOptions(),
     enabled: signedIn,
   });
-  const inReview =
-    mine.data?.filter((item) => item.status === "in-review").length ?? 0;
-  const slotsLeft = Math.max(0, MAX_IN_REVIEW - inReview);
+  const allowance = submitAllowance(
+    usage.data ?? { sentToday: 0, inProgress: 0 }
+  );
+  const blocked = allowance.kind !== "open";
   const create = useMutation(trpc.submission.create.mutationOptions());
   const urlInput = useRef<HTMLInputElement>(null);
 
@@ -76,7 +98,7 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
       try {
         const created = await create.mutateAsync(value);
         await queryClient.invalidateQueries({
-          queryKey: trpc.submission.mine.queryKey(),
+          queryKey: trpc.submission.pathKey(),
         });
         toast.success("Checks passed", {
           description: `We're building ${created.title} and generating its preview.`,
@@ -92,6 +114,9 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
           errorMap: { onSubmit: { message } },
         }));
         urlInput.current?.focus();
+        await queryClient.invalidateQueries({
+          queryKey: trpc.submission.allowance.queryKey(),
+        });
       }
     },
   });
@@ -103,7 +128,7 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
         event.preventDefault();
         form.handleSubmit();
       }}
-      className="flex flex-col gap-8"
+      className="flex flex-col gap-6"
     >
       <FieldGroup>
         <form.Field name="url">
@@ -138,9 +163,8 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
                   />
                 </InputGroup>
                 <FieldDescription id={descriptionId}>
-                  A branch of your fork of pingdotgg/t3code, a .patch or .diff
-                  file, or a folder that holds one. We check it only changes
-                  apps/web and leaves the server and the desktop app alone.
+                  A branch of your pingdotgg/t3code fork, or .patch or .diff
+                  files that change apps/web, or a folder holding them.
                 </FieldDescription>
                 {invalid ? (
                   <FieldError id={errorId} errors={field.state.meta.errors} />
@@ -150,11 +174,7 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
           }}
         </form.Field>
       </FieldGroup>
-      <p className="text-muted-foreground text-xs/relaxed">
-        No need for a screenshot: we build your frontend, capture the screens it
-        changes and make the card image ourselves. A frontend.json can name it
-        with a title and a description.
-      </p>
+      {signedIn ? <AllowanceNote allowance={allowance} /> : null}
       <div className="flex items-center justify-between gap-3">
         <Button
           shape="pill"
@@ -168,20 +188,15 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
         {signedIn ? (
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(isSubmitting) => (
-              <div className="flex items-center gap-3">
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {slotsLeft} of {MAX_IN_REVIEW} review slots free
-                </span>
-                <Button
-                  shape="pill"
-                  type="submit"
-                  size="xl"
-                  disabled={isSubmitting || slotsLeft === 0}
-                >
-                  {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
-                  {isSubmitting ? "Checking on GitHub" : "Continue"}
-                </Button>
-              </div>
+              <Button
+                shape="pill"
+                type="submit"
+                size="xl"
+                disabled={isSubmitting || blocked}
+              >
+                {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
+                {isSubmitting ? "Checking on GitHub" : "Share frontend"}
+              </Button>
             )}
           </form.Subscribe>
         ) : (
@@ -190,7 +205,7 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
             size="xl"
             render={<Link to="/login" search={{ redirect: "/submit" }} />}
           >
-            Sign in to continue
+            Log in to continue
           </Button>
         )}
       </div>
@@ -203,15 +218,15 @@ const SubmitPage = () => {
 
   return (
     <main className="max-w-page mx-auto grid w-full flex-1 lg:grid-cols-[minmax(0,34rem)_1fr]">
-      <div className="flex flex-col justify-center gap-8 px-5 py-10 sm:px-10 lg:px-16">
+      <div className="flex flex-col gap-8 px-4 pt-10 pb-16 sm:px-10 lg:justify-center lg:px-16">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-medium tracking-tight">
             Share your frontend
           </h1>
-          <p className="text-muted-foreground max-w-[46ch] text-sm/relaxed">
-            Link it on GitHub. We check that it really is a T3 Code frontend,
-            capture a preview of what it changes and list it. You can send{" "}
-            {CAPTURES_PER_USER_PER_DAY} a day.
+          <p className="text-muted-foreground max-w-[46ch] text-sm/relaxed text-pretty">
+            Paste a GitHub link. We build it on T3 Code {PREVIEW_T3_VERSION},
+            capture the preview for you and list your frontend as soon as
+            it&apos;s ready.
           </p>
         </div>
         {isPending ? <Spinner /> : <SubmitForm signedIn={Boolean(session)} />}

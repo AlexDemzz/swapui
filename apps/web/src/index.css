@@ -42,15 +42,42 @@
 
 /* Focus and anchors land below the sticky chrome: the header, plus the feed's filter bar. */
 html {
-  --sticky-chrome: 5rem;
+  overflow-x: clip;
+  --header-height: calc(4rem + env(safe-area-inset-top, 0px));
+  --sticky-chrome: calc(var(--header-height) + 1rem);
   scroll-padding-block-start: var(--sticky-chrome);
 }
 
 html:has([data-sticky-filters]) {
-  --sticky-chrome: 11.5rem;
+  --sticky-chrome: calc(var(--header-height) + 7.5rem);
 
   @media (width >= 40rem) {
-    --sticky-chrome: 9rem;
+    --sticky-chrome: calc(var(--header-height) + 5rem);
+  }
+}
+
+/*
+ * On the feed, the header and the filter bar are one glass sheet with one fade: the bar's
+ * surface reaches up behind the header, which drops its own. It spans the viewport, not the
+ * page column; the root's overflow-x: clip keeps 100vw from adding a horizontal scroll.
+ */
+html:has([data-sticky-filters]) [data-site-header]::before,
+html:has([data-sticky-filters]) [data-site-header]::after {
+  display: none;
+}
+
+[data-sticky-filters] {
+  --glass-reach-up: var(--header-height);
+  --glass-solid: calc(100% - 3rem);
+  /* Tabs and search sit on the sheet, so the tint holds until its edge: muted labels stay legible over dark covers. */
+  --glass-veil: 85%;
+  --glass-veil-end: 85%;
+  --glass-veil-at: var(--glass-solid);
+
+  &::before,
+  &::after {
+    left: calc(50% - 50vw);
+    right: calc(50% - 50vw);
   }
 }
 

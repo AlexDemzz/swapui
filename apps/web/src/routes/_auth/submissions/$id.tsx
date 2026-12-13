@@ -85,7 +85,7 @@ const SubmissionOverlay = () => {
         }
       }}
     >
-      <DialogContent variant="media">
+      <DialogContent variant="media" initialFocus="content">
         <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem] md:items-center md:gap-10">
           <div className="overflow-hidden rounded-3xl">
             <CoverFrame

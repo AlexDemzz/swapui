@@ -3,7 +3,12 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { assertCaptureBudget, countCapture, startCaptures } from "../capture";
+import {
+  assertCaptureBudget,
+  captureUsageToday,
+  countCapture,
+  startCaptures,
+} from "../capture";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
 import {
@@ -20,6 +25,20 @@ export const submissionRouter = router({
       .where(eq(submission.userId, ctx.session.user.id))
       .orderBy(desc(submission.createdAt))
   ),
+
+  allowance: protectedProcedure.query(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const [[pending], usage] = await Promise.all([
+      ctx.db
+        .select({ inReview: count() })
+        .from(submission)
+        .where(
+          and(eq(submission.userId, userId), eq(submission.status, "in-review"))
+        ),
+      captureUsageToday(ctx.db, userId),
+    ]);
+    return { sentToday: usage.mine, inProgress: pending?.inReview ?? 0 };
+  }),
 
   byId: protectedProcedure
     .input(z.object({ id: z.string() }))
@@ -55,7 +74,7 @@ export const submissionRouter = router({
       if ((pending?.inReview ?? 0) >= MAX_IN_REVIEW) {
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",
-          message: `You already have ${MAX_IN_REVIEW} submissions in review. Send another once one is reviewed.`,
+          message: `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`,
         });
       }
 
@@ -84,7 +103,7 @@ export const submissionRouter = router({
       if (duplicate) {
         throw new TRPCError({
           code: "CONFLICT",
-          message: "This frontend is already in review.",
+          message: "This frontend already has a preview in progress.",
         });
       }
 

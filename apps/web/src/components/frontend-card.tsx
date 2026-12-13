@@ -58,7 +58,7 @@ export const FrontendCard = ({
   const named = transitionSlug === item.slug && openSlug !== item.slug;
 
   return (
-    <article className="group/card card-shell has-[a:focus-visible]:ring-ring relative transition-shadow has-[a:focus-visible]:ring-2">
+    <article className="group/card card-shell has-[a:focus-visible]:ring-ring ease-out-strong relative transition duration-150 has-[a:focus-visible]:ring-2 motion-safe:active:scale-[0.99]">
       <div
         data-vt-cover={named ? "" : undefined}
         style={{ "--vt-name": `cover-${item.slug}` } as CSSProperties}

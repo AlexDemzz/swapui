@@ -39,9 +39,7 @@ test("the submissions list shows each state", async ({
   await expect(row(seeded.queued.title)).toBeVisible();
   await expect(row(seeded.failed.title)).toBeHidden();
 
-  await row(seeded.queued.title)
-    .getByRole("link", `View ${seeded.queued.title}`)
-    .tap();
+  await row(seeded.queued.title).tap();
   await expect(browser).toHaveURL(
     `/submissions/${seeded.queued.id}?status=in-review`
   );

@@ -188,7 +188,8 @@ test("a search with no match shows the empty state, and Show everything resets i
   await app.open("/?kind=theme");
   const search = screen.getByRole("searchbox", "Search themes and components");
   await search.fill("zzz-no-such-frontend");
-  await expect(screen.getByText("Nothing matches")).toBeVisible();
+  const empty = screen.getByText("No results for “zzz-no-such-frontend”");
+  await expect(empty).toBeVisible();
   await expect(
     screen.getByRole("region", "Themes and components")
   ).toBeHidden();
@@ -196,7 +197,7 @@ test("a search with no match shows the empty state, and Show everything resets i
   await screen.getByRole("button", "Show everything").tap();
   await expect(browser).toHaveURL("/");
   await expect(search).toHaveValue("");
-  await expect(screen.getByText("Nothing matches")).toBeHidden();
+  await expect(empty).toBeHidden();
   const feed = screen.getByRole("region", "Themes and components");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(

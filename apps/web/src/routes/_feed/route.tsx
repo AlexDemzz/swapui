@@ -99,29 +99,32 @@ const FeedLayout = () => {
     <main className="max-w-page mx-auto w-full flex-1 px-4 pb-16 sm:px-5">
       <div
         data-sticky-filters
-        className="header-glass sticky top-16 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:-mx-5 sm:px-5"
+        className="header-glass sticky top-(--header-height) z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:-mx-5 sm:px-5"
       >
         <h1 className="sr-only">Explore</h1>
-        <Tabs
-          value={search.kind ?? ALL}
-          onValueChange={(next) => {
-            showKind(
-              next === ALL || next === null ? undefined : (next as FeedKind)
-            );
-          }}
-        >
-          <TabsList aria-label="Show" variant="ghost">
-            {kindOptions.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-                <span className="text-muted-foreground tabular-nums">
-                  {counts[option.value]}
-                </span>
-              </TabsTrigger>
-            ))}
-            <TabsIndicator variant="field" />
-          </TabsList>
-        </Tabs>
+        {/* On a phone the tabs get their own row; past its width they scroll instead of clipping. */}
+        <div className="scrollbar-none max-sm:-mx-4 max-sm:-my-1 max-sm:max-w-[calc(100%+2rem)] max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1">
+          <Tabs
+            value={search.kind ?? ALL}
+            onValueChange={(next) => {
+              showKind(
+                next === ALL || next === null ? undefined : (next as FeedKind)
+              );
+            }}
+          >
+            <TabsList aria-label="Show" variant="ghost">
+              {kindOptions.map((option) => (
+                <TabsTrigger key={option.value} value={option.value}>
+                  {option.label}
+                  <span className="text-muted-foreground tabular-nums">
+                    {counts[option.value]}
+                  </span>
+                </TabsTrigger>
+              ))}
+              <TabsIndicator variant="field" />
+            </TabsList>
+          </Tabs>
+        </div>
         <FeedSearch
           query={query}
           onQueryChange={setQuery}
@@ -131,7 +134,7 @@ const FeedLayout = () => {
       <div className="flex flex-col gap-3 pt-3 pb-6">
         {/* Areas only describe components, so they sit as a second tier under "Components". */}
         {(search.kind === "component" || search.area) && areas.length > 0 ? (
-          <div className="-mx-4 scrollbar-none overflow-x-auto px-4 sm:-mx-5 sm:px-5">
+          <div className="-mx-4 -my-1 scrollbar-none overflow-x-auto px-4 py-1 sm:-mx-5 sm:px-5">
             <ToggleGroup
               aria-label="Component area"
               variant="chip"
@@ -174,7 +177,9 @@ const FeedLayout = () => {
       ) : (
         <Empty className="min-h-[50vh]">
           <EmptyHeader>
-            <EmptyTitle>Nothing matches</EmptyTitle>
+            <EmptyTitle className="wrap-anywhere">
+              {search.q ? `No results for “${search.q}”` : "Nothing matches"}
+            </EmptyTitle>
             <EmptyDescription>
               Try a shorter search, or show everything.
             </EmptyDescription>

@@ -27,7 +27,7 @@ const BuildPage = () => {
   }
 
   return (
-    <main className="max-w-page mx-auto flex w-full flex-1 gap-5 px-4 pt-4 pb-52 sm:px-5 lg:pb-10">
+    <main className="max-w-page pb-build-dock mx-auto flex w-full flex-1 gap-5 px-4 pt-4 sm:px-5 lg:pb-10">
       <StepRail
         steps={steps}
         current={current.id}

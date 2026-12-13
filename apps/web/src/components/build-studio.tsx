@@ -72,7 +72,7 @@ const StepBlock = ({
       aria-current={active ? "step" : undefined}
       data-active={active || undefined}
       onClick={onSelect}
-      className="hover:bg-muted/60 data-[active]:bg-muted data-[active]:ring-foreground/15 flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors duration-150 active:scale-98 data-[active]:ring-1 max-lg:w-44 max-lg:shrink-0"
+      className="hover:bg-muted/60 data-[active]:bg-muted data-[active]:ring-foreground/15 ease-out-strong flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition duration-150 active:scale-98 data-[active]:ring-1 max-lg:w-40 max-lg:shrink-0"
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-muted-foreground text-xs">{step.label}</span>
@@ -140,10 +140,11 @@ export const StepRail = ({
           <InstallCommand build={build} />
         </div>
       </aside>
-      <aside className="bg-popover/90 fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-2 backdrop-blur-xl lg:hidden">
+      <aside className="bg-popover/90 build-dock fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 rounded-t-3xl backdrop-blur-xl lg:hidden">
+        {/* The strip bleeds to the screen edges while its first and last steps rest on the gutter; the block padding leaves room for the active ring. */}
         <nav
           aria-label="Build steps"
-          className="flex scrollbar-none gap-1.5 overflow-x-auto"
+          className="-mx-4 flex scroll-px-4 scrollbar-none gap-1.5 overflow-x-auto overscroll-x-contain px-4 py-1"
         >
           {blocks}
         </nav>
@@ -173,7 +174,7 @@ const OptionCard = ({
     aria-pressed={selected}
     onClick={onToggle}
     data-selected={selected || undefined}
-    className="card-shell data-[selected]:ring-primary hover:ring-foreground/15 text-left transition-shadow duration-150 hover:ring-1 active:scale-99 data-[selected]:ring-2"
+    className="card-shell data-[selected]:ring-foreground/40 not-data-[selected]:hover:ring-foreground/15 ease-out-strong max-lg:scroll-mb-build-dock text-start transition duration-150 not-data-[selected]:hover:ring-1 active:scale-99 data-[selected]:ring-2"
   >
     <span className="card-panel block">
       <CoverFrame

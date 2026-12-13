@@ -16,8 +16,8 @@ test("a signed-out visitor is asked to sign in before submitting", async ({
   await expect(
     screen.getByRole("heading", "Share your frontend", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByRole("button", "Continue")).toBeHidden();
-  await screen.getByRole("link", "Sign in to continue").tap();
+  await expect(screen.getByRole("button", "Share frontend")).toBeHidden();
+  await screen.getByRole("link", "Log in to continue").tap();
   await expect(browser).toHaveURL("/login?redirect=%2Fsubmit");
 });
 
@@ -28,13 +28,12 @@ test("submit refuses a link that isn't on GitHub", async ({
   githubUser,
 }) => {
   await app.open("/submit");
-  await expect(screen.getByText("3 of 3 review slots free")).toBeVisible();
   const link = screen.getByLabel("GitHub link");
   await link.fill("https://gitlab.com/someone/t3code/-/tree/my-frontend");
   await expect(screen.getByText(NOT_GITHUB)).toBeVisible();
   await expect(link).toHaveAttribute("aria-invalid", "true");
 
-  await screen.getByRole("button", "Continue").tap();
+  await screen.getByRole("button", "Share frontend").tap();
   await expect(screen.getByText(NOT_GITHUB)).toBeVisible();
   await expect(browser).toHaveURL("/submit");
   expect(submissionCount(githubUser.id)).toBe(0);
@@ -51,13 +50,13 @@ test("submit refuses a GitHub repository that isn't a T3 Code frontend", async (
   await link.fill("https://github.com/sindresorhus/is");
   await expect(link).not.toHaveAttribute("aria-invalid", "true");
 
-  await screen.getByRole("button", "Continue").tap();
+  await screen.getByRole("button", "Share frontend").tap();
   // The server checks the repository on GitHub before it accepts anything.
   await expect(screen.getByText(NOT_A_FRONTEND)).toBeVisible({
     timeout: 30_000,
   });
   await expect(link).toHaveAttribute("aria-invalid", "true");
   await expect(browser).toHaveURL("/submit");
-  await expect(screen.getByRole("button", "Continue")).toBeEnabled();
+  await expect(screen.getByRole("button", "Share frontend")).toBeEnabled();
   expect(submissionCount(githubUser.id)).toBe(0);
 });
