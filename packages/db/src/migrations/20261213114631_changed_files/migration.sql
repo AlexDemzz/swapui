@@ -1,0 +1,1 @@
+ALTER TABLE `frontend` ADD `changed_files` text;

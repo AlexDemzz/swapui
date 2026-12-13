@@ -1,65 +1,74 @@
+@import "@ui-sdk/core/layer.css";
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
 @source "../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.9702 0 0);
+  --foreground: oklch(0.2103 0.0059 285.89);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2103 0.0059 285.89);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.2103 0.0059 285.89);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --secondary: oklch(0.94 0.001 286.375);
+  --secondary-foreground: oklch(0.2103 0.0059 285.89);
+  --muted: oklch(0.9524 0.0013 286.37);
+  --muted-foreground: oklch(0.5517 0.0138 285.94);
+  --accent: oklch(0.9373 0.0013 286.37);
+  --accent-foreground: oklch(0.2103 0.0059 285.89);
+  --destructive: oklch(0.6532 0.2328 25.74);
+  --success: oklch(0.7329 0.1935 150.81);
+  --warning: oklch(0.7819 0.1585 72.33);
+  --border: transparent;
+  --input: transparent;
+  --segment: oklch(1 0 0);
+  --ring: oklch(0.6204 0.195 253.83);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: transparent;
   --sidebar-ring: oklch(0.708 0 0);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.87 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.371 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --background: oklch(0.12 0.005 285.823);
+  --foreground: oklch(0.9911 0 0);
+  --card: oklch(0.2103 0.0059 285.89);
+  --card-foreground: oklch(0.9911 0 0);
+  --popover: oklch(0.2103 0.0059 285.89);
+  --popover-foreground: oklch(0.9911 0 0);
+  --primary: oklch(0.9911 0 0);
+  --primary-foreground: oklch(0.2103 0.0059 285.89);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.9911 0 0);
+  --muted: oklch(0.257 0.0037 286.14);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.2721 0.0024 247.91);
+  --accent-foreground: oklch(0.9911 0 0);
+  --destructive: oklch(0.594 0.1967 24.63);
+  --success: oklch(0.7329 0.1935 150.81);
+  --warning: oklch(0.8203 0.1388 76.34);
+  --border: transparent;
+  --input: transparent;
+  --segment: oklch(0.3964 0.01 285.93);
+  --ring: oklch(0.6204 0.195 253.83);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
@@ -71,11 +80,13 @@
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-border: transparent;
   --sidebar-ring: oklch(0.556 0 0);
 }
 
 @theme inline {
+  --container-page: 87.5rem;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --font-sans: "Inter Variable", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -90,10 +101,13 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-segment: var(--segment);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -108,13 +122,13 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: calc(var(--radius) * 1);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
 }
 
 @layer base {
@@ -122,9 +136,154 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply font-sans bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* A parent can set --cover-pad, --cover-frame-background, --cover-window-radius and --cover-window-shadow. */
+@utility cover-frame {
+  display: grid;
+  padding-block: var(--cover-pad, 7%);
+  padding-inline: var(--cover-pad, 7%);
+  overflow: clip;
+  background-color: var(--cover-frame-background, var(--card));
+}
+
+@utility cover-window {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  min-block-size: 0;
+  border-radius: var(--cover-window-radius, 0.625rem);
+  overflow: clip;
+  background-color: var(--muted);
+  box-shadow: var(
+    --cover-window-shadow,
+    0 1px 2px oklch(0 0 none / 0.3),
+    0 18px 40px -12px oklch(0 0 none / 0.55)
+  );
+
+  & > img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
+
+  &[data-state="pending"] {
+    background: linear-gradient(
+      100deg,
+      var(--muted) 30%,
+      var(--accent) 50%,
+      var(--muted) 70%
+    );
+    background-size: 300% 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-state="pending"] {
+      animation: cover-shimmer 1.6s linear infinite;
+    }
+  }
+}
+
+/*
+ * One curve, no lines: the shell is set apart by its tint alone, the preview by its contrast
+ * with the shell, and the shell's radius is the preview's plus the gap between them, so the
+ * corners stay parallel.
+ */
+@utility card-shell {
+  --shell-pad: 0.375rem;
+  --panel-radius: 1.125rem;
+
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--shell-pad);
+  padding-block-start: var(--shell-pad);
+  border-radius: calc(var(--panel-radius) + var(--shell-pad));
+  background-color: var(--card);
+}
+
+@utility card-panel {
+  --cover-pad: 0px;
+  --cover-window-radius: var(--panel-radius);
+  --cover-window-shadow: none;
+  --cover-frame-background: transparent;
+
+  border-radius: var(--panel-radius);
+  overflow: clip;
+}
+
+@keyframes cover-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* iOS-style bar: a blur under a dark veil, both fading out below it. */
+@utility header-glass {
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    z-index: -1;
+    block-size: calc(100% + 2.5rem);
+    pointer-events: none;
+    backdrop-filter: blur(18px);
+    mask-image: linear-gradient(to bottom, black 45%, transparent);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    z-index: -1;
+    block-size: calc(100% + 2.5rem);
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--background) 60%, transparent),
+      color-mix(in oklch, var(--background) 25%, transparent) 55%,
+      transparent
+    );
+  }
+
+  /* Off at the top of the page, fading in over the first 40px of scroll. Without scroll timelines it stays on. */
+  @supports (animation-timeline: scroll()) {
+    &::before,
+    &::after {
+      opacity: 0;
+      animation: header-glass-in linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 40px;
+    }
+  }
+}
+
+@keyframes header-glass-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A horizontal strip that scrolls by touch or trackpad without showing a scrollbar. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

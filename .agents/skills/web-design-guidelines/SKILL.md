@@ -28,8 +28,7 @@ Source: https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364
 
 SHA-256: `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234`
 
-The file contains all the rules and output format instructions.
-Where it says `$ARGUMENTS`, use the files or pattern the user asked to review.
+The file contains all the rules and output format instructions. Where it says `$ARGUMENTS`, use the files or pattern the user asked to review.
 
 ## Updating the Guidelines
 

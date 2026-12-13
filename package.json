@@ -1,5 +1,5 @@
 {
-  "name": "my-better-t-app",
+  "name": "swapui",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -8,26 +8,30 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm -r dev",
+    "dev:local": "ALCHEMY_LOCAL=1 pnpm -r dev",
     "build": "pnpm -r --if-present build",
     "check-types": "pnpm -r check-types",
     "dev:web": "pnpm --filter web dev:bare",
-    "db:generate": "pnpm --filter @my-better-t-app/db db:generate",
-    "deploy": "pnpm --filter @my-better-t-app/infra deploy",
-    "destroy": "pnpm --filter @my-better-t-app/infra destroy",
+    "db:generate": "pnpm --filter @swapui/db db:generate",
+    "deploy": "pnpm --filter @swapui/infra deploy",
+    "destroy": "pnpm --filter @swapui/infra destroy",
     "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
-    "check": "oxlint && oxfmt --write"
+    "check": "ultracite check",
+    "fix": "ultracite fix"
   },
   "dependencies": {
     "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261207.1",
-    "@my-better-t-app/config": "workspace:*",
+    "@swapui/config": "workspace:*",
+    "@shadcn/lint": "^0.2.5",
     "@types/node": "^26.6.6",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "typescript": "catalog:",
+    "ultracite": "8.3.2",
     "varlock": "catalog:"
   },
   "packageManager": "pnpm@11.0.8"

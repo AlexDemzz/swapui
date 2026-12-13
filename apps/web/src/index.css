@@ -1,1 +1,64 @@
-@import "@my-better-t-app/ui/globals.css";
+@import "@swapui/ui/globals.css";
+
+/* The card's framed preview grows into the detail overlay, and back. */
+[data-vt-cover] {
+  view-transition-name: var(--vt-name);
+}
+
+::view-transition-group(*) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/*
+ * The new page fades in over a still old one. Replacing the UA animations also drops
+ * their plus-lighter blend, which added the two pages and hid the dark backdrop until the end.
+ */
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: page-fade-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* The page fade already brings the dialog in; its own enter animation would run on a second clock. */
+:root:active-view-transition
+  :is([data-slot="dialog-backdrop"], [data-slot="dialog-content"])[data-open] {
+  animation-duration: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-vt-cover] {
+    view-transition-name: none;
+  }
+}
+
+/* Focus and anchors land below the sticky chrome: the header, plus the feed's filter bar. */
+html {
+  --sticky-chrome: 5rem;
+  scroll-padding-block-start: var(--sticky-chrome);
+}
+
+html:has([data-sticky-filters]) {
+  --sticky-chrome: 11.5rem;
+
+  @media (width >= 40rem) {
+    --sticky-chrome: 9rem;
+  }
+}
+
+/* iOS Safari zooms into any field under 16px on focus, and stays zoomed. */
+@media (any-pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
+}

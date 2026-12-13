@@ -1,14 +1,10 @@
-import { protectedProcedure, publicProcedure, router } from "../index";
+import { router } from "../index";
+import { frontendRouter } from "./frontend";
+import { submissionRouter } from "./submission";
 
 export const appRouter = router({
-  healthCheck: publicProcedure.query(() => {
-    return "OK";
-  }),
-  privateData: protectedProcedure.query(({ ctx }) => {
-    return {
-      message: "This is private",
-      user: ctx.session.user,
-    };
-  }),
+  frontend: frontendRouter,
+  submission: submissionRouter,
 });
+
 export type AppRouter = typeof appRouter;

@@ -1,0 +1,101 @@
+import type { AppRouter } from "@swapui/api/routers/index";
+import { frontendAreas } from "@swapui/db/catalog-values";
+import type { inferRouterOutputs } from "@trpc/server";
+import { z } from "zod";
+
+type RouterOutputs = inferRouterOutputs<AppRouter>;
+export type Frontend = RouterOutputs["frontend"]["list"][number];
+export type Submission = RouterOutputs["submission"]["mine"][number];
+
+export const CLI = "npx swapui";
+export const SITE_NAME = "Swapui";
+
+export const feedKinds = ["theme", "component"] as const;
+export type FeedKind = (typeof feedKinds)[number];
+
+export const feedSearchSchema = z.object({
+  q: z.string().optional().catch(undefined),
+  kind: z.enum(feedKinds).optional().catch(undefined),
+  area: z.enum(frontendAreas).optional().catch(undefined),
+});
+
+export type FeedSearch = z.infer<typeof feedSearchSchema>;
+
+export const valueLabels: Record<string, string> = {
+  "whole-ui": "Theme",
+  component: "Component",
+  sidebar: "Sidebar",
+  composer: "Composer",
+  "model-picker": "Model picker",
+  thread: "Thread view",
+  home: "Home and boards",
+  reskin: "Reskin",
+  usage: "Usage and limits",
+  "web-only": "Only apps/web",
+  "web-and-repo": "apps/web and repo files",
+};
+
+export const labelFor = (value: string) => valueLabels[value] ?? value;
+
+export const feedKindOf = (item: Pick<Frontend, "kind">): FeedKind =>
+  item.kind === "whole-ui" ? "theme" : "component";
+
+const matchesQuery = (item: Frontend, query: string | undefined) => {
+  if (!query) {
+    return true;
+  }
+  const needle = query.trim().toLowerCase();
+  return [
+    item.title,
+    item.description,
+    item.authorHandle,
+    labelFor(item.area),
+    labelFor(item.kind),
+  ].some((text) => text.toLowerCase().includes(needle));
+};
+
+export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
+  items.filter(
+    (item) =>
+      matchesQuery(item, search.q) &&
+      (!search.kind || feedKindOf(item) === search.kind) &&
+      (!search.area || item.area === search.area)
+  );
+
+export const areasIn = (items: Frontend[]) =>
+  frontendAreas.filter((area) => items.some((item) => item.area === area));
+
+export const authorUrl = (item: Pick<Frontend, "authorHandle">) =>
+  `https://github.com/${item.authorHandle}`;
+
+export const avatarUrl = (item: Pick<Frontend, "authorHandle">) =>
+  `https://github.com/${item.authorHandle}.png?size=80`;
+
+export const installCommand = (slug: string) => `${CLI} use ${slug}`;
+
+const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const dateFormat = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+});
+
+export const formatDay = (date: Date) => dateFormat.format(date);
+
+export const timeAgo = (date: Date, now = Date.now()) => {
+  const seconds = Math.round((date.getTime() - now) / 1000);
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["day", 86_400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of steps) {
+    if (Math.abs(seconds) >= size) {
+      return relativeTime.format(Math.round(seconds / size), unit);
+    }
+  }
+  return "just now";
+};
+
+export const numberFormat = new Intl.NumberFormat("en", {
+  notation: "compact",
+});

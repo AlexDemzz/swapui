@@ -1,11 +1,18 @@
-import { createAuth as createConfiguredAuth } from "@my-better-t-app/auth";
-import { type Database, createDb } from "@my-better-t-app/db";
+import { createAuth as createConfiguredAuth } from "@swapui/auth";
+import type { SendSignInCode } from "@swapui/auth";
+import { createDb } from "@swapui/db";
+import type { Database } from "@swapui/db";
 
 import { ENV } from "./env.server";
 
-export function getDb(): Database {
-  return createDb(ENV);
-}
-export async function createAuth(database?: Database) {
-  return createConfiguredAuth(ENV, database ?? (await getDb()));
-}
+export const getDb = (): Database => createDb(ENV);
+// No email provider yet: the dev server prints the code, production refuses to sign in by email.
+const sendSignInCode: SendSignInCode = (email, code) => {
+  if (!import.meta.env.DEV) {
+    throw new Error("Email delivery isn't configured.");
+  }
+  console.info(`[auth] sign-in code for ${email}: ${code}`);
+};
+
+export const createAuth = async (database?: Database) =>
+  createConfiguredAuth(ENV, database ?? (await getDb()), sendSignInCode);

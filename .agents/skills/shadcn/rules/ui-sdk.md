@@ -321,12 +321,12 @@ UI SDK's boolean state attributes are empty strings, like `data-selected=""`. sh
 
 Don't import these. Popups render in place, so there is nothing to portal.
 
-| Base UI or Radix part                                     | In UI SDK                                  |
-| --------------------------------------------------------- | ------------------------------------------ |
+| Base UI or Radix part | In UI SDK |
+| --- | --- |
 | `DialogPortal`, `DrawerPortal`, `DropdownMenuPortal`, ... | Not needed. Use the content part directly. |
-| `TooltipProvider`, `DirectionProvider`                    | Not needed.                                |
-| `SelectScrollUpButton`, `SelectScrollDownButton`          | None. The list scrolls.                    |
-| `ToastProvider`, `ToastViewport`, `useToastManager`       | `Toaster`, or `ToastRegion` + `toast()`.   |
-| `useCarousel`                                             | `createCarouselController`.                |
-| `CalendarDayButton`                                       | `CalendarDay`.                             |
-| `sonner`                                                  | The `toast` component.                     |
+| `TooltipProvider`, `DirectionProvider` | Not needed. |
+| `SelectScrollUpButton`, `SelectScrollDownButton` | None. The list scrolls. |
+| `ToastProvider`, `ToastViewport`, `useToastManager` | `Toaster`, or `ToastRegion` + `toast()`. |
+| `useCarousel` | `createCarouselController`. |
+| `CalendarDayButton` | `CalendarDay`. |
+| `sonner` | The `toast` component. |

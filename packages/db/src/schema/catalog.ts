@@ -1,0 +1,129 @@
+import { defineRelationsPart, sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
+
+import {
+  coverStates,
+  frontendAreas,
+  frontendKinds,
+  frontendScopes,
+  submissionStatuses,
+} from "../catalog-values";
+import type { SubmissionCheck } from "../catalog-values";
+import { user } from "./auth";
+
+const createdAt = () =>
+  integer("created_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull();
+
+export const frontend = sqliteTable(
+  "frontend",
+  {
+    slug: text("slug").primaryKey(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    kind: text("kind", { enum: frontendKinds }).notNull(),
+    area: text("area", { enum: frontendAreas }).notNull(),
+    scope: text("scope", { enum: frontendScopes }).notNull(),
+    scopeNote: text("scope_note"),
+    authorHandle: text("author_handle").notNull(),
+    // GitHub's numeric user id: handles change, ids don't. A GitHub sign-in with this id owns the listing.
+    authorGithubId: text("author_github_id"),
+    coverUrl: text("cover_url"),
+    coverState: text("cover_state", { enum: coverStates })
+      .default("placeholder")
+      .notNull(),
+    sourceUrl: text("source_url"),
+    commitSha: text("commit_sha"),
+    builtFor: text("built_for"),
+    changedFiles: text("changed_files", { mode: "json" }).$type<string[]>(),
+    // Diff URLs resolved when the frontend was accepted, so installs don't call the GitHub API.
+    patchUrls: text("patch_urls", { mode: "json" }).$type<string[]>(),
+    installs: integer("installs").default(0).notNull(),
+    addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
+    // Set when the author takes the listing down; it leaves the catalog at once.
+    removedAt: integer("removed_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("frontend_added_at_idx").on(table.addedAt),
+    index("frontend_author_github_id_idx").on(table.authorGithubId),
+  ]
+);
+
+// Two listings whose patches don't apply together on the target T3 Code release.
+// Only conflicts are stored: every other pair is compatible. Slugs are in alphabetical order (a < b).
+export const frontendConflict = sqliteTable(
+  "frontend_conflict",
+  {
+    a: text("a")
+      .notNull()
+      .references(() => frontend.slug, { onDelete: "cascade" }),
+    b: text("b")
+      .notNull()
+      .references(() => frontend.slug, { onDelete: "cascade" }),
+    t3Version: text("t3_version").notNull(),
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.a, table.b] }),
+    index("frontend_conflict_b_idx").on(table.b),
+  ]
+);
+
+export const submission = sqliteTable(
+  "submission",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    owner: text("owner").notNull(),
+    repo: text("repo").notNull(),
+    ref: text("ref").notNull().default(""),
+    path: text("path").notNull().default(""),
+    sourceUrl: text("source_url").notNull().default(""),
+    coverUrl: text("cover_url"),
+    coverState: text("cover_state", { enum: coverStates })
+      .default("pending")
+      .notNull(),
+    title: text("title").notNull(),
+    status: text("status", { enum: submissionStatuses })
+      .default("in-review")
+      .notNull(),
+    check: text("check", { mode: "json" }).$type<SubmissionCheck>().notNull(),
+    reviewerNote: text("reviewer_note"),
+    // When the capture runner took the job; a job older than the timeout counts as failed.
+    captureStartedAt: integer("capture_started_at", { mode: "timestamp_ms" }),
+    // The listing this submission became once its cover was generated.
+    frontendSlug: text("frontend_slug"),
+    createdAt: createdAt(),
+  },
+  (table) => [index("submission_user_id_idx").on(table.userId)]
+);
+
+// Captures started per UTC day and user, for the daily quota and the global budget.
+export const captureUsage = sqliteTable(
+  "capture_usage",
+  {
+    day: text("day").notNull(),
+    userId: text("user_id").notNull(),
+    captures: integer("captures").default(0).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.userId] })]
+);
+
+export const catalogRelations = defineRelationsPart(
+  { user, submission },
+  (r) => ({
+    submission: {
+      user: r.one.user({ from: r.submission.userId, to: r.user.id }),
+    },
+  })
+);

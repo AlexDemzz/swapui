@@ -10,7 +10,7 @@
   "$schema": "https://r2.better-t-stack.dev/schema.json",
   "version": "3.49.6",
   "createdAt": "2026-12-13T10:44:06.363Z",
-  "reproducibleCommand": "pnpm create better-t-stack@latest my-better-t-app --frontend tanstack-start --backend self --runtime none --database sqlite --orm drizzle --api trpc --auth better-auth --payments none --addons oxlint skills --examples none --db-setup d1 --web-deploy cloudflare --server-deploy none --git --package-manager pnpm --install",
+  "reproducibleCommand": "pnpm create better-t-stack@latest swapui --frontend tanstack-start --backend self --runtime none --database sqlite --orm drizzle --api trpc --auth better-auth --payments none --addons oxlint skills --examples none --db-setup d1 --web-deploy cloudflare --server-deploy none --git --package-manager pnpm --install",
   "database": "sqlite",
   "orm": "drizzle",
   "backend": "self",

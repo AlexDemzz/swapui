@@ -1,7 +1,7 @@
-import type { Session } from "@my-better-t-app/auth";
-import type { Database } from "@my-better-t-app/db";
+import type { Session } from "@swapui/auth";
+import type { Database } from "@swapui/db";
 
-export type Context = {
+export interface Context {
   session: Session | null;
   db: Database;
-};
+}

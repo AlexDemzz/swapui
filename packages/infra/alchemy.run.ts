@@ -2,7 +2,13 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import "varlock/auto-load";
+
+const optionalString = (name: string) =>
+  Config.String(name).pipe(Config.withDefault(""));
+const optionalSecret = (name: string) =>
+  Config.Redacted(name).pipe(Config.withDefault(Redacted.make("")));
 
 export const db = Cloudflare.D1.Database("database", {
   migrations: "../../packages/db/src/migrations",
@@ -17,6 +23,13 @@ export const web = Cloudflare.Website.Vite("web", {
     DB: db,
     BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
+    BETTER_AUTH_TRUSTED_ORIGINS: Config.String(
+      "BETTER_AUTH_TRUSTED_ORIGINS"
+    ).pipe(Config.withDefault("")),
+    GITHUB_CLIENT_ID: optionalString("GITHUB_CLIENT_ID"),
+    GITHUB_CLIENT_SECRET: optionalSecret("GITHUB_CLIENT_SECRET"),
+    TWITTER_CLIENT_ID: optionalString("TWITTER_CLIENT_ID"),
+    TWITTER_CLIENT_SECRET: optionalSecret("TWITTER_CLIENT_SECRET"),
   },
   dev: {
     port: 3001,
@@ -26,16 +39,18 @@ export const web = Cloudflare.Website.Vite("web", {
 export type WebEnv = Cloudflare.InferEnv<typeof web>;
 
 export default Alchemy.Stack(
-  "my-better-t-app",
+  "swapui",
   {
     providers: Cloudflare.providers(),
-    state: Cloudflare.state(),
+    state: process.env.ALCHEMY_LOCAL
+      ? Alchemy.localState()
+      : Cloudflare.state(),
   },
-  Effect.gen(function* () {
+  Effect.gen(function* stack() {
     const webWorker = yield* web;
 
     return {
       web: webWorker.url,
     };
-  }),
+  })
 );

@@ -1,5 +1,5 @@
 {
-  "name": "@my-better-t-app/api",
+  "name": "@swapui/api",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -9,14 +9,16 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@my-better-t-app/auth": "workspace:*",
-    "@my-better-t-app/db": "workspace:*",
+    "@swapui/auth": "workspace:*",
+    "@swapui/db": "workspace:*",
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
+    "drizzle-orm": "catalog:",
+    "superjson": "^2.2.7",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@my-better-t-app/config": "workspace:*",
+    "@swapui/config": "workspace:*",
     "typescript": "catalog:"
   }
 }

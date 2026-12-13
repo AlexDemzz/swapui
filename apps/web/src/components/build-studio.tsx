@@ -1,0 +1,287 @@
+import {
+  CommandLineIcon,
+  Search01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@swapui/ui/components/empty";
+import {
+  InputGroup,
+  InputGroupInput,
+} from "@swapui/ui/components/input-group";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+import { buildActions } from "@/lib/build";
+import { THEME_STEP } from "@/lib/build-steps";
+import type { BuildStep } from "@/lib/build-steps";
+import type { Frontend } from "@/lib/frontends";
+import { buildCommand, isTheme } from "@/lib/mix";
+import type { useCurrentBuild } from "@/lib/use-current-build";
+import { useTRPC } from "@/utils/trpc";
+
+import { CopyButton } from "./copy-button";
+import { CoverFrame } from "./cover-frame";
+import { AuthorAvatar } from "./frontend-card";
+
+type CurrentBuild = ReturnType<typeof useCurrentBuild>;
+
+const STOCK_COVER = "/generated/stock.png";
+
+const picksFor = (step: BuildStep, build: CurrentBuild): Frontend[] => {
+  if (step.id === THEME_STEP) {
+    return build.base ? [build.base] : [];
+  }
+  return build.add.filter((item) => item.area === step.id);
+};
+
+const stepValue = (step: BuildStep, picks: Frontend[]) => {
+  const [first] = picks;
+  if (!first) {
+    return step.id === THEME_STEP ? "Stock T3 Code" : "Stock";
+  }
+  return picks.length === 1 ? first.title : `${picks.length} picked`;
+};
+
+const StepBlock = ({
+  step,
+  build,
+  active,
+  onSelect,
+}: {
+  step: BuildStep;
+  build: CurrentBuild;
+  active: boolean;
+  onSelect: () => void;
+}) => {
+  const picks = picksFor(step, build);
+  return (
+    <button
+      type="button"
+      // On phones the steps scroll sideways: keep the current one in view.
+      ref={
+        active
+          ? (node) =>
+              node?.scrollIntoView({ block: "nearest", inline: "nearest" })
+          : undefined
+      }
+      aria-label={`${step.label}: ${stepValue(step, picks)}`}
+      aria-current={active ? "step" : undefined}
+      data-active={active || undefined}
+      onClick={onSelect}
+      className="hover:bg-muted/60 data-[active]:bg-muted data-[active]:ring-foreground/15 flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors duration-150 active:scale-98 data-[active]:ring-1 max-lg:w-44 max-lg:shrink-0"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-muted-foreground text-xs">{step.label}</span>
+        <span className="truncate text-sm font-medium">
+          {stepValue(step, picks)}
+        </span>
+      </span>
+    </button>
+  );
+};
+
+// Stock T3 Code has nothing to install, so the command waits for a first pick.
+const InstallCommand = ({ build }: { build: CurrentBuild }) => {
+  const command = build.all.length > 0 ? buildCommand(build.all) : "";
+  return (
+    <div className="flex flex-col gap-2">
+      <InputGroup size="lg" shape="pill">
+        <InputGroupInput
+          readOnly
+          aria-label="Install command"
+          value={command}
+          placeholder="Pick something to get the command"
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      </InputGroup>
+      <CopyButton
+        text={command}
+        label="Copy command"
+        icon={CommandLineIcon}
+        shape="pill"
+        size="xl"
+        disabled={command === ""}
+      />
+    </div>
+  );
+};
+
+export const StepRail = ({
+  steps,
+  current,
+  build,
+  onSelect,
+}: {
+  steps: BuildStep[];
+  current: BuildStep["id"];
+  build: CurrentBuild;
+  onSelect: (id: BuildStep["id"]) => void;
+}) => {
+  const blocks = steps.map((step) => (
+    <StepBlock
+      key={step.id}
+      step={step}
+      build={build}
+      active={step.id === current}
+      onSelect={() => onSelect(step.id)}
+    />
+  ));
+  return (
+    <>
+      <aside className="bg-card sticky top-20 flex w-72 shrink-0 flex-col gap-2 self-start rounded-3xl p-2 max-lg:hidden">
+        <nav aria-label="Build steps" className="flex flex-col gap-1">
+          {blocks}
+        </nav>
+        <div className="border-border border-t pt-2">
+          <InstallCommand build={build} />
+        </div>
+      </aside>
+      <aside className="bg-popover/90 fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 p-2 backdrop-blur-xl lg:hidden">
+        <nav
+          aria-label="Build steps"
+          className="flex scrollbar-none gap-1.5 overflow-x-auto"
+        >
+          {blocks}
+        </nav>
+        <InstallCommand build={build} />
+      </aside>
+    </>
+  );
+};
+
+const OptionCard = ({
+  title,
+  cover,
+  selected,
+  onToggle,
+  avatar,
+  note,
+}: {
+  title: string;
+  cover: string | null;
+  selected: boolean;
+  onToggle: () => void;
+  avatar?: ReactNode;
+  note?: ReactNode;
+}) => (
+  <button
+    type="button"
+    aria-pressed={selected}
+    onClick={onToggle}
+    data-selected={selected || undefined}
+    className="card-shell data-[selected]:ring-primary hover:ring-foreground/15 text-left transition-shadow duration-150 hover:ring-1 active:scale-99 data-[selected]:ring-2"
+  >
+    <span className="card-panel block">
+      <CoverFrame
+        state={cover ? "generated" : "pending"}
+        src={cover}
+        alt={`Preview of ${title}`}
+      />
+    </span>
+    <span className="flex items-center gap-3 px-2 py-2.5">
+      {avatar}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium">{title}</span>
+        {note}
+      </span>
+      <span
+        aria-hidden="true"
+        data-selected={selected || undefined}
+        className="bg-foreground/10 data-[selected]:bg-primary data-[selected]:text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full"
+      >
+        {selected ? (
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} />
+        ) : null}
+      </span>
+    </span>
+  </button>
+);
+
+export const PickStep = ({
+  step,
+  build,
+}: {
+  step: BuildStep;
+  build: CurrentBuild;
+}) => {
+  const trpc = useTRPC();
+  const theme = step.id === THEME_STEP;
+  const { data: available } = useQuery({
+    ...trpc.frontend.available.queryOptions({
+      step: step.id,
+      picks: build.all.map((item) => item.slug),
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const open = new Set(available);
+  const isPicked = (item: Frontend) =>
+    theme
+      ? build.base?.slug === item.slug
+      : build.add.some((entry) => entry.slug === item.slug);
+  const shown = step.options.filter(
+    (item) => isPicked(item) || open.has(item.slug)
+  );
+  if (!theme && shown.length === 0) {
+    return available ? (
+      <Empty className="min-h-[50vh]">
+        <h1 className="sr-only">{step.label}</h1>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
+          </EmptyMedia>
+          <EmptyTitle>Nothing fits your picks here</EmptyTitle>
+          <EmptyDescription>
+            Change your other picks to see more.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    ) : null;
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="sr-only">{step.label}</h1>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {theme ? (
+          <OptionCard
+            title="Stock T3 Code"
+            cover={STOCK_COVER}
+            selected={build.base === null}
+            onToggle={() => buildActions.setBase(null)}
+            note={
+              <span className="text-muted-foreground text-xs">No theme</span>
+            }
+          />
+        ) : null}
+        {shown.map((item) => {
+          const selected = isPicked(item);
+          return (
+            <OptionCard
+              key={item.slug}
+              title={item.title}
+              cover={item.coverUrl}
+              selected={selected}
+              avatar={<AuthorAvatar item={item} size="sm" />}
+              note={
+                <span className="text-muted-foreground truncate text-xs">
+                  @{item.authorHandle}
+                </span>
+              }
+              onToggle={() =>
+                isTheme(item)
+                  ? buildActions.setBase(selected ? null : item.slug)
+                  : buildActions.toggle(item.slug)
+              }
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+};

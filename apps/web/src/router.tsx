@@ -1,23 +1,25 @@
-import type { AppRouter } from "@my-better-t-app/api/routers/index";
+import type { AppRouter } from "@swapui/api/routers/index";
+import { toast } from "@swapui/ui/components/toast";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { createTRPCClient } from "@trpc/client";
 import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
-import { toast } from "sonner";
 
 import Loader from "./components/loader";
+import { NotFound } from "./components/not-found";
+import { createTrpcLink } from "./lib/trpc-link";
 import { routeTree } from "./routeTree.gen";
 import { TRPCProvider } from "./utils/trpc";
 
-function createQueryClient() {
-  return new QueryClient({
+const createQueryClient = () =>
+  new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         toast.error(error.message, {
           action: {
-            label: "retry",
-            onClick: () => {
+            label: "Retry",
+            onAction: () => {
               query.invalidate();
             },
           },
@@ -26,24 +28,12 @@ function createQueryClient() {
     }),
     defaultOptions: { queries: { staleTime: 60 * 1000 } },
   });
-}
-
-const trpcClient = createTRPCClient<AppRouter>({
-  links: [
-    httpBatchLink({
-      url: "/api/trpc",
-      fetch(url, options) {
-        return fetch(url, {
-          ...options,
-          credentials: "include",
-        });
-      },
-    }),
-  ],
-});
 
 export const getRouter = () => {
   const queryClient = createQueryClient();
+  const trpcClient = createTRPCClient<AppRouter>({
+    links: [createTrpcLink()],
+  });
   const trpc = createTRPCOptionsProxy({
     client: trpcClient,
     queryClient,
@@ -55,7 +45,7 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 0,
     context: { trpc, queryClient },
     defaultPendingComponent: () => <Loader />,
-    defaultNotFoundComponent: () => <div>Not Found</div>,
+    defaultNotFoundComponent: NotFound,
     Wrap: ({ children }) => (
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
         {children}

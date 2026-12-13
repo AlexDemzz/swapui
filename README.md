@@ -1,4 +1,4 @@
-# my-better-t-app
+# swapui
 
 This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Start, Self, TRPC, and more.
 
@@ -44,6 +44,35 @@ pnpm run dev
 
 Open [http://localhost:3001](http://localhost:3001) in your browser to see the fullstack application.
 
+To run without a Cloudflare account, use local state and a local D1 database:
+
+```bash
+pnpm run dev:local
+```
+
+The first run applies the migrations in `packages/db/src/migrations`, including the seed of 19 frontends with public code on GitHub, collected on 2026-12-13 from T3 Swap (MIT) and t3f. The screenshots in `apps/web/public/seed` come from T3 Swap and t3f: replace them before a public launch.
+
+Feed images are generated, never supplied by authors. The planned pipeline runs on Cloudflare: a container builds the frontend into R2, then a Worker with a Browser Run binding opens it against a real T3 Code server seeded with the same fictional state for every listing, captures the scene for the listing's area before and after the patch, and crops on the pixels that changed. Every image is shown through `CoverFrame` (fixed 4:3 frame, gradient by area, rounded window). Until that pipeline exists, seed listings show placeholder images (`cover_state = placeholder`) and new submissions wait in `pending`.
+
+Submissions only take GitHub links: a branch of a pingdotgg/t3code fork, a `.patch` or `.diff` file, or a folder that holds one (with an optional `frontend.json` and `preview.png`). Zod checks that the change touches `apps/web` and never `apps/server` or `apps/desktop`. The GitHub check runs without a token, so it shares the 60 requests per hour GitHub allows each IP.
+
+## Installing frontends: the swapui CLI
+
+`packages/cli` is the only install path the site shows. It needs Node 22.18 or newer, git and npx.
+
+```bash
+SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts use quiet+recent-models
+```
+
+1. It reads the install plan from `GET /api/install/<slug>+<slug>` (pinned patches or the author's installer, from `packages/api/src/install-plan.ts`), checks its slugs, commits and URLs, and reads the installed T3 Code version from its `Info.plist`.
+2. It shows what will run, including each requirement's check command, and asks before building. `--yes` accepts everything.
+3. It installs missing npm packages a frontend needs, after asking.
+4. It clones T3 Code at the matching `v<version>` tag into `~/.swapui` (or the author's full copy of T3 Code, for glide-and-graphite and owo-ui), applies the patches with `git apply`, runs overlay installers, and builds `apps/web` with T3 Code's own pnpm and Vite+.
+5. It copies the build into `~/.swapui/active`: new files, then `index.html`, then it removes the old ones. The user picks that folder once in View → Use Custom Frontend… and chooses Trust and Use. Later installs reload T3 Code by themselves, as the desktop app watches the folder. swapui never writes T3 Code's settings: T3 Code's SECURITY.md only trusts a frontend chosen in its own dialog.
+6. It reports the install with `POST /api/install/<spec>`, which is what the install counts show.
+
+Whatever swapui doesn't handle ends with a prompt for the user's agent: a missing tool that isn't an npm package, a patch that doesn't apply on the installed version, or a frontend whose setup is the author's own (t3plus, dio-mode).
+
 ## UI Customization
 
 React web apps in this stack share shadcn/ui primitives through `packages/ui`.
@@ -63,7 +92,7 @@ npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
 Import shared components like this:
 
 ```tsx
-import { Button } from "@my-better-t-app/ui/components/button";
+import { Button } from "@swapui/ui/components/button";
 ```
 
 ### Add app-specific blocks
@@ -107,7 +136,7 @@ cd packages/infra && pnpm exec alchemy deploy --stage production
 ## Project Structure
 
 ```
-my-better-t-app/
+swapui/
 ├── apps/
 │   └── web/         # Fullstack application (React + TanStack Start)
 ├── packages/
