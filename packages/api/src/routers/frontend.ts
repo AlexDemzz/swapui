@@ -1,10 +1,16 @@
-import {
-  frontendAreas,
-  visibleCoverStates,
-} from "@swapui/db/catalog-values";
+import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
 import { frontend, frontendConflict } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 
 import { publicProcedure, router } from "../index";
@@ -14,14 +20,18 @@ const slug = z.string().min(1).max(120);
 const slugInput = z.object({ slug });
 const MAX_PIECES = 8;
 const slugsInput = z.object({ slugs: z.array(slug).min(1).max(MAX_PIECES) });
-const hasPreview = inArray(frontend.coverState, [...visibleCoverStates]);
+// In the catalog: its preview is ready and its author hasn't taken it down.
+const listed = and(
+  inArray(frontend.coverState, [...visibleCoverStates]),
+  isNull(frontend.removedAt)
+);
 
 export const frontendRouter = router({
   list: publicProcedure.query(({ ctx }) =>
     ctx.db
       .select()
       .from(frontend)
-      .where(hasPreview)
+      .where(listed)
       .orderBy(desc(frontend.addedAt), frontend.slug)
   ),
 
@@ -40,7 +50,7 @@ export const frontendRouter = router({
         .from(frontend)
         .where(
           and(
-            hasPreview,
+            listed,
             isNotNull(frontend.changedFiles),
             input.step === "theme"
               ? eq(frontend.kind, "whole-ui")
@@ -92,7 +102,7 @@ export const frontendRouter = router({
     const [row] = await ctx.db
       .select()
       .from(frontend)
-      .where(and(eq(frontend.slug, input.slug), hasPreview));
+      .where(and(eq(frontend.slug, input.slug), listed));
     if (!row) {
       throw new TRPCError({
         code: "NOT_FOUND",
@@ -110,7 +120,7 @@ export const frontendRouter = router({
       const rows = await ctx.db
         .select()
         .from(frontend)
-        .where(and(inArray(frontend.slug, slugs), hasPreview));
+        .where(and(inArray(frontend.slug, slugs), listed));
       const bySlug = new Map(rows.map((row) => [row.slug, row]));
       const missing = slugs.filter((wanted) => !bySlug.has(wanted));
       if (missing.length > 0) {
@@ -132,8 +142,6 @@ export const frontendRouter = router({
       await ctx.db
         .update(frontend)
         .set({ installs: sql`${frontend.installs} + 1` })
-        .where(
-          and(inArray(frontend.slug, [...new Set(input.slugs)]), hasPreview)
-        );
+        .where(and(inArray(frontend.slug, [...new Set(input.slugs)]), listed));
     }),
 });
