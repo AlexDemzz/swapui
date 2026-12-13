@@ -1,0 +1,26 @@
+{
+  "name": "@swapui/capture",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generates a listing's cover from its GitHub link: builds it on T3 Code, captures the demo scenes and crops what changed.",
+  "bin": {
+    "swapui-capture": "./src/cli.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "capture": "node src/cli.mjs",
+    "compat": "node src/compat.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.332",
+    "@openai/codex": "0.172.0",
+    "agent-browser": "0.43.0",
+    "pixelmatch": "6.0.0",
+    "pngjs": "7.0.0",
+    "pnpm": "12.26.0",
+    "vite-plus": "1.9.0"
+  },
+  "engines": {
+    "node": "26.14.0"
+  }
+}

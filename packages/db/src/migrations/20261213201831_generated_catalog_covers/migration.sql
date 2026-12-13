@@ -1,0 +1,2 @@
+-- Covers from packages/capture (T3 Code 0.1.16, pinned commits, 2026-12-13). Listings it couldn't generate stay pending: their patches don't apply on 0.1.16 (one-click-model-effort-picker, thread-tags, right-sidebar-activity-bar, quota-sidebar, quiet-thread-details) or they aren't classic frontends (dio-mode).
+UPDATE `frontend` SET `cover_url` = '/generated/' || `slug` || '.png', `cover_state` = 'generated' WHERE `slug` IN ('workspace-shell', 'custom-frontend-starter', 'exact');
