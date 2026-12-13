@@ -29,6 +29,7 @@ const sourceLabels: Record<SubmissionSource, string> = {
 };
 
 const MAX_FILES_LISTED = 3;
+const PENDING_REFRESH_MS = 10_000;
 
 const CheckRow = ({
   name,
@@ -58,7 +59,15 @@ const SubmissionOverlay = () => {
   const navigate = Route.useNavigate();
   const trpc = useTRPC();
   const { data: item } = useSuspenseQuery(
-    trpc.submission.byId.queryOptions({ id })
+    trpc.submission.byId.queryOptions(
+      { id },
+      {
+        refetchInterval: (query) =>
+          query.state.data?.coverState === "pending"
+            ? PENDING_REFRESH_MS
+            : false,
+      }
+    )
   );
   const { check } = item;
 
@@ -87,10 +96,7 @@ const SubmissionOverlay = () => {
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <Badge variant="secondary" className="w-fit">
-                <SubmissionStatusLabel
-                  status={item.status}
-                  coverState={item.coverState}
-                />
+                <SubmissionStatusLabel item={item} />
               </Badge>
               <DialogTitle size="lg">{item.title}</DialogTitle>
               <DialogDescription>
@@ -99,10 +105,7 @@ const SubmissionOverlay = () => {
                 {formatDay(item.createdAt)}
               </DialogDescription>
             </div>
-            <SubmissionProgress
-              status={item.status}
-              coverState={item.coverState}
-            />
+            <SubmissionProgress item={item} />
             <section
               aria-labelledby="check-title"
               className="flex flex-col gap-3"
@@ -127,11 +130,6 @@ const SubmissionOverlay = () => {
                 </CheckRow>
               </ul>
             </section>
-            {item.reviewerNote ? (
-              <p className="text-muted-foreground text-xs/relaxed">
-                {item.reviewerNote}
-              </p>
-            ) : null}
             <Button
               variant="secondary"
               size="xl"

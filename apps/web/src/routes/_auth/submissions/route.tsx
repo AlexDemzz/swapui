@@ -16,11 +16,7 @@ import {
   ItemSeparator,
   ItemTitle,
 } from "@swapui/ui/components/item";
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@swapui/ui/components/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@swapui/ui/components/tabs";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { Fragment } from "react";
@@ -94,10 +90,7 @@ const SubmissionsPage = () => {
                     <ItemTitle>{item.title}</ItemTitle>
                     <ItemDescription>
                       <span className="flex flex-wrap items-center gap-x-2">
-                        <SubmissionStatusLabel
-                          status={item.status}
-                          coverState={item.coverState}
-                        />
+                        <SubmissionStatusLabel item={item} />
                         <span aria-hidden="true">·</span>
                         <span>
                           {item.owner}/{item.repo}
@@ -138,8 +131,8 @@ const SubmissionsPage = () => {
                   : "No submissions yet"}
               </EmptyTitle>
               <EmptyDescription>
-                Share a branch of your T3 Code fork. We check it, then review it
-                by hand.
+                Share a branch of your T3 Code fork. We check it, capture a
+                preview, then list it.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>

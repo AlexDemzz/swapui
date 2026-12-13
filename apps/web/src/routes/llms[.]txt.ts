@@ -2,10 +2,14 @@ import { appRouter } from "@swapui/api/routers/index";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CLI, SITE_NAME, labelFor } from "@/lib/frontends";
-import { getDb } from "@/services";
+import { captureDispatch, getDb } from "@/services";
 
 const handler = async ({ request }: { request: Request }) => {
-  const caller = appRouter.createCaller({ db: getDb(), session: null });
+  const caller = appRouter.createCaller({
+    db: getDb(),
+    session: null,
+    capture: captureDispatch(),
+  });
   const items = await caller.frontend.list();
   const { origin } = new URL(request.url);
   const lines = [

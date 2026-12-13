@@ -14,6 +14,8 @@ export const db = Cloudflare.D1.Database("database", {
   migrations: "../../packages/db/src/migrations",
 });
 
+export const covers = Cloudflare.R2.Bucket("covers");
+
 export const web = Cloudflare.Website.Vite("web", {
   rootDir: "../../apps/web",
   compatibility: {
@@ -21,6 +23,7 @@ export const web = Cloudflare.Website.Vite("web", {
   },
   env: {
     DB: db,
+    COVERS: covers,
     BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
     BETTER_AUTH_TRUSTED_ORIGINS: Config.String(
@@ -30,6 +33,11 @@ export const web = Cloudflare.Website.Vite("web", {
     GITHUB_CLIENT_SECRET: optionalSecret("GITHUB_CLIENT_SECRET"),
     TWITTER_CLIENT_ID: optionalString("TWITTER_CLIENT_ID"),
     TWITTER_CLIENT_SECRET: optionalSecret("TWITTER_CLIENT_SECRET"),
+    CAPTURE_TOKEN: optionalSecret("CAPTURE_TOKEN"),
+    CAPTURE_DISPATCH_TOKEN: optionalSecret("CAPTURE_DISPATCH_TOKEN"),
+    CAPTURE_REPO: Config.String("CAPTURE_REPO").pipe(
+      Config.withDefault("AlexDemzz/swapui")
+    ),
   },
   dev: {
     port: 3001,
