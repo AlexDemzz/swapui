@@ -18,6 +18,7 @@ export const covers = Cloudflare.R2.Bucket("covers");
 
 export const web = Cloudflare.Website.Vite("web", {
   rootDir: "../../apps/web",
+  domain: process.env.ALCHEMY_LOCAL ? undefined : "swapui.com",
   compatibility: {
     flags: ["nodejs_compat", "global_fetch_strictly_public"],
   },
@@ -50,9 +51,8 @@ export default Alchemy.Stack(
   "swapui",
   {
     providers: Cloudflare.providers(),
-    state: process.env.ALCHEMY_LOCAL
-      ? Alchemy.localState()
-      : Cloudflare.state(),
+    // Deploy state lives in packages/infra/.alchemy on the machine that deploys.
+    state: Alchemy.localState(),
   },
   Effect.gen(function* stack() {
     const webWorker = yield* web;
