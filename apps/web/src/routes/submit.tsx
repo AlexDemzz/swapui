@@ -1,9 +1,7 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  MAX_IN_REVIEW,
-  submitInput,
-} from "@swapui/api/submission-input";
+import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
+import { MAX_IN_REVIEW, submitInput } from "@swapui/api/submission-input";
 import { Button } from "@swapui/ui/components/button";
 import {
   Field,
@@ -200,8 +198,8 @@ const SubmitPage = () => {
           </h1>
           <p className="text-muted-foreground max-w-[46ch] text-sm/relaxed">
             Link it on GitHub. We check that it really is a T3 Code frontend,
-            review it by hand and pick a few for Explore. You can have{" "}
-            {MAX_IN_REVIEW} in review at once.
+            capture a preview of what it changes and list it. You can send{" "}
+            {CAPTURES_PER_USER_PER_DAY} a day.
           </p>
         </div>
         {isPending ? <Spinner /> : <SubmitForm signedIn={Boolean(session)} />}

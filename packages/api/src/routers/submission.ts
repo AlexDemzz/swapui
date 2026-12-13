@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { assertCaptureBudget, countCapture, startCaptures } from "../capture";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
 import {
@@ -58,6 +59,8 @@ export const submissionRouter = router({
         });
       }
 
+      await assertCaptureBudget(ctx.db, userId);
+
       const link = parseGithubLink(input.url);
       if (!link) {
         throw new TRPCError({
@@ -85,20 +88,24 @@ export const submissionRouter = router({
         });
       }
 
-      const [created] = await ctx.db
-        .insert(submission)
-        .values({
-          id: crypto.randomUUID(),
-          userId,
-          owner: link.owner,
-          repo: link.repo,
-          ref,
-          path,
-          sourceUrl,
-          title,
-          check,
-        })
-        .returning();
+      const [[created]] = await ctx.db.batch([
+        ctx.db
+          .insert(submission)
+          .values({
+            id: crypto.randomUUID(),
+            userId,
+            owner: link.owner,
+            repo: link.repo,
+            ref,
+            path,
+            sourceUrl,
+            title,
+            check,
+          })
+          .returning(),
+        countCapture(ctx.db, userId),
+      ]);
+      await startCaptures(ctx.db, ctx.capture);
       return created;
     }),
 });

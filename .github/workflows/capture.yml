@@ -1,0 +1,93 @@
+# Builds a submission and captures its cover. Swapui dispatches it and caps how many run at once.
+name: Capture
+
+on:
+  workflow_dispatch:
+    inputs:
+      submission_id:
+        description: Submission to capture
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capture-${{ inputs.submission_id }}
+
+env:
+  CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+  SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+  SUBMISSION_ID: ${{ inputs.submission_id }}
+
+jobs:
+  capture:
+    runs-on: macos-15
+    # Mirrors CAPTURE_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
+    timeout-minutes: 25
+    outputs:
+      reason: ${{ steps.run.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter ./packages/capture
+
+      - name: Read the job
+        id: job
+        run: |
+          [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
+          echo "api=$SWAPUI_URL/api/capture/$SUBMISSION_ID" >> "$GITHUB_OUTPUT"
+          source_url=$(curl -fsS -H "Authorization: Bearer $CAPTURE_TOKEN" "$SWAPUI_URL/api/capture/$SUBMISSION_ID" | jq -er .sourceUrl)
+          echo "source=$source_url" >> "$GITHUB_OUTPUT"
+
+      - name: Capture
+        id: run
+        env:
+          SOURCE_URL: ${{ steps.job.outputs.source }}
+        run: |
+          set +e
+          # Streams stderr to the log and keeps a copy: its last line is the reason a capture failed.
+          { node packages/capture/src/cli.mjs --source "$SOURCE_URL" --out "$RUNNER_TEMP/capture" 2>&1 >&3 | tee "$RUNNER_TEMP/stderr.log" >&2; } 3>&1
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "reason=$(tail -n 1 "$RUNNER_TEMP/stderr.log" | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$code"
+
+      - name: Send the cover
+        env:
+          API: ${{ steps.job.outputs.api }}
+        run: |
+          curl -fsS -X POST "$API" \
+            -H "Authorization: Bearer $CAPTURE_TOKEN" \
+            -H "content-type: image/png" \
+            -H "x-capture-result: $(jq -c . "$RUNNER_TEMP/capture/result.json")" \
+            --data-binary "@$RUNNER_TEMP/capture/cover.png"
+
+  # A separate job, so a crash, a cancel or the timeout still reports.
+  report-failure:
+    needs: capture
+    if: always() && needs.capture.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          REASON: ${{ needs.capture.outputs.reason }}
+          RESULT: ${{ needs.capture.result }}
+        run: |
+          if [ -z "$REASON" ]; then
+            if [ "$RESULT" = "cancelled" ]; then
+              REASON="The capture took longer than 25 minutes or was cancelled."
+            else
+              REASON="The capture stopped before it could report a result."
+            fi
+          fi
+          jq -n --arg error "$REASON" '{ error: $error }' |
+            curl -fsS -X POST "$SWAPUI_URL/api/capture/$SUBMISSION_ID" \
+              -H "Authorization: Bearer $CAPTURE_TOKEN" \
+              -H "content-type: application/json" \
+              --data-binary @-

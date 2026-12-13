@@ -34,6 +34,8 @@ const repoSchema = z.object({
 
 const commitSchema = z.object({ sha: z.string() });
 
+const userSchema = z.object({ id: z.number() });
+
 const compareSchema = z.object({
   ahead_by: z.number(),
   files: z.array(z.object({ filename: z.string() })).default([]),
@@ -246,6 +248,16 @@ const findFrontend = async (
     };
   }
   return { source: "folder", ...(await folderFrontend(link, commit, path)) };
+};
+
+export const repoDescription = async (owner: string, repo: string) => {
+  const found = await api(`/repos/${owner}/${repo}`, repoSchema);
+  return found?.description?.trim() || null;
+};
+
+export const githubUserId = async (login: string) => {
+  const found = await api(`/users/${login}`, userSchema);
+  return found ? String(found.id) : null;
 };
 
 export const checkSource = async (link: GithubLink) => {

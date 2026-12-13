@@ -5,11 +5,9 @@ import {
   Clock01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type {
-  CoverState,
-  SubmissionStatus,
-} from "@swapui/db/catalog-values";
+import type { CoverState, SubmissionStatus } from "@swapui/db/catalog-values";
 import { Spinner } from "@swapui/ui/components/spinner";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { SectionLabel } from "./security-checks";
@@ -26,17 +24,32 @@ const statusIcons = {
   "not-selected": Cancel01Icon,
 } as const;
 
-const isGenerating = (status: SubmissionStatus, coverState: CoverState) =>
-  status === "in-review" && coverState === "pending";
-
-export const SubmissionStatusLabel = ({
-  status,
-  coverState,
-}: {
+export interface SubmissionState {
   status: SubmissionStatus;
   coverState: CoverState;
-}) => {
-  if (isGenerating(status, coverState)) {
+  captureStartedAt: Date | null;
+  frontendSlug: string | null;
+  reviewerNote: string | null;
+}
+
+type CapturePhase = "queued" | "running" | "failed" | "done";
+
+const capturePhase = ({
+  coverState,
+  captureStartedAt,
+}: SubmissionState): CapturePhase => {
+  if (coverState === "failed") {
+    return "failed";
+  }
+  if (coverState !== "pending") {
+    return "done";
+  }
+  return captureStartedAt ? "running" : "queued";
+};
+
+export const SubmissionStatusLabel = ({ item }: { item: SubmissionState }) => {
+  const phase = capturePhase(item);
+  if (phase === "running") {
     return (
       <span className="inline-flex items-center gap-1.5">
         <Spinner className="size-3.5" />
@@ -44,14 +57,19 @@ export const SubmissionStatusLabel = ({
       </span>
     );
   }
+  const labels: Record<
+    Exclude<CapturePhase, "running">,
+    [typeof Clock01Icon, string]
+  > = {
+    queued: [Clock01Icon, "Waiting for a preview slot"],
+    failed: [Alert02Icon, "Preview failed"],
+    done: [statusIcons[item.status], statusLabels[item.status]],
+  };
+  const [icon, label] = labels[phase];
   return (
     <span className="inline-flex items-center gap-1.5">
-      <HugeiconsIcon
-        icon={statusIcons[status]}
-        strokeWidth={2}
-        className="size-3.5"
-      />
-      {statusLabels[status]}
+      <HugeiconsIcon icon={icon} strokeWidth={2} className="size-3.5" />
+      {label}
     </span>
   );
 };
@@ -92,47 +110,61 @@ const Step = ({
   </li>
 );
 
-const previewStep = (coverState: CoverState): StepState => {
-  if (coverState === "failed") {
-    return "failed";
-  }
-  return coverState === "pending" ? "active" : "done";
+const previewSteps: Record<CapturePhase, StepState> = {
+  queued: "active",
+  running: "active",
+  failed: "failed",
+  done: "done",
 };
 
-const reviewStep = (
-  status: SubmissionStatus,
-  coverState: CoverState
-): StepState => {
-  if (status !== "in-review") {
-    return "done";
+const previewText = (item: SubmissionState, phase: CapturePhase) => {
+  if (phase === "failed") {
+    return item.reviewerNote ?? "We couldn't build it or capture it.";
   }
-  return coverState === "pending" ? "waiting" : "active";
+  if (phase === "queued") {
+    return "It's in line and starts as soon as a capture slot frees up.";
+  }
+  return "We build your frontend, open it on a demo workspace and capture the screens it changes.";
 };
 
-export const SubmissionProgress = ({
-  status,
-  coverState,
-}: {
-  status: SubmissionStatus;
-  coverState: CoverState;
-}) => (
-  <section aria-labelledby="progress-title" className="flex flex-col gap-3">
-    <SectionLabel id="progress-title">Progress</SectionLabel>
-    <ol className="flex flex-col gap-3">
-      <Step state="done" title="Automatic check">
-        It&apos;s a T3 Code frontend and it leaves the server and the desktop
-        app alone.
-      </Step>
-      <Step state={previewStep(coverState)} title="Preview">
-        {coverState === "failed"
-          ? "We couldn't build it or capture it. We'll look into it before the review."
-          : "We build your frontend, open it on a demo workspace and capture the screens it changes."}
-      </Step>
-      <Step state={reviewStep(status, coverState)} title="Review">
-        {status === "in-review"
-          ? "A person reads the diff and tries it once the preview is ready."
-          : statusLabels[status]}
-      </Step>
-    </ol>
-  </section>
-);
+const ListingText = ({ item }: { item: SubmissionState }) => {
+  if (item.frontendSlug) {
+    return (
+      <>
+        It&apos;s live.{" "}
+        <Link
+          to="/f/$slug"
+          params={{ slug: item.frontendSlug }}
+          className="text-foreground underline underline-offset-2"
+        >
+          See your listing
+        </Link>
+      </>
+    );
+  }
+  if (item.coverState === "failed") {
+    return "Fix what stopped the preview, then submit it again.";
+  }
+  return "It goes live as soon as the preview is ready.";
+};
+
+export const SubmissionProgress = ({ item }: { item: SubmissionState }) => {
+  const phase = capturePhase(item);
+  return (
+    <section aria-labelledby="progress-title" className="flex flex-col gap-3">
+      <SectionLabel id="progress-title">Progress</SectionLabel>
+      <ol className="flex flex-col gap-3">
+        <Step state="done" title="Automatic check">
+          It&apos;s a T3 Code frontend and it leaves the server and the desktop
+          app alone.
+        </Step>
+        <Step state={previewSteps[phase]} title="Preview">
+          {previewText(item, phase)}
+        </Step>
+        <Step state={item.frontendSlug ? "done" : "waiting"} title="Listing">
+          <ListingText item={item} />
+        </Step>
+      </ol>
+    </section>
+  );
+};

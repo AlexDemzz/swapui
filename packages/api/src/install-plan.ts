@@ -1,3 +1,4 @@
+import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import type { frontend } from "@swapui/db/schema/catalog";
 
 import { UPSTREAM, checkSource } from "./github";
@@ -5,6 +6,18 @@ import { parseGithubLink } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
   `https://raw.githubusercontent.com/${repo}/${sha}/${path}`;
+
+export const patchUrlsFor = (
+  owner: string,
+  repo: string,
+  check: Pick<SubmissionCheck, "source" | "patches">,
+  commit: string
+) =>
+  check.source === "fork-branch"
+    ? [
+        `https://github.com/${UPSTREAM}/compare/main...${owner}:${repo}:${commit}.diff`,
+      ]
+    : check.patches.map((path) => raw(`${owner}/${repo}`, commit, path));
 
 type FrontendRow = typeof frontend.$inferSelect;
 
@@ -31,15 +44,9 @@ const sourceFor = async (row: FrontendRow) => {
     return null;
   }
   const commit = row.commitSha ?? check.commit;
-  const repo = `${link.owner}/${link.repo}`;
   return {
     commit,
-    patches:
-      check.source === "fork-branch"
-        ? [
-            `https://github.com/${UPSTREAM}/compare/main...${link.owner}:${link.repo}:${commit}.diff`,
-          ]
-        : check.patches.map((path) => raw(repo, commit, path)),
+    patches: patchUrlsFor(link.owner, link.repo, check, commit),
   };
 };
 
