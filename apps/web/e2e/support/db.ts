@@ -1,0 +1,284 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+
+// The local D1 database that alchemy dev serves the app from.
+const D1_DIR = fileURLToPath(
+  new URL(
+    "../../../../packages/infra/.alchemy/local/d1/cloudflare-runtime-D1DatabaseObject/",
+    import.meta.url
+  )
+);
+const WEB_ENV = fileURLToPath(new URL("../../.env", import.meta.url));
+
+export const SESSION_COOKIE = "better-auth.session_token";
+const SESSION_TTL_MS = 60 * 60 * 1000;
+// Sorts fixture listings after every catalog listing, so they never lead the feed.
+const FIXTURE_ADDED_AT = Date.UTC(2020, 0, 1);
+
+const databasePath = () => {
+  if (process.env.E2E_D1_PATH) {
+    return process.env.E2E_D1_PATH;
+  }
+  const files = readdirSync(D1_DIR).filter(
+    (file) => file.endsWith(".sqlite") && file !== "metadata.sqlite"
+  );
+  if (files.length !== 1) {
+    throw new Error(
+      `Expected one D1 database in ${D1_DIR}, found ${files.length}. Set E2E_D1_PATH.`
+    );
+  }
+  return `${D1_DIR}${files[0]}`;
+};
+
+const withDb = <T>(run: (db: DatabaseSync) => T): T => {
+  const db = new DatabaseSync(databasePath(), { timeout: 10_000 });
+  try {
+    return run(db);
+  } finally {
+    db.close();
+  }
+};
+
+const authSecret = () => {
+  const secret = parseEnv(readFileSync(WEB_ENV, "utf-8")).BETTER_AUTH_SECRET;
+  if (!secret) {
+    throw new Error("BETTER_AUTH_SECRET is missing from apps/web/.env");
+  }
+  return secret;
+};
+
+// better-call signs cookies as `<value>.<base64 HMAC-SHA256>`, URL-encoded.
+const signedToken = (token: string) =>
+  encodeURIComponent(
+    `${token}.${createHmac("sha256", authSecret()).update(token).digest("base64")}`
+  );
+
+export const uniqueId = (prefix: string) =>
+  `${prefix}-${randomBytes(5).toString("hex")}`;
+
+export interface TestUser {
+  id: string;
+  name: string;
+  githubId: string | null;
+  /** The signed session cookie value. */
+  cookie: string;
+}
+
+export const createUser = ({
+  github,
+  twitter,
+}: {
+  github?: string;
+  twitter?: string;
+}): TestUser => {
+  const id = uniqueId("e2e-user");
+  const name = `E2E ${id}`;
+  const token = randomBytes(24).toString("base64url");
+  const now = Date.now();
+  withDb((db) => {
+    db.prepare(
+      "insert into user (id, name, email, email_verified, created_at, updated_at) values (?, ?, ?, 1, ?, ?)"
+    ).run(id, name, `${id}@e2e.test`, now, now);
+    const addAccount = db.prepare(
+      "insert into account (id, account_id, provider_id, user_id, created_at, updated_at) values (?, ?, ?, ?, ?, ?)"
+    );
+    if (github) {
+      addAccount.run(`${id}-github`, github, "github", id, now, now);
+    }
+    if (twitter) {
+      addAccount.run(`${id}-twitter`, twitter, "twitter", id, now, now);
+    }
+    db.prepare(
+      "insert into session (id, token, user_id, expires_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?)"
+    ).run(`${id}-session`, token, id, now + SESSION_TTL_MS, now, now);
+  });
+  return { id, name, githubId: github ?? null, cookie: signedToken(token) };
+};
+
+export const deleteUser = (userId: string) =>
+  withDb((db) => {
+    for (const table of ["submission", "capture_usage", "session", "account"]) {
+      db.prepare(`delete from ${table} where user_id = ?`).run(userId);
+    }
+    db.prepare("delete from user where id = ?").run(userId);
+  });
+
+export interface FixtureListing {
+  slug: string;
+  title: string;
+}
+
+export const createListing = ({
+  githubId,
+  removed = false,
+}: {
+  githubId: string;
+  removed?: boolean;
+}): FixtureListing => {
+  const slug = uniqueId("e2e-listing");
+  const title = `E2E fixture ${slug.slice(-10)}`;
+  const commit = "0".repeat(40);
+  withDb((db) =>
+    db
+      .prepare(
+        `insert into frontend (slug, title, description, kind, area, scope, author_handle, author_github_id,
+          cover_url, cover_state, source_url, commit_sha, built_for, patch_urls, added_at, removed_at)
+         values (?, ?, ?, 'component', 'home', 'web-only', 'e2e-bot', ?, '/generated/usage-rings.png', 'generated',
+          ?, ?, '0.1.16', ?, ?, ?)`
+      )
+      .run(
+        slug,
+        title,
+        "A listing the end-to-end suite creates and deletes.",
+        githubId,
+        `https://github.com/e2e-bot/${slug}`,
+        commit,
+        JSON.stringify([
+          `https://raw.githubusercontent.com/e2e-bot/${slug}/${commit}/frontend.patch`,
+        ]),
+        FIXTURE_ADDED_AT,
+        removed ? Date.now() : null
+      )
+  );
+  return { slug, title };
+};
+
+export const restoreListing = (slug: string) =>
+  withDb((db) =>
+    db.prepare("update frontend set removed_at = null where slug = ?").run(slug)
+  );
+
+export const deleteListing = (slug: string) =>
+  withDb((db) => db.prepare("delete from frontend where slug = ?").run(slug));
+
+export const listingRemovedAt = (slug: string) =>
+  withDb(
+    (db) =>
+      db.prepare("select removed_at from frontend where slug = ?").get(slug) as
+        | { removed_at: number | null }
+        | undefined
+  )?.removed_at ?? null;
+
+/** Catalog listings the feed shows, leaving out the suite's own fixtures. */
+export const catalogListings = () =>
+  withDb(
+    (db) =>
+      db
+        .prepare(
+          `select slug, title from frontend
+           where cover_state = 'generated' and removed_at is null and slug not like 'e2e-%'
+           order by added_at desc, slug`
+        )
+        .all() as unknown as FixtureListing[]
+  );
+
+/** Catalog listings that exist but aren't in the catalog yet (their preview isn't ready). */
+export const unlistedCatalogSlugs = () =>
+  withDb((db) =>
+    (
+      db
+        .prepare(
+          "select slug from frontend where cover_state != 'generated' and slug not like 'e2e-%'"
+        )
+        .all() as { slug: string }[]
+    ).map((row) => row.slug)
+  );
+
+export const submissionCount = (userId: string) =>
+  withDb(
+    (db) =>
+      (
+        db
+          .prepare("select count(*) as n from submission where user_id = ?")
+          .get(userId) as { n: number }
+      ).n
+  );
+
+export type SubmissionKind = "queued" | "published" | "failed";
+
+export interface SeededSubmission {
+  id: string;
+  title: string;
+}
+
+const submissionRows: Record<
+  SubmissionKind,
+  {
+    status: string;
+    coverState: string;
+    coverUrl: string | null;
+    frontendSlug: string | null;
+    reviewerNote: string | null;
+  }
+> = {
+  queued: {
+    status: "in-review",
+    coverState: "pending",
+    coverUrl: null,
+    frontendSlug: null,
+    reviewerNote: null,
+  },
+  published: {
+    status: "selected",
+    coverState: "generated",
+    coverUrl: "/generated/quiet.png",
+    frontendSlug: "quiet",
+    reviewerNote: null,
+  },
+  failed: {
+    status: "not-selected",
+    coverState: "failed",
+    coverUrl: null,
+    frontendSlug: null,
+    reviewerNote: "The build failed: apps/web didn't compile (e2e note).",
+  },
+};
+
+export const seedSubmissions = (
+  userId: string
+): Record<SubmissionKind, SeededSubmission> => {
+  const check = JSON.stringify({
+    source: "fork-branch",
+    commit: "1234567890abcdef1234567890abcdef12345678",
+    forkOf: "pingdotgg/t3code",
+    patches: [],
+    files: ["apps/web/src/index.css", "apps/web/src/main.tsx"],
+    outsideWeb: [],
+    manifest: null,
+    checkedAt: new Date().toISOString(),
+  });
+  const kinds = Object.keys(submissionRows) as SubmissionKind[];
+  const seeded = Object.fromEntries(
+    kinds.map((kind) => [
+      kind,
+      { id: randomUUID(), title: `E2E ${kind} submission` },
+    ])
+  ) as Record<SubmissionKind, SeededSubmission>;
+  withDb((db) => {
+    const insert = db.prepare(
+      `insert into submission (id, user_id, owner, repo, ref, path, source_url, cover_url, cover_state, title,
+        status, "check", reviewer_note, capture_started_at, frontend_slug, created_at)
+       values (?, ?, 'e2e-bot', 't3code', 'my-frontend', '', 'https://github.com/e2e-bot/t3code/tree/my-frontend',
+        ?, ?, ?, ?, ?, ?, null, ?, ?)`
+    );
+    for (const [index, kind] of kinds.entries()) {
+      const row = submissionRows[kind];
+      insert.run(
+        seeded[kind].id,
+        userId,
+        row.coverUrl,
+        row.coverState,
+        seeded[kind].title,
+        row.status,
+        check,
+        row.reviewerNote,
+        row.frontendSlug,
+        Date.now() - index * 60_000
+      );
+    }
+  });
+  return seeded;
+};

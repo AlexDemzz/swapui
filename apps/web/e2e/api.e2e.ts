@@ -1,0 +1,134 @@
+import { expect } from "e2e";
+import { z } from "zod";
+
+import { catalogListings, unlistedCatalogSlugs } from "./support/db";
+import { test } from "./support/fixtures";
+
+const PlanItem = z.object({
+  slug: z.string(),
+  title: z.string(),
+  sourceUrl: z.string().url(),
+  commit: z.string().regex(/^[0-9a-f]{40}$/u),
+  testedOn: z.string().nullable(),
+  patches: z.array(z.string().url().startsWith("https://")).min(1),
+});
+const InstallPlan = z.object({ plan: z.array(PlanItem) });
+const ApiError = z.object({ error: z.string() });
+
+test("llms.txt lists the catalog and the CLI commands", async ({
+  request,
+  app,
+  removedListing,
+}) => {
+  const response = await request.get("/llms.txt");
+  expect(response).toBeOK();
+  expect(response.headers["content-type"]).toBe("text/plain; charset=utf-8");
+  const text = await response.text();
+
+  expect(text).toMatch(/^# Swapui\n/u);
+  for (const command of [
+    "`npx swapui use <slug>`",
+    "`npx swapui use <slug>+<slug>`",
+    "`npx swapui check`",
+    "`npx swapui update`",
+    "`npx swapui where`",
+  ]) {
+    expect(text).toContain(command);
+  }
+
+  const listings = catalogListings();
+  expect(listings.length).toBeGreaterThan(0);
+  for (const listing of listings) {
+    expect(text).toContain(
+      `- [${listing.title}](${app.baseUrl}/f/${listing.slug})`
+    );
+  }
+  for (const slug of [...unlistedCatalogSlugs(), removedListing.slug]) {
+    expect(text).not.toContain(`/f/${slug})`);
+  }
+});
+
+test("the install API returns a plan with patches, in the order asked", async ({
+  request,
+}) => {
+  const response = await request.get("/api/install/quiet+recent-models");
+  expect(response).toBeOK();
+  expect(response.headers["content-type"]).toContain("application/json");
+  expect(response.headers["cache-control"]).toBe("no-store");
+  const { plan } = expect(await response.json()).toMatchSchema(InstallPlan);
+  expect(plan.map((item) => item.slug)).toEqual(["quiet", "recent-models"]);
+  expect(plan[0]).toMatchObject({
+    title: "Quiet",
+    sourceUrl:
+      "https://github.com/HiteshRohira/t3-frontends/tree/main/frontends/quiet",
+  });
+  expect(plan[0]?.patches[0]).toMatch(/\.patch$/u);
+});
+
+test("the install API refuses an unknown slug", async ({ request }) => {
+  const response = await request.get("/api/install/quiet+no-such-frontend");
+  expect(response.status).toBe(404);
+  expect(expect(await response.json()).toMatchSchema(ApiError)).toEqual({
+    error: "Not in the catalog: no-such-frontend.",
+  });
+});
+
+test("the install API refuses a malformed spec", async ({ request }) => {
+  const response = await request.get("/api/install/Not_A_Slug");
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({
+    error: "Use /api/install/<slug>+<slug>, with up to 8 slugs.",
+  });
+});
+
+test("the install API refuses removed and unlisted frontends", async ({
+  request,
+  removedListing,
+}) => {
+  const removed = await request.get(`/api/install/${removedListing.slug}`);
+  expect(removed.status).toBe(404);
+  expect(await removed.json()).toEqual({
+    error: `Not in the catalog: ${removedListing.slug}.`,
+  });
+
+  const [unlisted] = unlistedCatalogSlugs();
+  expect(unlisted).toBeDefined();
+  const pending = await request.get(`/api/install/${unlisted}`);
+  expect(pending.status).toBe(404);
+});
+
+test("the capture runner API requires its bearer token", async ({
+  request,
+}) => {
+  const attempts: Record<string, string>[] = [
+    {},
+    { authorization: "Bearer wrong-token" },
+  ];
+  const responses = await Promise.all(
+    attempts.flatMap((headers) => [
+      request.get("/api/capture/any-job", { headers }),
+      request.post("/api/capture/any-job", {
+        headers,
+        json: { error: "should not be accepted" },
+      }),
+    ])
+  );
+  expect(responses.map((response) => response.status)).toEqual([
+    401, 401, 401, 401,
+  ]);
+  const bodies = await Promise.all(
+    responses.map((response) => response.json())
+  );
+  expect(bodies).toEqual(
+    Array.from({ length: 4 }, () => ({ error: "Unauthorized." }))
+  );
+});
+
+test("unknown pages and listings answer 404", async ({ request }) => {
+  const responses = await Promise.all(
+    ["/no-such-page", "/f/no-such-frontend", "/security/no-such-frontend"].map(
+      (path) => request.get(path)
+    )
+  );
+  expect(responses.map((response) => response.status)).toEqual([404, 404, 404]);
+});

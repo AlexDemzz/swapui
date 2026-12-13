@@ -1,0 +1,122 @@
+import { expect } from "e2e";
+
+import { seedSubmissions } from "./support/db";
+import { test } from "./support/fixtures";
+
+test("the submissions list shows each state", async ({
+  app,
+  screen,
+  browser,
+  githubUser,
+}) => {
+  const seeded = seedSubmissions(githubUser.id);
+  await app.open("/submissions");
+  await expect(
+    screen.getByRole("heading", "Submissions", { level: 1 })
+  ).toBeVisible();
+
+  const row = (title: string) =>
+    browser.locator('[data-slot="item"]').filter({ hasText: title });
+  await expect(browser.locator('[data-slot="item"]')).toHaveCount(3);
+  await expect(row(seeded.queued.title)).toContainText(
+    "Waiting for a preview slot"
+  );
+  await expect(row(seeded.published.title)).toContainText("Selected");
+  await expect(row(seeded.failed.title)).toContainText("Preview failed");
+  await Promise.all(
+    Object.values(seeded).map((item) =>
+      expect(row(item.title)).toContainText("e2e-bot/t3code")
+    )
+  );
+
+  // The status tabs filter the list.
+  await screen.getByRole("tab", "Selected").tap();
+  await expect(browser).toHaveURL("/submissions?status=selected");
+  await expect(browser.locator('[data-slot="item"]')).toHaveCount(1);
+  await expect(row(seeded.published.title)).toBeVisible();
+
+  await screen.getByRole("tab", "In review").tap();
+  await expect(row(seeded.queued.title)).toBeVisible();
+  await expect(row(seeded.failed.title)).toBeHidden();
+
+  await row(seeded.queued.title).getByRole("link", "View").tap();
+  await expect(browser).toHaveURL(
+    `/submissions/${seeded.queued.id}?status=in-review`
+  );
+  await expect(screen.getByRole("dialog", seeded.queued.title)).toBeVisible();
+});
+
+test("a queued submission says it waits for a preview slot", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  const { queued } = seedSubmissions(githubUser.id);
+  await app.open(`/submissions/${queued.id}`);
+  const dialog = screen.getByRole("dialog", queued.title);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Waiting for a preview slot");
+  await expect(dialog).toContainText(
+    "It's in line and starts as soon as a capture slot frees up."
+  );
+  await expect(dialog).toContainText(
+    "It goes live as soon as the preview is ready."
+  );
+  await expect(dialog.getByRole("link", "See your listing")).toHaveCount(0);
+  await expect(dialog.getByRole("link", "Open on GitHub")).toHaveAttribute(
+    "href",
+    "https://github.com/e2e-bot/t3code/tree/my-frontend"
+  );
+});
+
+test("a published submission links to its listing", async ({
+  app,
+  screen,
+  browser,
+  githubUser,
+}) => {
+  const { published } = seedSubmissions(githubUser.id);
+  await app.open(`/submissions/${published.id}`);
+  const dialog = screen.getByRole("dialog", published.title);
+  await expect(dialog).toContainText("Selected");
+  await expect(dialog).toContainText("It's live.");
+  await expect(
+    dialog.getByRole("img", `Preview of ${published.title}`)
+  ).toHaveAttribute("src", "/generated/quiet.png");
+
+  const listing = dialog.getByRole("link", "See your listing");
+  await expect(listing).toHaveAttribute("href", "/f/quiet");
+  await listing.tap();
+  await expect(browser).toHaveURL("/f/quiet");
+  await expect(
+    screen.getByRole("heading", "Quiet", { level: 1 })
+  ).toBeVisible();
+});
+
+test("a failed submission shows the reviewer's note", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  const { failed } = seedSubmissions(githubUser.id);
+  await app.open(`/submissions/${failed.id}`);
+  const dialog = screen.getByRole("dialog", failed.title);
+  await expect(dialog).toContainText("Preview failed");
+  await expect(dialog).toContainText(
+    "The build failed: apps/web didn't compile (e2e note)."
+  );
+  await expect(dialog).toContainText(
+    "Fix what stopped the preview, then submit it again."
+  );
+  await expect(dialog.getByRole("link", "See your listing")).toHaveCount(0);
+});
+
+test("a new account has no submissions", async ({ app, screen, xUser }) => {
+  expect(xUser.githubId).toBeNull();
+  await app.open("/submissions");
+  await expect(screen.getByText("No submissions yet")).toBeVisible();
+  await expect(screen.getByRole("link", "Share your frontend")).toHaveAttribute(
+    "href",
+    "/submit"
+  );
+});
