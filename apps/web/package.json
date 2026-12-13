@@ -1,0 +1,53 @@
+{
+  "name": "web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "serve": "vite preview",
+    "check-types": "vite build && tsc --noEmit",
+    "dev:bare": "vite dev",
+    "env:generate": "varlock codegen"
+  },
+  "dependencies": {
+    "@libsql/client": "catalog:",
+    "@my-better-t-app/api": "workspace:*",
+    "@my-better-t-app/auth": "workspace:*",
+    "@my-better-t-app/db": "workspace:*",
+    "@my-better-t-app/ui": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-form": "^1.33.5",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.170.46",
+    "@tanstack/react-router-ssr-query": "^1.167.3",
+    "@tanstack/react-start": "^1.169.5",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "@trpc/tanstack-react-query": "^11.36.8",
+    "better-auth": "catalog:",
+    "libsql": "catalog:",
+    "lucide-react": "catalog:",
+    "next-themes": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sonner": "catalog:",
+    "tailwindcss": "catalog:",
+    "varlock": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@my-better-t-app/config": "workspace:*",
+    "@my-better-t-app/infra": "workspace:*",
+    "@tanstack/react-query-devtools": "^5.108.7",
+    "@tanstack/react-router-devtools": "^1.167.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "typescript": "catalog:",
+    "vite": "^8.3.8",
+    "web-vitals": "^6.2.3"
+  }
+}
