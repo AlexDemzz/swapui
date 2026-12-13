@@ -2,7 +2,6 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import type { Database } from "@swapui/db";
 import * as schema from "@swapui/db/schema/auth";
 import { betterAuth } from "better-auth";
-import { emailOTP } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 export interface AuthConfig {
@@ -21,16 +20,10 @@ const extraOrigins = (list: string | undefined) =>
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-export type SendSignInCode = (email: string, code: string) => void;
-
 const provider = (clientId?: string, clientSecret?: string) =>
   clientId && clientSecret ? { clientId, clientSecret } : undefined;
 
-export const createAuth = (
-  env: AuthConfig,
-  database: Database,
-  sendSignInCode: SendSignInCode
-) =>
+export const createAuth = (env: AuthConfig, database: Database) =>
   betterAuth({
     database: drizzleAdapter(database, {
       provider: "sqlite",
@@ -45,17 +38,18 @@ export const createAuth = (
       github: provider(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET),
       twitter: provider(env.TWITTER_CLIENT_ID, env.TWITTER_CLIENT_SECRET),
     },
+    // Listings belong to GitHub accounts, so someone who signed in with X links GitHub to manage theirs.
+    // X and GitHub rarely share an email, and the OAuth round trip proves the GitHub account is theirs.
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["github"],
+        allowDifferentEmails: true,
+      },
+    },
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-    plugins: [
-      emailOTP({
-        sendVerificationOTP: ({ email, otp }) => {
-          sendSignInCode(email, otp);
-          return Promise.resolve();
-        },
-      }),
-      tanstackStartCookies(),
-    ],
+    plugins: [tanstackStartCookies()],
   });
 
 export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];

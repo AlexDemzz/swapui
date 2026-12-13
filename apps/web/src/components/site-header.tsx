@@ -1,4 +1,5 @@
 import {
+  Layers01Icon,
   Logout01Icon,
   Moon02Icon,
   SentIcon,
@@ -90,6 +91,10 @@ const AccountMenu = ({
               <DropdownMenuShortcut>{inReview} in review</DropdownMenuShortcut>
             ) : null}
           </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/listings" />}>
+            <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} />
+            Your listings
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme(nextTheme)}>
             <HugeiconsIcon
               icon={nextTheme === "light" ? Sun03Icon : Moon02Icon}
@@ -107,6 +112,9 @@ const AccountMenu = ({
                   onSuccess: () => {
                     queryClient.removeQueries({
                       queryKey: trpc.submission.mine.queryKey(),
+                    });
+                    queryClient.removeQueries({
+                      queryKey: trpc.listing.mine.queryKey(),
                     });
                     navigate({ to: "/" });
                   },

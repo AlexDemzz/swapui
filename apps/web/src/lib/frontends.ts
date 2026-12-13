@@ -6,6 +6,7 @@ import { z } from "zod";
 type RouterOutputs = inferRouterOutputs<AppRouter>;
 export type Frontend = RouterOutputs["frontend"]["list"][number];
 export type Submission = RouterOutputs["submission"]["mine"][number];
+export type Listing = RouterOutputs["listing"]["mine"]["listings"][number];
 
 export const CLI = "npx swapui";
 export const SITE_NAME = "Swapui";
