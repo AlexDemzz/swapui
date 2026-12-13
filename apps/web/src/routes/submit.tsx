@@ -20,6 +20,7 @@ import { toast } from "@swapui/ui/components/toast";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
 import { authClient } from "@/lib/auth-client";
@@ -65,10 +66,12 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
     mine.data?.filter((item) => item.status === "in-review").length ?? 0;
   const slotsLeft = Math.max(0, MAX_IN_REVIEW - inReview);
   const create = useMutation(trpc.submission.create.mutationOptions());
+  const urlInput = useRef<HTMLInputElement>(null);
 
   const form = useForm({
     defaultValues: { url: "" },
     validators: { onChange: submitInput, onSubmit: submitInput },
+    onSubmitInvalid: () => urlInput.current?.focus(),
     onSubmit: async ({ value, formApi }) => {
       try {
         const created = await create.mutateAsync(value);
@@ -81,11 +84,14 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
         navigate({ to: "/submissions/$id", params: { id: created.id } });
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Something went wrong.";
+          error instanceof Error
+            ? error.message
+            : "We couldn't reach GitHub. Check the link and try again.";
         formApi.setFieldMeta("url", (meta) => ({
           ...meta,
           errorMap: { onSubmit: { message } },
         }));
+        urlInput.current?.focus();
       }
     },
   });
@@ -104,6 +110,8 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
           {(field) => {
             const invalid =
               field.state.meta.isTouched && field.state.meta.errors.length > 0;
+            const descriptionId = `${field.name}-description`;
+            const errorId = `${field.name}-error`;
             return (
               <Field data-invalid={invalid || undefined}>
                 <FieldLabel htmlFor={field.name}>GitHub link</FieldLabel>
@@ -112,6 +120,7 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
                     <HugeiconsIcon icon={GithubIcon} strokeWidth={2} />
                   </InputGroupAddon>
                   <InputGroupInput
+                    ref={urlInput}
                     id={field.name}
                     name={field.name}
                     type="url"
@@ -123,15 +132,18 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
                     onBlur={field.handleBlur}
                     onChange={(event) => field.handleChange(event.target.value)}
                     aria-invalid={invalid || undefined}
+                    aria-describedby={
+                      invalid ? `${descriptionId} ${errorId}` : descriptionId
+                    }
                   />
                 </InputGroup>
-                <FieldDescription>
+                <FieldDescription id={descriptionId}>
                   A branch of your fork of pingdotgg/t3code, a .patch or .diff
                   file, or a folder that holds one. We check it only changes
                   apps/web and leaves the server and the desktop app alone.
                 </FieldDescription>
                 {invalid ? (
-                  <FieldError errors={field.state.meta.errors} />
+                  <FieldError id={errorId} errors={field.state.meta.errors} />
                 ) : null}
               </Field>
             );

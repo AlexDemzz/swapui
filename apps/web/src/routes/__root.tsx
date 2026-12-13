@@ -45,11 +45,17 @@ const RootDocument = () => (
 );
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: `${SITE_NAME} · Custom frontends for T3 Code` },
+      {
+        title: matches.some(
+          (match) => match.status === "notFound" || match._notFound
+        )
+          ? `Not found · ${SITE_NAME}`
+          : `${SITE_NAME} · Custom frontends for T3 Code`,
+      },
       {
         name: "description",
         content:

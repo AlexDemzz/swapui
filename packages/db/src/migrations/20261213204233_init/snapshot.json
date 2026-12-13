@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "10306a3f-11a2-4bce-be54-c000d1292a49",
+  "id": "5acf42a4-afc2-4cfd-b9cb-d9a7ef9efb4b",
   "prevIds": ["00000000-0000-0000-0000-000000000000"],
   "ddl": [
     {
@@ -461,16 +461,6 @@
       "name": "scope",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "frontend",
-      "name": "scope_note",
-      "type": "text",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,

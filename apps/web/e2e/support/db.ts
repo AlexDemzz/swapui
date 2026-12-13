@@ -175,18 +175,6 @@ export const catalogListings = () =>
         .all() as unknown as FixtureListing[]
   );
 
-/** Catalog listings that exist but aren't in the catalog yet (their preview isn't ready). */
-export const unlistedCatalogSlugs = () =>
-  withDb((db) =>
-    (
-      db
-        .prepare(
-          "select slug from frontend where cover_state != 'generated' and slug not like 'e2e-%'"
-        )
-        .all() as { slug: string }[]
-    ).map((row) => row.slug)
-  );
-
 export const submissionCount = (userId: string) =>
   withDb(
     (db) =>

@@ -15,15 +15,9 @@ export const statusLabel: Record<CheckStatus, string> = {
   none: "N/A",
 };
 
-const CHECKED_BY = /^Checked by (?<who>.+?) on (?<day>\d{4}-\d{2}-\d{2})/u;
-
-export const checkSource = (item: Frontend) => {
-  const match = item.scopeNote ? CHECKED_BY.exec(item.scopeNote) : null;
-  return {
-    by: match?.groups?.who ?? "Imported listing",
-    day: match?.groups?.day ?? null,
-  };
-};
+// Files a listing changes outside apps/web: they ship in the build, so they're worth a read.
+export const filesOutsideWeb = (item: Frontend) =>
+  (item.changedFiles ?? []).filter((file) => !file.startsWith("apps/web/"));
 
 export const securityChecks = (item: Frontend): SecurityCheck[] => [
   {
@@ -44,18 +38,18 @@ export const securityChecks = (item: Frontend): SecurityCheck[] => [
   {
     id: "web-only",
     name: "Only apps/web",
-    status: item.scope === "web-only" ? "pass" : "warn",
+    status: filesOutsideWeb(item).length === 0 ? "pass" : "warn",
     finding:
-      item.scope === "web-only"
+      filesOutsideWeb(item).length === 0
         ? "Every change sits under apps/web, the part T3 Code swaps when you pick a custom frontend."
-        : "It also changes files outside apps/web, like shared client packages or docs. Read those before you build.",
+        : `It also changes ${filesOutsideWeb(item).join(", ")}. Read those before you build.`,
   },
   {
     id: "pinned",
     name: "Pinned commit",
     status: item.commitSha ? "pass" : "warn",
     finding: item.commitSha
-      ? `Reviewed at commit ${item.commitSha.slice(0, 10)}. Later pushes to the branch aren't installed until they're checked again.`
+      ? `Checked at commit ${item.commitSha.slice(0, 10)}. Later pushes to the branch aren't installed.`
       : "The listing follows a branch, so the author can change the code after it was checked.",
   },
 ];

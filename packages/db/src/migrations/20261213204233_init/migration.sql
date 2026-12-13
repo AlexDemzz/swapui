@@ -60,7 +60,6 @@ CREATE TABLE `frontend` (
 	`kind` text NOT NULL,
 	`area` text NOT NULL,
 	`scope` text NOT NULL,
-	`scope_note` text,
 	`author_handle` text NOT NULL,
 	`author_github_id` text,
 	`cover_url` text,

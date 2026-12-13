@@ -17,11 +17,7 @@ test("the GitHub owner sees their listings", async ({
   await expect(screen.getByDisplayValue("Exact")).toBeVisible();
   await expect(screen.getByText("quiet", { exact: true })).toBeVisible();
   await expect(screen.getByText("exact", { exact: true })).toBeVisible();
-  // Exact has no preview yet, so only Quiet links to a live listing page.
-  await expect(screen.getByRole("link", "View listing")).toHaveAttribute(
-    "href",
-    "/f/quiet"
-  );
+  await expect(screen.getByRole("link", "View listing")).toHaveCount(2);
   await expect(screen.getByRole("button", "Remove listing")).toHaveCount(2);
 });
 

@@ -13,13 +13,7 @@ import type { ReactNode } from "react";
 
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import { SITE_NAME, formatDay } from "@/lib/frontends";
-import type { Frontend } from "@/lib/frontends";
-import {
-  checkSource,
-  overallStatus,
-  riskLabel,
-  securityChecks,
-} from "@/lib/security";
+import { overallStatus, riskLabel, securityChecks } from "@/lib/security";
 import { useTRPC } from "@/utils/trpc";
 
 const MetaRow = ({
@@ -37,14 +31,6 @@ const MetaRow = ({
   </div>
 );
 
-const summaryLine = (item: Frontend) => {
-  const source = checkSource(item);
-  if (source.day) {
-    return `Checked by ${source.by} on ${source.day}`;
-  }
-  return `From ${source.by.toLowerCase()}`;
-};
-
 const SecurityPage = () => {
   const { slug } = Route.useParams();
   const trpc = useTRPC();
@@ -57,7 +43,6 @@ const SecurityPage = () => {
 
   const checks = securityChecks(item);
   const overall = overallStatus(checks);
-  const source = checkSource(item);
   const touched = [
     "apps/web",
     item.scope === "web-and-repo" ? "repo files" : null,
@@ -90,7 +75,7 @@ const SecurityPage = () => {
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
-              <BreadcrumbPage>security</BreadcrumbPage>
+              <BreadcrumbPage>Security</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
@@ -100,7 +85,8 @@ const SecurityPage = () => {
           </h1>
           <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
             <CheckBadge status={overall} />
-            {summaryLine(item)}
+            Checked automatically when it was listed, on{" "}
+            {formatDay(item.addedAt)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -115,7 +101,9 @@ const SecurityPage = () => {
         </div>
         <section aria-labelledby="analysis" className="bg-card rounded-2xl">
           <div className="px-4 py-3">
-            <SectionLabel id="analysis">Full analysis</SectionLabel>
+            <SectionLabel id="analysis" level={2}>
+              Full analysis
+            </SectionLabel>
           </div>
           <ul className="flex flex-col gap-5 px-4 py-5">
             {checks.map((check) => (
@@ -134,16 +122,6 @@ const SecurityPage = () => {
               </li>
             ))}
           </ul>
-          {item.scopeNote && source.day ? (
-            <div className="px-4 py-4">
-              <p className="text-muted-foreground max-w-[68ch] text-sm/relaxed">
-                <span className="text-foreground font-medium">
-                  Checker notes.{" "}
-                </span>
-                {item.scopeNote}
-              </p>
-            </div>
-          ) : null}
         </section>
         <p className="text-muted-foreground max-w-[68ch] text-xs/relaxed">
           These checks read the diff against T3 Code. They don&apos;t prove a
@@ -155,11 +133,12 @@ const SecurityPage = () => {
         aria-labelledby="audit-metadata"
         className="flex flex-col gap-5 lg:pt-32"
       >
-        <SectionLabel id="audit-metadata">Audit metadata</SectionLabel>
+        <SectionLabel id="audit-metadata" level={2}>
+          Audit metadata
+        </SectionLabel>
         <dl className="flex flex-col gap-4">
           <MetaRow label="Risk level">{riskLabel[overall]}</MetaRow>
-          <MetaRow label="Checked">{source.day ?? "Not yet"}</MetaRow>
-          {source.by ? <MetaRow label="Checked by">{source.by}</MetaRow> : null}
+          <MetaRow label="Checked by">Swapui, automatically</MetaRow>
           {item.commitSha ? (
             <MetaRow label="Commit">{item.commitSha.slice(0, 10)}</MetaRow>
           ) : null}

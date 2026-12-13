@@ -29,7 +29,7 @@ const handler = async ({ request }: { request: Request }) => {
     "## Frontends",
     ...items.map(
       (item) =>
-        `- [${item.title}](${origin}/f/${item.slug}) by @${item.authorHandle}, ${labelFor(item.kind)}, ${labelFor(item.scope)}. ${item.description} Source: ${item.sourceUrl ?? "unknown"}`
+        `- [${item.title}](${origin}/f/${item.slug}) (slug: \`${item.slug}\`) by @${item.authorHandle}, ${labelFor(item.kind)}, ${labelFor(item.scope)}. ${item.description} Source: ${item.sourceUrl ?? "unknown"}. Security: ${origin}/security/${item.slug}`
     ),
     "",
   ];

@@ -29,7 +29,8 @@ export const SocialSignIn = ({ redirect }: { redirect: string }) => {
       toast.error(
         result.error.status === 404
           ? `${label} sign-in isn't set up on this server yet.`
-          : (result.error.message ?? "Something went wrong. Try again.")
+          : (result.error.message ??
+              `We couldn't reach ${label}. Try signing in again in a moment.`)
       );
     }
   };

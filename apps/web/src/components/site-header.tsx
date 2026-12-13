@@ -100,7 +100,9 @@ const AccountMenu = ({
               icon={nextTheme === "light" ? Sun03Icon : Moon02Icon}
               strokeWidth={2}
             />
-            {nextTheme === "light" ? "Light theme" : "Dark theme"}
+            {nextTheme === "light"
+              ? "Switch to light theme"
+              : "Switch to dark theme"}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

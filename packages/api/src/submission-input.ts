@@ -32,7 +32,7 @@ export const parseGithubLink = (url: string): GithubLink | null => {
 export const githubLink = z
   .string()
   .trim()
-  .min(1, "Paste a link to your frontend on GitHub.")
+  .min(1, { error: "Paste a link to your frontend on GitHub.", abort: true })
   .refine((value) => parseGithubLink(value) !== null, {
     message:
       "Only GitHub links work: a repository, a branch, a folder or a .patch file.",

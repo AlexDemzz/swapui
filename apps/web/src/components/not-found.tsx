@@ -4,22 +4,28 @@ import {
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyTitle,
 } from "@swapui/ui/components/empty";
 import { Link } from "@tanstack/react-router";
 
 export const NotFound = () => (
-  <Empty className="min-h-[60vh]">
-    <EmptyHeader>
-      <EmptyTitle>This page doesn&apos;t exist</EmptyTitle>
-      <EmptyDescription>
-        The link may be old, or the frontend was removed.
-      </EmptyDescription>
-    </EmptyHeader>
-    <EmptyContent>
-      <Button size="lg" render={<Link to="/" />}>
-        Back to Explore
-      </Button>
-    </EmptyContent>
-  </Empty>
+  <main className="flex flex-1 flex-col">
+    <Empty className="min-h-[60vh]">
+      <EmptyHeader>
+        <h1
+          data-slot="empty-title"
+          className="text-sm font-medium tracking-tight"
+        >
+          This page doesn&apos;t exist
+        </h1>
+        <EmptyDescription>
+          The link may be old, or the frontend was removed.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button shape="pill" size="xl" render={<Link to="/" />}>
+          Back to Explore
+        </Button>
+      </EmptyContent>
+    </Empty>
+  </main>
 );

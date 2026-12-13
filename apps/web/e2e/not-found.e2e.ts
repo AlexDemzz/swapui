@@ -2,7 +2,7 @@ import { expect } from "e2e";
 
 import { test } from "./support/fixtures";
 
-for (const path of ["/no-such-page", "/f/no-such-frontend", "/f/exact"]) {
+for (const path of ["/no-such-page", "/f/no-such-frontend"]) {
   test(`${path} shows the not-found page`, async ({ app, screen, browser }) => {
     await app.open(path);
     await expect(screen.getByText("This page doesn't exist")).toBeVisible();

@@ -11,12 +11,18 @@ import { securityChecks, statusLabel } from "@/lib/security";
 import type { CheckStatus } from "@/lib/security";
 
 const statusStyle = {
-  pass: { icon: CheckmarkCircle02Icon, className: "text-success" },
-  warn: { icon: Alert02Icon, className: "text-warning" },
+  pass: { icon: CheckmarkCircle02Icon, className: "text-success-foreground" },
+  warn: { icon: Alert02Icon, className: "text-warning-foreground" },
   none: { icon: MinusSignCircleIcon, className: "text-muted-foreground" },
 } as const;
 
-export const CheckBadge = ({ status }: { status: CheckStatus }) => (
+export const CheckBadge = ({
+  status,
+  label = statusLabel[status],
+}: {
+  status: CheckStatus;
+  label?: string;
+}) => (
   <span
     className={`${statusStyle[status].className} flex shrink-0 items-center gap-1 text-xs font-medium`}
   >
@@ -25,21 +31,26 @@ export const CheckBadge = ({ status }: { status: CheckStatus }) => (
       strokeWidth={2}
       className="size-3.5"
     />
-    {statusLabel[status]}
+    {label}
   </span>
 );
 
 export const SectionLabel = ({
   id,
+  level = 3,
   children,
 }: {
   id?: string;
+  level?: 2 | 3;
   children: string;
-}) => (
-  <h3 id={id} className="text-sm font-medium">
-    {children}
-  </h3>
-);
+}) => {
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <Heading id={id} className="text-sm font-medium">
+      {children}
+    </Heading>
+  );
+};
 
 export const SecurityChecks = ({ item }: { item: Frontend }) => (
   <section aria-labelledby="security-checks" className="flex flex-col gap-2">

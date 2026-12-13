@@ -18,6 +18,7 @@ import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import {
   SubmissionProgress,
   SubmissionStatusLabel,
+  capturePhase,
 } from "@/components/submission-status";
 import { formatDay } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
@@ -91,6 +92,7 @@ const SubmissionOverlay = () => {
               state={item.coverState}
               src={item.coverUrl}
               alt={`Preview of ${item.title}`}
+              queued={capturePhase(item) === "queued"}
             />
           </div>
           <div className="flex flex-col gap-5">

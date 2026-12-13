@@ -31,7 +31,6 @@ export const frontend = sqliteTable(
     kind: text("kind", { enum: frontendKinds }).notNull(),
     area: text("area", { enum: frontendAreas }).notNull(),
     scope: text("scope", { enum: frontendScopes }).notNull(),
-    scopeNote: text("scope_note"),
     authorHandle: text("author_handle").notNull(),
     // GitHub's numeric user id: handles change, ids don't. A GitHub sign-in with this id owns the listing.
     authorGithubId: text("author_github_id"),

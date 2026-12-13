@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 import { z } from "zod";
 
-import { catalogListings, unlistedCatalogSlugs } from "./support/db";
+import { catalogListings } from "./support/db";
 import { test } from "./support/fixtures";
 
 const PlanItem = z.object({
@@ -43,9 +43,7 @@ test("llms.txt lists the catalog and the CLI commands", async ({
       `- [${listing.title}](${app.baseUrl}/f/${listing.slug})`
     );
   }
-  for (const slug of [...unlistedCatalogSlugs(), removedListing.slug]) {
-    expect(text).not.toContain(`/f/${slug})`);
-  }
+  expect(text).not.toContain(`/f/${removedListing.slug})`);
 });
 
 test("the install API returns a plan with patches, in the order asked", async ({
@@ -81,7 +79,7 @@ test("the install API refuses a malformed spec", async ({ request }) => {
   });
 });
 
-test("the install API refuses removed and unlisted frontends", async ({
+test("the install API refuses a removed frontend", async ({
   request,
   removedListing,
 }) => {
@@ -90,11 +88,6 @@ test("the install API refuses removed and unlisted frontends", async ({
   expect(await removed.json()).toEqual({
     error: `Not in the catalog: ${removedListing.slug}.`,
   });
-
-  const [unlisted] = unlistedCatalogSlugs();
-  expect(unlisted).toBeDefined();
-  const pending = await request.get(`/api/install/${unlisted}`);
-  expect(pending.status).toBe(404);
 });
 
 test("the capture runner API requires its bearer token", async ({

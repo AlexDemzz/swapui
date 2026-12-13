@@ -21,7 +21,7 @@ test("the submissions list shows each state", async ({
   await expect(row(seeded.queued.title)).toContainText(
     "Waiting for a preview slot"
   );
-  await expect(row(seeded.published.title)).toContainText("Selected");
+  await expect(row(seeded.published.title)).toContainText("Listed");
   await expect(row(seeded.failed.title)).toContainText("Preview failed");
   await Promise.all(
     Object.values(seeded).map((item) =>
@@ -30,16 +30,18 @@ test("the submissions list shows each state", async ({
   );
 
   // The status tabs filter the list.
-  await screen.getByRole("tab", "Selected").tap();
+  await screen.getByRole("tab", "Listed").tap();
   await expect(browser).toHaveURL("/submissions?status=selected");
   await expect(browser.locator('[data-slot="item"]')).toHaveCount(1);
   await expect(row(seeded.published.title)).toBeVisible();
 
-  await screen.getByRole("tab", "In review").tap();
+  await screen.getByRole("tab", "In progress").tap();
   await expect(row(seeded.queued.title)).toBeVisible();
   await expect(row(seeded.failed.title)).toBeHidden();
 
-  await row(seeded.queued.title).getByRole("link", "View").tap();
+  await row(seeded.queued.title)
+    .getByRole("link", `View ${seeded.queued.title}`)
+    .tap();
   await expect(browser).toHaveURL(
     `/submissions/${seeded.queued.id}?status=in-review`
   );
@@ -57,7 +59,7 @@ test("a queued submission says it waits for a preview slot", async ({
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Waiting for a preview slot");
   await expect(dialog).toContainText(
-    "It's in line and starts as soon as a capture slot frees up."
+    "Waiting for a preview slot. It starts as soon as one frees up."
   );
   await expect(dialog).toContainText(
     "It goes live as soon as the preview is ready."
@@ -78,7 +80,7 @@ test("a published submission links to its listing", async ({
   const { published } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${published.id}`);
   const dialog = screen.getByRole("dialog", published.title);
-  await expect(dialog).toContainText("Selected");
+  await expect(dialog).toContainText("Listed");
   await expect(dialog).toContainText("It's live.");
   await expect(
     dialog.getByRole("img", `Preview of ${published.title}`)

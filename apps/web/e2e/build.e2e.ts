@@ -93,7 +93,7 @@ test("a shared build link skips slugs that aren't in the catalog", async ({
   app,
   screen,
 }) => {
-  await app.open("/build/recent-models+exact+no-such-listing");
+  await app.open("/build/recent-models+no-such-listing");
   await expect(screen.getByLabel("Install command", visible)).toHaveValue(
     "npx swapui use recent-models"
   );

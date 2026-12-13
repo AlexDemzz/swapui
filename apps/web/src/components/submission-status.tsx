@@ -10,12 +10,13 @@ import { Spinner } from "@swapui/ui/components/spinner";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { QUEUED_CAPTION } from "./cover-frame";
 import { SectionLabel } from "./security-checks";
 
 export const statusLabels: Record<SubmissionStatus, string> = {
-  "in-review": "In review",
-  selected: "Selected",
-  "not-selected": "Not selected",
+  "in-review": "In progress",
+  selected: "Listed",
+  "not-selected": "Failed",
 };
 
 const statusIcons = {
@@ -34,7 +35,7 @@ export interface SubmissionState {
 
 type CapturePhase = "queued" | "running" | "failed" | "done";
 
-const capturePhase = ({
+export const capturePhase = ({
   coverState,
   captureStartedAt,
 }: SubmissionState): CapturePhase => {
@@ -61,7 +62,7 @@ export const SubmissionStatusLabel = ({ item }: { item: SubmissionState }) => {
     Exclude<CapturePhase, "running">,
     [typeof Clock01Icon, string]
   > = {
-    queued: [Clock01Icon, "Waiting for a preview slot"],
+    queued: [Clock01Icon, QUEUED_CAPTION],
     failed: [Alert02Icon, "Preview failed"],
     done: [statusIcons[item.status], statusLabels[item.status]],
   };
@@ -74,10 +75,11 @@ export const SubmissionStatusLabel = ({ item }: { item: SubmissionState }) => {
   );
 };
 
-type StepState = "done" | "active" | "waiting" | "failed";
+type StepState = "done" | "active" | "queued" | "waiting" | "failed";
 
 const stepIcons = {
   done: CheckmarkCircle02Icon,
+  queued: Clock01Icon,
   waiting: Clock01Icon,
   failed: Alert02Icon,
 } as const;
@@ -91,8 +93,8 @@ const Step = ({
   title: string;
   children: ReactNode;
 }) => (
-  <li data-state={state} className="flex gap-3 data-[state=waiting]:opacity-50">
-    <span className="flex size-5 shrink-0 items-center justify-center">
+  <li data-state={state} className="group/step flex gap-3">
+    <span className="group-data-[state=waiting]/step:text-muted-foreground flex size-5 shrink-0 items-center justify-center">
       {state === "active" ? (
         <Spinner className="size-4" />
       ) : (
@@ -104,14 +106,16 @@ const Step = ({
       )}
     </span>
     <div className="flex flex-col gap-0.5">
-      <span className="text-sm">{title}</span>
+      <span className="group-data-[state=waiting]/step:text-muted-foreground text-sm">
+        {title}
+      </span>
       <span className="text-muted-foreground text-xs/relaxed">{children}</span>
     </div>
   </li>
 );
 
 const previewSteps: Record<CapturePhase, StepState> = {
-  queued: "active",
+  queued: "queued",
   running: "active",
   failed: "failed",
   done: "done",
@@ -122,7 +126,7 @@ const previewText = (item: SubmissionState, phase: CapturePhase) => {
     return item.reviewerNote ?? "We couldn't build it or capture it.";
   }
   if (phase === "queued") {
-    return "It's in line and starts as soon as a capture slot frees up.";
+    return `${QUEUED_CAPTION}. It starts as soon as one frees up.`;
   }
   return "We build your frontend, open it on a demo workspace and capture the screens it changes.";
 };
@@ -148,6 +152,13 @@ const ListingText = ({ item }: { item: SubmissionState }) => {
   return "It goes live as soon as the preview is ready.";
 };
 
+const listingStep = (item: SubmissionState, phase: CapturePhase): StepState => {
+  if (item.frontendSlug) {
+    return "done";
+  }
+  return phase === "failed" ? "failed" : "waiting";
+};
+
 export const SubmissionProgress = ({ item }: { item: SubmissionState }) => {
   const phase = capturePhase(item);
   return (
@@ -161,7 +172,7 @@ export const SubmissionProgress = ({ item }: { item: SubmissionState }) => {
         <Step state={previewSteps[phase]} title="Preview">
           {previewText(item, phase)}
         </Step>
-        <Step state={item.frontendSlug ? "done" : "waiting"} title="Listing">
+        <Step state={listingStep(item, phase)} title="Listing">
           <ListingText item={item} />
         </Step>
       </ol>

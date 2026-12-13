@@ -11,10 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@swapui/ui/components/empty";
-import {
-  InputGroup,
-  InputGroupInput,
-} from "@swapui/ui/components/input-group";
+import { InputGroup, InputGroupInput } from "@swapui/ui/components/input-group";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 

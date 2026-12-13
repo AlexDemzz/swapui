@@ -83,7 +83,10 @@ const LinkGithub = () => {
     });
     if (result.error) {
       setPending(false);
-      setError(result.error.message ?? "Something went wrong. Try again.");
+      setError(
+        result.error.message ??
+          "We couldn't reach GitHub. Try linking your account again in a moment."
+      );
     }
   };
 
@@ -188,6 +191,11 @@ const RemoveListing = ({ item }: { item: Listing }) => {
   );
 };
 
+const listingFieldNames = ["title", "description"] as const;
+
+const fieldId = (item: Listing, name: (typeof listingFieldNames)[number]) =>
+  `${item.slug}-${name}`;
+
 const ListingForm = ({ item }: { item: Listing }) => {
   const trpc = useTRPC();
   const refresh = useRefreshListings();
@@ -196,6 +204,18 @@ const ListingForm = ({ item }: { item: Listing }) => {
   const form = useForm({
     defaultValues: { title: item.title, description: item.description },
     validators: { onChange: listingFields, onSubmit: listingFields },
+    onSubmitInvalid: ({ formApi }) => {
+      const firstInvalid = listingFieldNames.find(
+        (name) => (formApi.getFieldMeta(name)?.errors.length ?? 0) > 0
+      );
+      if (firstInvalid) {
+        document
+          .querySelector<HTMLElement>(
+            `#${CSS.escape(fieldId(item, firstInvalid))}`
+          )
+          ?.focus();
+      }
+    },
     onSubmit: async ({ value, formApi }) => {
       const saved = await update
         .mutateAsync({ slug: item.slug, ...value })
@@ -223,7 +243,8 @@ const ListingForm = ({ item }: { item: Listing }) => {
           {(field) => {
             const invalid =
               field.state.meta.isTouched && field.state.meta.errors.length > 0;
-            const id = `${item.slug}-title`;
+            const id = fieldId(item, "title");
+            const errorId = `${id}-error`;
             return (
               <Field data-invalid={invalid || undefined}>
                 <FieldLabel htmlFor={id}>Title</FieldLabel>
@@ -235,9 +256,10 @@ const ListingForm = ({ item }: { item: Listing }) => {
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
                   aria-invalid={invalid || undefined}
+                  aria-describedby={invalid ? errorId : undefined}
                 />
                 {invalid ? (
-                  <FieldError errors={field.state.meta.errors} />
+                  <FieldError id={errorId} errors={field.state.meta.errors} />
                 ) : null}
               </Field>
             );
@@ -247,7 +269,8 @@ const ListingForm = ({ item }: { item: Listing }) => {
           {(field) => {
             const invalid =
               field.state.meta.isTouched && field.state.meta.errors.length > 0;
-            const id = `${item.slug}-description`;
+            const id = fieldId(item, "description");
+            const errorId = `${id}-error`;
             return (
               <Field data-invalid={invalid || undefined}>
                 <FieldLabel htmlFor={id}>Description</FieldLabel>
@@ -258,9 +281,10 @@ const ListingForm = ({ item }: { item: Listing }) => {
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
                   aria-invalid={invalid || undefined}
+                  aria-describedby={invalid ? errorId : undefined}
                 />
                 {invalid ? (
-                  <FieldError errors={field.state.meta.errors} />
+                  <FieldError id={errorId} errors={field.state.meta.errors} />
                 ) : null}
               </Field>
             );
@@ -293,6 +317,32 @@ const ListingForm = ({ item }: { item: Listing }) => {
 const isVisible = (item: Listing) =>
   (visibleCoverStates as readonly string[]).includes(item.coverState);
 
+const ListingAvailability = ({ item }: { item: Listing }) => {
+  if (item.removedAt !== null) {
+    return null;
+  }
+  if (isVisible(item)) {
+    return (
+      <Button
+        shape="pill"
+        variant="secondary"
+        size="xl"
+        render={<Link to="/f/$slug" params={{ slug: item.slug }} />}
+      >
+        View listing
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <Badge variant="neutral">Not listed yet</Badge>
+      <p className="text-muted-foreground text-xs/relaxed">
+        It appears in the catalog once its preview is ready.
+      </p>
+    </div>
+  );
+};
+
 const ListingRow = ({ item }: { item: Listing }) => (
   <article className="bg-card grid gap-5 rounded-2xl p-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
     <div className="flex flex-col gap-3">
@@ -308,16 +358,7 @@ const ListingRow = ({ item }: { item: Listing }) => (
         <span aria-hidden="true">·</span>
         <span>Added {timeAgo(item.addedAt)}</span>
       </div>
-      {item.removedAt === null && isVisible(item) ? (
-        <Button
-          shape="pill"
-          variant="secondary"
-          size="xl"
-          render={<Link to="/f/$slug" params={{ slug: item.slug }} />}
-        >
-          View listing
-        </Button>
-      ) : null}
+      <ListingAvailability item={item} />
     </div>
     {item.removedAt === null ? (
       <ListingForm item={item} />

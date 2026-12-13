@@ -13,18 +13,22 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemSeparator,
   ItemTitle,
 } from "@swapui/ui/components/item";
-import { Tabs, TabsList, TabsTrigger } from "@swapui/ui/components/tabs";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@swapui/ui/components/tabs";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
-import { Fragment } from "react";
 import { z } from "zod";
 
 import { CoverFrame } from "@/components/cover-frame";
 import {
   SubmissionStatusLabel,
+  capturePhase,
   statusLabels,
 } from "@/components/submission-status";
 import { SITE_NAME, timeAgo } from "@/lib/frontends";
@@ -32,6 +36,50 @@ import { useTRPC } from "@/utils/trpc";
 
 const tabs = ["all", ...submissionStatuses] as const;
 type Tab = (typeof tabs)[number];
+
+const emptyTitles: Record<Exclude<Tab, "all">, string> = {
+  "in-review": "Nothing in progress",
+  selected: "Nothing listed yet",
+  "not-selected": "Nothing failed",
+};
+
+const EmptySubmissions = ({ status }: { status?: Exclude<Tab, "all"> }) => {
+  if (status) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{emptyTitles[status]}</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            shape="pill"
+            size="xl"
+            variant="secondary"
+            render={<Link to="/submissions" search={{ status: undefined }} />}
+          >
+            Show all
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>No submissions yet</EmptyTitle>
+        <EmptyDescription>
+          Share a branch of your T3 Code fork. We check it, capture a preview,
+          then list it.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button shape="pill" size="xl" render={<Link to="/submit" />}>
+          Share your frontend
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+};
 
 const SubmissionsPage = () => {
   const trpc = useTRPC();
@@ -44,105 +92,96 @@ const SubmissionsPage = () => {
     ? submissions.filter((item) => item.status === status)
     : submissions;
 
+  const tab = status ?? "all";
+
   return (
-    <main className="max-w-page mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-10 pb-20 *:max-w-3xl sm:px-5">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
-        <Button
-          shape="pill"
-          size="xl"
-          variant="secondary"
-          render={<Link to="/submit" />}
+    <main className="max-w-page mx-auto flex w-full flex-1 flex-col px-4 pt-10 pb-20 sm:px-5">
+      <div className="flex w-full max-w-3xl flex-col gap-6">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
+          <Button
+            shape="pill"
+            size="xl"
+            variant="secondary"
+            render={<Link to="/submit" />}
+          >
+            Submit a frontend
+          </Button>
+        </div>
+        <Tabs
+          value={tab}
+          onValueChange={(value) =>
+            navigate({
+              search: {
+                status:
+                  value === "all" ? undefined : (value as Exclude<Tab, "all">),
+              },
+            })
+          }
         >
-          Submit a frontend
-        </Button>
-      </div>
-      <Tabs
-        value={status ?? "all"}
-        onValueChange={(value) =>
-          navigate({
-            search: {
-              status:
-                value === "all" ? undefined : (value as Exclude<Tab, "all">),
-            },
-          })
-        }
-      >
-        <TabsList>
-          {tabs.map((tab) => (
-            <TabsTrigger key={tab} value={tab}>
-              {tab === "all" ? "All" : statusLabels[tab]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-      {visible.length > 0 ? (
-        <div className="bg-card rounded-2xl p-2">
-          <ItemGroup>
-            {visible.map((item, index) => (
-              <Fragment key={item.id}>
-                {index > 0 ? <ItemSeparator /> : null}
-                <Item>
-                  <div className="w-24 shrink-0 overflow-hidden rounded-lg">
-                    <CoverFrame state={item.coverState} src={item.coverUrl} />
-                  </div>
-                  <ItemContent>
-                    <ItemTitle>{item.title}</ItemTitle>
-                    <ItemDescription>
-                      <span className="flex flex-wrap items-center gap-x-2">
-                        <SubmissionStatusLabel item={item} />
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {item.owner}/{item.repo}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>Sent {timeAgo(item.createdAt)}</span>
-                      </span>
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      shape="pill"
-                      variant="secondary"
-                      size="xl"
-                      render={
-                        <Link
-                          to="/submissions/$id"
-                          params={{ id: item.id }}
-                          search={(prev) => prev}
-                        />
-                      }
-                    >
-                      View
-                    </Button>
-                  </ItemActions>
-                </Item>
-              </Fragment>
+          <TabsList>
+            {tabs.map((option) => (
+              <TabsTrigger key={option} value={option}>
+                {option === "all" ? "All" : statusLabels[option]}
+              </TabsTrigger>
             ))}
-          </ItemGroup>
-        </div>
-      ) : (
-        <div className="bg-card rounded-2xl">
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>
-                {status
-                  ? `Nothing ${statusLabels[status].toLowerCase()}`
-                  : "No submissions yet"}
-              </EmptyTitle>
-              <EmptyDescription>
-                Share a branch of your T3 Code fork. We check it, capture a
-                preview, then list it.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button shape="pill" size="xl" render={<Link to="/submit" />}>
-                Share your frontend
-              </Button>
-            </EmptyContent>
-          </Empty>
-        </div>
-      )}
+          </TabsList>
+          <TabsContent value={tab} className="mt-4">
+            {visible.length > 0 ? (
+              <div className="bg-card rounded-2xl p-2">
+                <ItemGroup>
+                  {visible.map((item) => (
+                    <Item key={item.id}>
+                      <div className="w-24 shrink-0 overflow-hidden rounded-lg">
+                        <CoverFrame
+                          state={item.coverState}
+                          src={item.coverUrl}
+                          queued={capturePhase(item) === "queued"}
+                        />
+                      </div>
+                      <ItemContent>
+                        <ItemTitle>{item.title}</ItemTitle>
+                        <ItemDescription>
+                          <SubmissionStatusLabel item={item} />
+                        </ItemDescription>
+                        <p className="text-muted-foreground text-xs/relaxed">
+                          {item.owner}/<wbr />
+                          {item.repo}
+                          {"\u00A0· "}
+                          <span className="inline-block">
+                            Sent {timeAgo(item.createdAt)}
+                          </span>
+                        </p>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          shape="pill"
+                          variant="secondary"
+                          size="xl"
+                          aria-label={`View ${item.title}`}
+                          render={
+                            <Link
+                              to="/submissions/$id"
+                              params={{ id: item.id }}
+                              search={(prev) => prev}
+                            />
+                          }
+                        >
+                          View
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  ))}
+                </ItemGroup>
+              </div>
+            ) : (
+              <div className="bg-card rounded-2xl">
+                <EmptySubmissions status={status} />
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
       <Outlet />
     </main>
   );

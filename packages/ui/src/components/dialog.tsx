@@ -41,9 +41,9 @@ function DialogOverlay({
 
 const dialogContentVariants = cva(
   cn(
-    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-96 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 text-xs/relaxed shadow-2xl duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 sm:max-w-sm",
+    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards motion-safe:data-closed:zoom-out-96 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 text-xs/relaxed shadow-2xl duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 sm:max-w-sm",
     // A sheet positions and moves itself, so drop the centered dialog's placement and zoom.
-    "data-[presentation=sheet]:inset-x-0 data-[presentation=sheet]:top-auto data-[presentation=sheet]:bottom-0 data-[presentation=sheet]:left-0 data-[presentation=sheet]:max-h-[85svh] data-[presentation=sheet]:max-w-none data-[presentation=sheet]:translate-x-0 data-[presentation=sheet]:translate-y-0 data-[presentation=sheet]:animate-none data-[presentation=sheet]:overflow-y-auto data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-[max(1rem,env(safe-area-inset-bottom))]"
+    "data-[presentation=sheet]:inset-x-0 data-[presentation=sheet]:top-auto data-[presentation=sheet]:bottom-0 data-[presentation=sheet]:left-0 data-[presentation=sheet]:max-h-[85svh] data-[presentation=sheet]:max-w-none data-[presentation=sheet]:translate-x-0 data-[presentation=sheet]:translate-y-0 data-[presentation=sheet]:animate-none data-[presentation=sheet]:overflow-y-auto data-[presentation=sheet]:overscroll-contain data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-[max(1rem,env(safe-area-inset-bottom))]"
   ),
   {
     variants: {
@@ -51,7 +51,7 @@ const dialogContentVariants = cva(
         default: "",
         palette: "gap-0 overflow-hidden p-0 sm:max-w-2xl",
         media:
-          "max-h-[calc(100svh-2rem)] overflow-y-auto bg-transparent p-4 ring-0 sm:max-w-6xl md:p-8",
+          "max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain bg-transparent p-4 ring-0 sm:max-w-6xl md:p-8",
       },
     },
     defaultVariants: {
