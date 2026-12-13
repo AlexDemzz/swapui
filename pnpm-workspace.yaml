@@ -2,6 +2,10 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  "@anthropic-ai/claude-code": true
+  agent-browser: true
+  # Its install script only swaps the Node launcher for a native binary.
+  pnpm: false
   esbuild: true
   sharp: true
   msgpackr-extract: true

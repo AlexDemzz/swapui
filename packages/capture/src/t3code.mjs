@@ -1,0 +1,214 @@
+// The T3 Code release every listing is built on: one shallow checkout in the work dir, its
+// dependencies installed once, the stock build cached, and each listing applied, built and
+// rolled back.
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import {
+  checkoutDir,
+  cleanEnv,
+  lowResourceEnv,
+  T3CODE_REPO,
+  T3CODE_TAG,
+  WORKERS,
+} from "./config.mjs";
+import { run, runChecked, runOwnedChecked } from "./processes.mjs";
+import { github } from "./source.mjs";
+
+const DEPENDENCY_FILES =
+  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u;
+const WEB_APP = "apps/web/";
+const INSTALL_ARGS = [
+  "--",
+  `--child-concurrency=${WORKERS}`,
+  "--network-concurrency=8",
+];
+
+const git = (dir, args) => runChecked("git", args, { cwd: dir });
+
+const lockHash = (dir) =>
+  createHash("sha256")
+    .update(readFileSync(path.join(dir, "pnpm-lock.yaml")))
+    .digest("hex");
+
+const installMarker = (dir) =>
+  path.join(dir, "node_modules", ".swapui-capture-installed");
+
+const install = async (dir, { frozen }) => {
+  rmSync(installMarker(dir), { force: true });
+  await runOwnedChecked(
+    "vp",
+    [
+      "install",
+      frozen ? "--frozen-lockfile" : "--no-frozen-lockfile",
+      ...INSTALL_ARGS,
+    ],
+    {
+      cwd: dir,
+      env: cleanEnv(lowResourceEnv),
+    }
+  );
+  writeFileSync(installMarker(dir), frozen ? lockHash(dir) : "listing");
+};
+
+// --3way also stages the patch, so the reset clears the index as well as the files.
+export const resetCheckout = (dir) => {
+  run("git", ["reset", "--hard", "-q"], { cwd: dir });
+  run("git", ["clean", "-fdq"], { cwd: dir });
+};
+
+const installed = (dir) =>
+  existsSync(installMarker(dir)) &&
+  readFileSync(installMarker(dir), "utf-8") === lockHash(dir);
+
+export const ensureClone = (work) => {
+  const dir = checkoutDir(work);
+  if (!existsSync(path.join(dir, ".git"))) {
+    mkdirSync(work, { recursive: true });
+    const partial = `${dir}.partial`;
+    rmSync(partial, { recursive: true, force: true });
+    runChecked("git", [
+      "clone",
+      "--quiet",
+      "--depth=1",
+      "--single-branch",
+      `--branch=${T3CODE_TAG}`,
+      `https://github.com/${T3CODE_REPO}.git`,
+      partial,
+    ]);
+    renameSync(partial, dir);
+  }
+  return dir;
+};
+
+export const ensureCheckout = async (work) => {
+  const dir = ensureClone(work);
+  resetCheckout(dir);
+  if (!installed(dir)) {
+    await install(dir, { frozen: true });
+  }
+  return dir;
+};
+
+const buildWeb = async (dir, dest) => {
+  await runOwnedChecked("nice", ["-n", "10", "vp", "build"], {
+    cwd: path.join(dir, "apps", "web"),
+    env: cleanEnv(lowResourceEnv),
+  });
+  rmSync(dest, { recursive: true, force: true });
+  cpSync(path.join(dir, "apps", "web", "dist"), dest, { recursive: true });
+};
+
+export const ensureStockBuild = async (dir, work) => {
+  const dest = path.join(work, `stock-${T3CODE_TAG}`);
+  if (!existsSync(path.join(dest, "index.html"))) {
+    resetCheckout(dir);
+    const partial = `${dest}.partial`;
+    await buildWeb(dir, partial);
+    rmSync(dest, { recursive: true, force: true });
+    renameSync(partial, dest);
+  }
+  return dest;
+};
+
+const download = async (url) => {
+  const response = await fetch(url, {
+    headers: { "user-agent": "swapui-capture" },
+  });
+  if (!response.ok) {
+    throw new Error(`download ${response.status}: ${url}`);
+  }
+  return response.text();
+};
+
+// A fork's own commits, diffed locally from where it left T3 Code's history: with both trees
+// fetched, a three-way apply can merge them onto the release.
+const forkPatch = async (dir, { owner, repo, sha }) => {
+  const compare = await github(
+    `/repos/${T3CODE_REPO}/compare/${T3CODE_TAG}...${owner}:${repo}:${sha}`
+  );
+  const base = compare.merge_base_commit.sha;
+  git(dir, ["fetch", "--quiet", "--depth=1", "origin", base]);
+  git(dir, [
+    "fetch",
+    "--quiet",
+    "--depth=1",
+    `https://github.com/${owner}/${repo}.git`,
+    sha,
+  ]);
+  return git(dir, ["diff", "--binary", base, sha]);
+};
+
+const patchesOf = async (dir, source) =>
+  source.kind === "fork"
+    ? [
+        {
+          name: `${source.owner}-${source.repo}`,
+          text: await forkPatch(dir, source),
+        },
+      ]
+    : await Promise.all(
+        source.urls.map(async (url) => ({
+          name: url,
+          text: await download(url),
+        }))
+      );
+
+const applyPatch = (dir, file) =>
+  run("git", ["apply", "--3way", file], { cwd: dir }).status === 0 ||
+  run("git", ["apply", "--whitespace=nowarn", file], { cwd: dir }).status === 0;
+
+// Applies the listing and builds apps/web into dest; the checkout is back to the release after.
+export const buildListing = async (dir, source, runDir, dest) => {
+  resetCheckout(dir);
+  let dependenciesChanged = false;
+  try {
+    const patches = await patchesOf(dir, source);
+    for (const [index, patch] of patches.entries()) {
+      const file = path.join(runDir, `listing-${index}.patch`);
+      writeFileSync(file, patch.text);
+      if (!applyPatch(dir, file)) {
+        throw new Error(
+          `patch doesn't apply to T3 Code ${T3CODE_TAG}: ${patch.name}`
+        );
+      }
+    }
+    const changed = git(dir, ["status", "--porcelain", "--untracked-files=all"])
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.slice(3).split(" -> ").at(-1));
+    if (changed.length === 0) {
+      throw new Error("the patch changes nothing");
+    }
+    if (!changed.some((file) => file.startsWith(WEB_APP))) {
+      throw new Error(`the listing doesn't change ${WEB_APP}`);
+    }
+    dependenciesChanged = changed.some((file) => DEPENDENCY_FILES.test(file));
+    if (dependenciesChanged) {
+      await install(dir, { frozen: false });
+    }
+    try {
+      await buildWeb(dir, dest);
+    } catch (error) {
+      throw new Error(
+        `build failed: ${error.message.split("\n").slice(1).join(" ").slice(-400)}`,
+        { cause: error }
+      );
+    }
+    return { changedFiles: changed.length };
+  } finally {
+    resetCheckout(dir);
+    if (dependenciesChanged) {
+      await install(dir, { frozen: true });
+    }
+  }
+};

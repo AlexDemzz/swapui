@@ -1,0 +1,52 @@
+# @swapui/capture
+
+Generates a listing's cover from its GitHub link, the same way for every listing. No step knows which listing it's running. Authors never supply covers, and a listing without a generated cover isn't shown.
+
+## Run it
+
+```sh
+pnpm install --filter @swapui/capture
+node packages/capture/src/cli.mjs --source <github-url> --out <dir>
+```
+
+On success it exits 0 and writes:
+
+- `<dir>/cover.png`: the cover, 16:10, captured at 2x.
+- `<dir>/result.json`: `{ "scene": string, "fullFrame": boolean, "changedFiles": number, "builtFor": "0.1.16" }`.
+
+On failure it exits non-zero, and the last line of stderr is the reason in one line, such as `patch doesn't apply to T3 Code v0.1.16: …` or `nothing visible changed in any demo scene`. Progress goes to stdout.
+
+Options:
+
+- `--work <dir>`: the work dir shared between runs. It defaults to `$SWAPUI_CAPTURE_HOME`, else `~/.cache/swapui-capture`. It holds the T3 Code checkout with its dependencies, the cached stock build, the pinned Chrome and one folder per run. One run at a time per work dir.
+- `--keep`: keeps the run folder (stock and listing screenshots of every scene, logs) and prints where it is.
+
+Set `GITHUB_TOKEN` to avoid GitHub's anonymous API rate limit.
+
+Needs Node 26.14.0 (T3 Code's own engine), git and curl, on macOS (arm64 or x64) or Linux x64. Everything else is pinned in this package: pnpm and vite-plus to install and build T3 Code, the Claude Code and Codex CLIs for the demo, agent-browser, and Chrome for Testing 146.0.7680.80, which is downloaded into the work dir. On a GitHub Actions runner, cache the work dir between runs: the first run clones T3 Code, installs its dependencies and builds stock, which takes several minutes.
+
+## Accepted links
+
+- `https://github.com/<owner>/<repo>/blob/<ref>/<file>.patch` (or `.diff`): one patch.
+- `https://github.com/<owner>/<repo>/tree/<ref>/<folder>`: every `.patch`/`.diff` in the folder or its `patches/` subfolder, applied in name order.
+- `https://github.com/<owner>/<repo>[/tree/<ref>]`: the same at the repository root. If the repository is a fork of `pingdotgg/t3code`, the branch is used instead: its own commits since it left T3 Code's history are applied onto the release with a three-way merge.
+
+`<ref>` may be a branch (slashes included), a tag or a commit. Pass the commit to capture exactly what was reviewed.
+
+V1 only takes classic frontends: the change has to touch `apps/web`.
+
+## How it works
+
+1. **Source.** The link becomes a list of patches (`src/source.mjs`).
+2. **Build.** The patches are applied to T3 Code v0.1.16 and `apps/web` is built (`src/t3code.mjs`). The checkout is shallow and lives in the work dir; dependencies are installed once, and again only for a listing that changes them. The checkout is reset after every build.
+3. **Demo environment.** An isolated T3 Code server is seeded with the demo world (`src/demo-server.mjs`, `src/demo-world.mjs`, `src/environment.mjs`). It runs with a clean environment and its own HOME: the real Claude Code and Codex CLIs talk to a local fake LLM backend that also serves a fake quota hub (`src/fake-llm.mjs`), and fake usage logs give the usage views months of history (`src/fake-usage.mjs`). A local proxy serves the web build from a symlink, so stock and listing run against the same server and the same threads.
+4. **Capture.** agent-browser drives a pinned Chrome for Testing, so a cover renders the same on a Mac and on a CI runner (`src/browser.mjs`). The clock is frozen, the page is dark with reduced motion, and the same scenes are captured for stock and for the listing (`src/scenes.mjs`): the hero thread, one thread per other provider, the new-thread page, the model picker (and its Favorites tab) and the thread details panel.
+5. **Crop.** Every scene is pixel-diffed against stock in 32px cells, and the scene that changed most becomes the cover (`src/crop.mjs`). A change inside an open popover or a floating panel shows that whole element, centred on the page background. Anything else is cropped to 16:10 around the change and the element that holds it. A change across most of the page (a reskin) keeps the full frame.
+
+## Resource use and cleanup
+
+Builds run under `nice` with 2 workers (`RAYON_NUM_THREADS`, `UV_THREADPOOL_SIZE`, pnpm `--child-concurrency=2`). Every long-lived process the run starts, and every process those start, is stopped by PID when the run ends, fails or is interrupted. Nothing is ever stopped by matching a name. The browser daemon runs in its own session and socket folder, so other agent-browser users on the machine aren't affected. The run never reads or writes `~/.t3`, and never sets `VITE_HTTP_URL` or `VITE_WS_URL`.
+
+## Compatibility between listings
+
+`node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [catalog-origin]` applies every pair of catalog listings that share a file, in both orders, onto the same release, and reports the pairs that don't apply together.
