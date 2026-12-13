@@ -46,13 +46,11 @@ CREATE TABLE `verification` (
 	`updated_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE `code_request` (
-	`frontend_slug` text NOT NULL,
+CREATE TABLE `capture_usage` (
+	`day` text NOT NULL,
 	`user_id` text NOT NULL,
-	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
-	CONSTRAINT `code_request_pk` PRIMARY KEY(`frontend_slug`, `user_id`),
-	CONSTRAINT `fk_code_request_frontend_slug_frontend_slug_fk` FOREIGN KEY (`frontend_slug`) REFERENCES `frontend`(`slug`) ON DELETE CASCADE,
-	CONSTRAINT `fk_code_request_user_id_user_id_fk` FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON DELETE CASCADE
+	`captures` integer DEFAULT 0 NOT NULL,
+	CONSTRAINT `capture_usage_pk` PRIMARY KEY(`day`, `user_id`)
 );
 --> statement-breakpoint
 CREATE TABLE `frontend` (
@@ -60,25 +58,32 @@ CREATE TABLE `frontend` (
 	`title` text NOT NULL,
 	`description` text NOT NULL,
 	`kind` text NOT NULL,
-	`availability` text NOT NULL,
 	`area` text NOT NULL,
 	`scope` text NOT NULL,
 	`scope_note` text,
 	`author_handle` text NOT NULL,
-	`author_source` text NOT NULL,
+	`author_github_id` text,
 	`cover_url` text,
-	`cover_width` integer,
-	`cover_height` integer,
-	`cover_is_video` integer DEFAULT false NOT NULL,
+	`cover_state` text DEFAULT 'placeholder' NOT NULL,
 	`source_url` text,
 	`commit_sha` text,
-	`post_url` text,
 	`built_for` text,
+	`changed_files` text,
+	`patch_urls` text,
 	`installs` integer DEFAULT 0 NOT NULL,
-	`likes` integer DEFAULT 0 NOT NULL,
-	`code_requests` integer DEFAULT 0 NOT NULL,
 	`added_at` integer NOT NULL,
+	`removed_at` integer,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `frontend_conflict` (
+	`a` text NOT NULL,
+	`b` text NOT NULL,
+	`t3_version` text NOT NULL,
+	`checked_at` integer NOT NULL,
+	CONSTRAINT `frontend_conflict_pk` PRIMARY KEY(`a`, `b`),
+	CONSTRAINT `fk_frontend_conflict_a_frontend_slug_fk` FOREIGN KEY (`a`) REFERENCES `frontend`(`slug`) ON DELETE CASCADE,
+	CONSTRAINT `fk_frontend_conflict_b_frontend_slug_fk` FOREIGN KEY (`b`) REFERENCES `frontend`(`slug`) ON DELETE CASCADE
 );
 --> statement-breakpoint
 CREATE TABLE `submission` (
@@ -86,12 +91,17 @@ CREATE TABLE `submission` (
 	`user_id` text NOT NULL,
 	`owner` text NOT NULL,
 	`repo` text NOT NULL,
-	`branch` text NOT NULL,
-	`demo_url` text,
+	`ref` text DEFAULT '' NOT NULL,
+	`path` text DEFAULT '' NOT NULL,
+	`source_url` text DEFAULT '' NOT NULL,
+	`cover_url` text,
+	`cover_state` text DEFAULT 'pending' NOT NULL,
 	`title` text NOT NULL,
 	`status` text DEFAULT 'in-review' NOT NULL,
 	`check` text NOT NULL,
 	`reviewer_note` text,
+	`capture_started_at` integer,
+	`frontend_slug` text,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	CONSTRAINT `fk_submission_user_id_user_id_fk` FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON DELETE CASCADE
 );
@@ -100,4 +110,6 @@ CREATE INDEX `account_userId_idx` ON `account` (`user_id`);--> statement-breakpo
 CREATE INDEX `session_userId_idx` ON `session` (`user_id`);--> statement-breakpoint
 CREATE INDEX `verification_identifier_idx` ON `verification` (`identifier`);--> statement-breakpoint
 CREATE INDEX `frontend_added_at_idx` ON `frontend` (`added_at`);--> statement-breakpoint
+CREATE INDEX `frontend_author_github_id_idx` ON `frontend` (`author_github_id`);--> statement-breakpoint
+CREATE INDEX `frontend_conflict_b_idx` ON `frontend_conflict` (`b`);--> statement-breakpoint
 CREATE INDEX `submission_user_id_idx` ON `submission` (`user_id`);
