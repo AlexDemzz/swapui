@@ -15,7 +15,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
-const SITE = (process.env.SWAPUI_URL ?? "http://localhost:3001").replace(
+const SITE = (process.env.SWAPUI_URL ?? "https://swapui.com").replace(
   /\/$/u,
   ""
 );

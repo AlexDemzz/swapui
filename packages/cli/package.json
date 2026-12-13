@@ -1,13 +1,17 @@
 {
   "name": "swapui",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Install T3 Code custom frontends from the Swapui catalog.",
-  "bin": {
-    "swapui": "./src/index.ts"
-  },
   "type": "module",
+  "bin": {
+    "swapui": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "pnpm build",
     "check-types": "tsc --noEmit"
   },
   "devDependencies": {
