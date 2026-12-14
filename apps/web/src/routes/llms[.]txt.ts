@@ -36,6 +36,8 @@ const handler = async ({ request }: { request: Request }) => {
     "## Sharing a frontend",
     `- Share it at ${origin}/submit, logged in with GitHub or X. Paste one GitHub link: a branch of a fork of pingdotgg/t3code, a .patch or .diff file, or a folder holding them (directly or in a patches/ subfolder).`,
     "- It must change apps/web and leave apps/server and apps/desktop alone. Only frontends for stock T3 Code are accepted, not for mods such as t3+.",
+    "- One fork holds any number of frontends, one branch each: GitHub allows a single fork of pingdotgg/t3code per account, and a frontend is its fork and branch. Start each branch from T3 Code (a release tag or main), never from another of your branches: the listing takes every commit the branch adds on top of T3 Code.",
+    "- A folder can hold one frontend too: its .patch or .diff files and a frontend.json, one folder per frontend in a regular repository.",
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
     `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters) and a description (up to ${DESCRIPTION_MAX}). Once the link is checked, the submit form asks for both, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…" }\`. The author can change them there.`,
     `- Each person can send ${CAPTURES_PER_USER_PER_DAY} frontends a day (UTC), with at most ${MAX_IN_REVIEW} previews in progress at once.`,
