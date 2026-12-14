@@ -1,12 +1,21 @@
 import type { Database } from "@swapui/db";
-import { captureUsage, submission } from "@swapui/db/schema/catalog";
-import { TRPCError } from "@trpc/server";
-import { and, asc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { submission } from "@swapui/db/schema/catalog";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  max,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import {
-  CAPTURES_PER_DAY,
-  CAPTURES_PER_USER_PER_DAY,
   CAPTURE_STALE_AFTER_MS,
+  CAPTURE_STARTS_PER_DAY,
   MAX_RUNNING_CAPTURES,
 } from "./capture-limits";
 import type { GithubAccess } from "./github";
@@ -17,78 +26,18 @@ const STALE_REASON =
 
 export const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 
+const startOfUtcDay = (date = new Date()) =>
+  new Date(`${utcDay(date)}T00:00:00.000Z`);
+
 const isPending = eq(submission.coverState, "pending");
 const isRunning = and(isPending, isNotNull(submission.captureStartedAt));
 const isQueued = and(isPending, isNull(submission.captureStartedAt));
 
-export const captureUsageToday = async (db: Database, userId: string) => {
-  const [usage] = await db
-    .select({
-      total: sql<number>`coalesce(sum(${captureUsage.captures}), 0)`,
-      mine: sql<number>`coalesce(sum(case when ${captureUsage.userId} = ${userId} then ${captureUsage.captures} end), 0)`,
-    })
-    .from(captureUsage)
-    .where(eq(captureUsage.day, utcDay()));
-  return { total: usage?.total ?? 0, mine: usage?.mine ?? 0 };
-};
-
-export interface CaptureReservation {
-  day: string;
-  userId: string;
-}
-
-// Takes one capture from today's budgets in a single statement, so parallel submissions can't overshoot.
-export const reserveCapture = async (
-  db: Database,
-  userId: string,
-  perUser = CAPTURES_PER_USER_PER_DAY
-): Promise<CaptureReservation> => {
-  const day = utcDay();
-  const [, reserved] = await db.batch([
-    db
-      .insert(captureUsage)
-      .values({ day, userId, captures: 0 })
-      .onConflictDoNothing(),
-    db
-      .update(captureUsage)
-      .set({ captures: sql`${captureUsage.captures} + 1` })
-      .where(
-        and(
-          eq(captureUsage.day, day),
-          eq(captureUsage.userId, userId),
-          lt(captureUsage.captures, perUser),
-          sql`(select coalesce(sum(${captureUsage.captures}), 0) from ${captureUsage} where ${captureUsage.day} = ${day}) < ${CAPTURES_PER_DAY}`
-        )
-      )
-      .returning({ captures: captureUsage.captures }),
-  ]);
-  if (reserved.length > 0) {
-    return { day, userId };
-  }
-  const usage = await captureUsageToday(db, userId);
-  throw new TRPCError({
-    code: "TOO_MANY_REQUESTS",
-    message:
-      usage.mine >= perUser
-        ? `You can send ${perUser} frontends a day. Send this one tomorrow (UTC).`
-        : "We've built as many previews as we can for today. Send your frontend tomorrow (UTC).",
-  });
-};
-
-export const refundCapture = (
-  db: Database,
-  { day, userId }: CaptureReservation
-) =>
-  db
-    .update(captureUsage)
-    .set({ captures: sql`${captureUsage.captures} - 1` })
-    .where(
-      and(
-        eq(captureUsage.day, day),
-        eq(captureUsage.userId, userId),
-        gt(captureUsage.captures, 0)
-      )
-    );
+// When the submission's author last had a capture start, in ms; null if they never did.
+const served = alias(submission, "served");
+const lastServedAt = sql<
+  number | null
+>`(select max(${served.captureStartedAt}) from ${submission} as ${sql.identifier("served")} where ${served.userId} = ${submission.userId})`;
 
 const dispatchCapture = async (github: GithubAccess, id: string) => {
   const response = await fetch(
@@ -105,11 +54,10 @@ const dispatchCapture = async (github: GithubAccess, id: string) => {
       body: JSON.stringify({ ref: "main", inputs: { submission_id: id } }),
     }
   );
-  if (!response.ok) {
-    throw new Error(
-      `GitHub answered ${response.status}: ${await response.text()}`
-    );
+  if (response.ok) {
+    return null;
   }
+  return `GitHub answered ${response.status}: ${await response.text()}`;
 };
 
 const failStaleCaptures = (db: Database) =>
@@ -130,44 +78,79 @@ const failStaleCaptures = (db: Database) =>
       )
     );
 
-// Claims the oldest queued job in one statement, only while fewer than MAX_RUNNING_CAPTURES run.
+// Claims the next queued job in one statement, only while fewer than MAX_RUNNING_CAPTURES run and
+// fewer than CAPTURE_STARTS_PER_DAY started today. A dispatch that fails clears its start, so it
+// doesn't count. People go before recaptures, and the person served longest ago goes first: someone
+// with many submissions waits their turn behind everyone else's next one.
 const claimNextCapture = async (db: Database) => {
-  const oldestQueued = db
+  const next = db
     .select({ id: submission.id })
     .from(submission)
     .where(isQueued)
-    // People's submissions go before recaptures of listed covers.
     .orderBy(
       sql`${submission.updatesSlug} is not null`,
-      asc(submission.createdAt)
+      sql`${lastServedAt} asc nulls first`,
+      asc(submission.createdAt),
+      asc(submission.id)
     )
     .limit(1);
+  const running = db
+    .select({ count: sql`count(*)` })
+    .from(submission)
+    .where(isRunning);
+  const startedToday = db
+    .select({ count: sql`count(*)` })
+    .from(submission)
+    .where(gte(submission.captureStartedAt, startOfUtcDay()));
+  // Later than every start before it, so people claimed in the same millisecond keep their turns.
+  const latestStart = db
+    .select({ at: max(submission.captureStartedAt) })
+    .from(submission);
   const [claimed] = await db
     .update(submission)
-    .set({ captureStartedAt: new Date() })
+    .set({
+      captureStartedAt: sql`max(${Date.now()}, coalesce((${latestStart}), 0) + 1)`,
+    })
     .where(
       and(
-        eq(submission.id, sql`(${oldestQueued})`),
-        sql`(select count(*) from ${submission} where ${isRunning}) < ${MAX_RUNNING_CAPTURES}`
+        eq(submission.id, sql`(${next})`),
+        sql`(${running}) < ${MAX_RUNNING_CAPTURES}`,
+        sql`(${startedToday}) < ${CAPTURE_STARTS_PER_DAY}`
       )
     )
     .returning({ id: submission.id });
   return claimed?.id ?? null;
 };
 
-const startCapture = async (db: Database, github: GithubAccess, id: string) => {
-  try {
-    await dispatchCapture(github, id);
-  } catch (error) {
-    console.error(`[capture] couldn't start ${id}, it stays queued`, error);
-    await db
-      .update(submission)
-      .set({ captureStartedAt: null })
-      .where(and(eq(submission.id, id), isPending));
+// One claim at a time: each sees the slot and the turn the previous one took.
+const claimCaptures = async (
+  db: Database,
+  claimed: string[] = []
+): Promise<string[]> => {
+  if (claimed.length >= MAX_RUNNING_CAPTURES) {
+    return claimed;
   }
+  const id = await claimNextCapture(db);
+  return id ? claimCaptures(db, [...claimed, id]) : claimed;
 };
 
-// Fails the captures that never reported, then gives queued submissions, oldest first, the free slots.
+const startCapture = async (db: Database, github: GithubAccess, id: string) => {
+  const failure = await dispatchCapture(github, id).catch(
+    (error: unknown) => `GitHub didn't answer: ${String(error)}`
+  );
+  if (!failure) {
+    return;
+  }
+  console.error(
+    `[capture] couldn't dispatch ${id}, it stays queued. ${failure}`
+  );
+  await db
+    .update(submission)
+    .set({ captureStartedAt: null })
+    .where(and(eq(submission.id, id), isPending));
+};
+
+// Fails the captures that never reported, then gives queued submissions the free slots.
 export const startCaptures = async (db: Database, github: GithubAccess) => {
   await failStaleCaptures(db);
   if (!github.token) {
@@ -176,15 +159,88 @@ export const startCaptures = async (db: Database, github: GithubAccess) => {
     );
     return;
   }
-  // Each claim is one statement, so parallel claims take distinct jobs and stop at the limit.
-  const claimed = await Promise.all(
-    Array.from({ length: MAX_RUNNING_CAPTURES }, () => claimNextCapture(db))
-  );
-  await Promise.all(
-    claimed
-      .filter((id): id is string => id !== null)
-      .map((id) => startCapture(db, github, id))
-  );
+  const claimed = await claimCaptures(db);
+  await Promise.all(claimed.map((id) => startCapture(db, github, id)));
+};
+
+export interface QueuedSubmission {
+  id: string;
+  userId: string;
+  createdAt: Date;
+  lastServedAt: number | null;
+}
+
+const servedEarlier = (a: number | null, b: number | null) => {
+  if (a === b) {
+    return 0;
+  }
+  if (a === null) {
+    return -1;
+  }
+  return b === null ? 1 : a - b;
+};
+
+const inClaimOrder = (a: QueuedSubmission, b: QueuedSubmission) =>
+  servedEarlier(a.lastServedAt, b.lastServedAt) ||
+  a.createdAt.getTime() - b.createdAt.getTime() ||
+  a.id.localeCompare(b.id);
+
+// The order claimNextCapture starts people's submissions in: each claim moves its author to the
+// back, so every round gives one submission to each person waiting, least recently served first.
+export const queueOrder = (queued: QueuedSubmission[]) => {
+  // A Map keeps the order users first appear in: their turn.
+  const byUser = new Map<string, QueuedSubmission[]>();
+  for (const row of queued.toSorted(inClaimOrder)) {
+    const rows = byUser.get(row.userId);
+    if (rows) {
+      rows.push(row);
+    } else {
+      byUser.set(row.userId, [row]);
+    }
+  }
+  const turns = [...byUser.values()];
+  const rounds = Math.max(0, ...turns.map((rows) => rows.length));
+  return Array.from({ length: rounds }, (_, round) =>
+    turns.flatMap((rows) => rows[round] ?? [])
+  )
+    .flat()
+    .map((row) => row.id);
+};
+
+const queuedSubmissions = (db: Database): Promise<QueuedSubmission[]> =>
+  db
+    .select({
+      id: submission.id,
+      userId: submission.userId,
+      createdAt: submission.createdAt,
+      lastServedAt,
+    })
+    .from(submission)
+    .where(and(isQueued, isNull(submission.updatesSlug)));
+
+const positionsIn = (queued: QueuedSubmission[]) =>
+  new Map(queueOrder(queued).map((id, index) => [id, index + 1]));
+
+// Each queued submission's place in line, from 1. Recaptures wait behind everyone, so they have none.
+export const queuePositions = async (db: Database) =>
+  positionsIn(await queuedSubmissions(db));
+
+// The place a submission the user sent now would take.
+export const nextQueuePosition = async (db: Database, userId: string) => {
+  const [queued, [user]] = await Promise.all([
+    queuedSubmissions(db),
+    db
+      .select({ at: max(submission.captureStartedAt) })
+      .from(submission)
+      .where(eq(submission.userId, userId)),
+  ]);
+  const next: QueuedSubmission = {
+    id: crypto.randomUUID(),
+    userId,
+    createdAt: new Date(),
+    lastServedAt: user?.at?.getTime() ?? null,
+  };
+  return positionsIn([...queued, next]).get(next.id) ?? 1;
 };
 
 export const runningCapture = async (db: Database, id: string) => {

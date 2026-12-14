@@ -1,6 +1,6 @@
 import type { Context as ApiContext } from "@swapui/api/context";
 
-import { createAuth, getDb, githubAccess } from "./services";
+import { createAuth, getDb, githubAccess, linkCheckLimiter } from "./services";
 
 export const createContext = async ({
   req,
@@ -14,6 +14,7 @@ export const createContext = async ({
     db,
     session,
     github: githubAccess(),
+    linkCheckLimiter: linkCheckLimiter(),
   };
 };
 

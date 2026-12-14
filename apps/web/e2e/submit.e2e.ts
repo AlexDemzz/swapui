@@ -1,6 +1,7 @@
+import { MAX_IN_REVIEW_PER_USER } from "@swapui/api/capture-limits";
 import { expect } from "e2e";
 
-import { submissionCount } from "./support/db";
+import { seedQueuedSubmissions, submissionCount } from "./support/db";
 import { test } from "./support/fixtures";
 
 const NOT_GITHUB =
@@ -135,4 +136,27 @@ test("submit asks for the details a branch without frontend.json lacks, and a fr
   await expect(slug).toBeFocused();
   await expect(browser).toHaveURL("/submit");
   expect(submissionCount(githubUser.id)).toBe(0);
+});
+
+test("submit says where a new frontend would wait, and stops at the anti-spam ceiling", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  await app.open("/submit");
+  await expect(
+    screen.getByText(
+      /^Send it now and it's #\d+ in line, ready in about \d+ (?:min|h)\. People are served in turn\.$/u
+    )
+  ).toBeVisible();
+  await expect(screen.getByRole("button", "Check link")).toBeEnabled();
+
+  seedQueuedSubmissions(githubUser.id, MAX_IN_REVIEW_PER_USER);
+  await app.open("/submit");
+  await expect(
+    screen.getByText(
+      `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`
+    )
+  ).toBeVisible();
+  await expect(screen.getByRole("button", "Check link")).toBeDisabled();
 });

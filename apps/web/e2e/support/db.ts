@@ -327,6 +327,39 @@ export const seedSubmissions = (
   return seeded;
 };
 
+/** Queued submissions, as many as `count`, each from its own branch. */
+export const seedQueuedSubmissions = (userId: string, count: number) => {
+  const check = JSON.stringify({
+    source: "fork-branch",
+    commit: "1234567890abcdef1234567890abcdef12345678",
+    forkOf: "pingdotgg/t3code",
+    patches: [],
+    files: ["apps/web/src/main.tsx"],
+    outsideWeb: [],
+    manifest: null,
+    checkedAt: new Date().toISOString(),
+  });
+  withDb((db) => {
+    const insert = db.prepare(
+      `insert into submission (id, user_id, owner, repo, ref, path, source_url, cover_state, title, status, "check",
+        created_at)
+       values (?, ?, 'e2e-bot', 't3code', ?, '', ?, 'pending', ?, 'in-review', ?, ?)`
+    );
+    for (const index of Array.from({ length: count }, (_, at) => at)) {
+      const ref = uniqueId("queued");
+      insert.run(
+        randomUUID(),
+        userId,
+        ref,
+        `https://github.com/e2e-bot/t3code/tree/${ref}`,
+        `E2E queued ${index + 1}`,
+        check,
+        Date.now() - index * 1000
+      );
+    }
+  });
+};
+
 // The token the capture runner sends: the same value the app reads from apps/web/.env.
 export const captureToken = () => {
   const token = parseEnv(readFileSync(WEB_ENV, "utf-8")).CAPTURE_TOKEN;

@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { submissionFields } from "./listing-input";
 
-export const MAX_IN_REVIEW = 3;
 export const ALREADY_LISTED = "This frontend is already on swapui.";
 export const SLUG_TAKEN =
   "Another frontend uses this slug already. Pick another one.";

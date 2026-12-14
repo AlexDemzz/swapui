@@ -1,10 +1,10 @@
 import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
-import { frontend, submission } from "@swapui/db/schema/catalog";
+import { captureUsage, frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
-import { refundCapture, reserveCapture, startCaptures } from "./capture";
+import { startCaptures, utcDay } from "./capture";
 import { REFRESH_CAPTURES_PER_DAY } from "./capture-limits";
 import { checkSource, filesChanged, headCommit } from "./github";
 import type { GithubAccess } from "./github";
@@ -218,6 +218,54 @@ const recaptureTaken = async (db: Database, slug: string, commit: string) => {
   return Boolean(found);
 };
 
+interface RecaptureReservation {
+  day: string;
+}
+
+// Takes one recapture from today's budget in a single statement, so parallel refreshes can't
+// overshoot. People's submissions don't draw from it, nor it from theirs.
+const reserveRecapture = async (
+  db: Database
+): Promise<RecaptureReservation> => {
+  const day = utcDay();
+  const [, reserved] = await db.batch([
+    db
+      .insert(captureUsage)
+      .values({ day, userId: REFRESH_USER_ID, captures: 0 })
+      .onConflictDoNothing(),
+    db
+      .update(captureUsage)
+      .set({ captures: sql`${captureUsage.captures} + 1` })
+      .where(
+        and(
+          eq(captureUsage.day, day),
+          eq(captureUsage.userId, REFRESH_USER_ID),
+          lt(captureUsage.captures, REFRESH_CAPTURES_PER_DAY)
+        )
+      )
+      .returning({ captures: captureUsage.captures }),
+  ]);
+  if (reserved.length === 0) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: `The refresh queued its ${REFRESH_CAPTURES_PER_DAY} recaptures for today.`,
+    });
+  }
+  return { day };
+};
+
+const refundRecapture = (db: Database, { day }: RecaptureReservation) =>
+  db
+    .update(captureUsage)
+    .set({ captures: sql`${captureUsage.captures} - 1` })
+    .where(
+      and(
+        eq(captureUsage.day, day),
+        eq(captureUsage.userId, REFRESH_USER_ID),
+        gt(captureUsage.captures, 0)
+      )
+    );
+
 const queueRecapture = async (db: Database, listing: Listing) => {
   const check = listing.sourceCheck;
   const link = parseGithubLink(listing.sourceUrl ?? "");
@@ -228,11 +276,7 @@ const queueRecapture = async (db: Database, listing: Listing) => {
   ) {
     return false;
   }
-  const reservation = await reserveCapture(
-    db,
-    REFRESH_USER_ID,
-    REFRESH_CAPTURES_PER_DAY
-  );
+  const reservation = await reserveRecapture(db);
   try {
     await db.insert(submission).values({
       id: crypto.randomUUID(),
@@ -246,7 +290,7 @@ const queueRecapture = async (db: Database, listing: Listing) => {
       updatesSlug: listing.slug,
     });
   } catch (error) {
-    await refundCapture(db, reservation);
+    await refundRecapture(db, reservation);
     throw error;
   }
   return true;

@@ -1,4 +1,4 @@
-import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
+import { MAX_IN_REVIEW_PER_USER } from "@swapui/api/capture-limits";
 import {
   DESCRIPTION_MAX,
   SLUG_MAX,
@@ -7,17 +7,17 @@ import {
   TITLE_MIN,
 } from "@swapui/api/listing-input";
 import { appRouter } from "@swapui/api/routers/index";
-import { MAX_IN_REVIEW } from "@swapui/api/submission-input";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CLI, SITE_NAME, labelFor } from "@/lib/frontends";
-import { getDb, githubAccess } from "@/services";
+import { getDb, githubAccess, linkCheckLimiter } from "@/services";
 
 const handler = async ({ request }: { request: Request }) => {
   const caller = appRouter.createCaller({
     db: getDb(),
     session: null,
     github: githubAccess(),
+    linkCheckLimiter: linkCheckLimiter(),
   });
   const items = await caller.frontend.list();
   const { origin } = new URL(request.url);
@@ -44,7 +44,7 @@ const handler = async ({ request }: { request: Request }) => {
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
     `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters), a description (up to ${DESCRIPTION_MAX}) and a slug. Once the link is checked, the submit form asks for them, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…", "slug": "…" }\`. The author can change them there.`,
     `- The slug is the name in \`${CLI} use <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, and not used by another frontend. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, never after.`,
-    `- Each person can send ${CAPTURES_PER_USER_PER_DAY} frontends a day (UTC), with at most ${MAX_IN_REVIEW} previews in progress at once.`,
+    `- There's no daily limit: submissions wait in line for a preview, and people are served in turn, so someone's first frontend goes ahead of someone else's tenth. A person can have up to ${MAX_IN_REVIEW_PER_USER} waiting or in progress at once, and check about 5 links a minute.`,
     `- Until it's listed, the author edits the title, description and slug of a submission at ${origin}/submissions. After that, they edit or remove the listing there, logged in with the GitHub account that owns the repository.`,
     "",
     "## Frontends",

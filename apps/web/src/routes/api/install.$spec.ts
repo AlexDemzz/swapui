@@ -7,7 +7,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 
-import { getDb, githubAccess } from "@/services";
+import { getDb, githubAccess, linkCheckLimiter } from "@/services";
 
 // The swapui CLI reads the install plan with GET and reports a finished install with POST.
 const SPEC = /^[a-z0-9][a-z0-9-]*(?:\+[a-z0-9][a-z0-9-]*){0,7}$/u;
@@ -47,6 +47,7 @@ const caller = () =>
     db: getDb(),
     session: null,
     github: githubAccess(),
+    linkCheckLimiter: linkCheckLimiter(),
   });
 
 export const Route = createFileRoute("/api/install/$spec")({

@@ -5,6 +5,10 @@ import {
   Clock01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  TYPICAL_CAPTURE_MINUTES,
+  estimatedWaitMinutes,
+} from "@swapui/api/capture-limits";
 import type { CoverState, SubmissionStatus } from "@swapui/db/catalog-values";
 import {
   Item,
@@ -35,7 +39,22 @@ export interface SubmissionState {
   captureStartedAt: Date | null;
   frontendSlug: string | null;
   reviewerNote: string | null;
+  queuePosition: number | null;
 }
+
+const MINUTES_PER_HOUR = 60;
+
+const formatWait = (minutes: number) =>
+  minutes < MINUTES_PER_HOUR
+    ? `about ${minutes} min`
+    : `about ${Math.round(minutes / MINUTES_PER_HOUR)} h`;
+
+export const readyIn = (position: number) =>
+  `ready in ${formatWait(estimatedWaitMinutes(position))}`;
+
+// Where a queued submission stands, and when its preview should be ready.
+export const queueSummary = (position: number) =>
+  `#${position} in line · ${readyIn(position)}`;
 
 type CapturePhase = "queued" | "running" | "failed" | "done";
 
@@ -66,13 +85,18 @@ export const SubmissionStatusLabel = ({ item }: { item: SubmissionState }) => {
     Exclude<CapturePhase, "running">,
     [typeof Clock01Icon, string]
   > = {
-    queued: [Clock01Icon, QUEUED_CAPTION],
+    queued: [
+      Clock01Icon,
+      item.queuePosition === null
+        ? QUEUED_CAPTION
+        : queueSummary(item.queuePosition),
+    ],
     failed: [Alert02Icon, "Preview failed"],
     done: [statusIcons[item.status], statusLabels[item.status]],
   };
   const [icon, label] = labels[phase];
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
       <HugeiconsIcon icon={icon} strokeWidth={2} className="size-3.5" />
       {label}
     </span>
@@ -91,15 +115,17 @@ const previewCopy = (
 ): { title: string; text: string } => {
   if (phase === "queued") {
     return {
-      title: QUEUED_CAPTION,
-      text: "The preview starts shortly.",
+      title:
+        item.queuePosition === null
+          ? QUEUED_CAPTION
+          : queueSummary(item.queuePosition),
+      text: "People are served in turn, so your place can change when someone else submits.",
     };
   }
   if (phase === "running") {
-    // Successful captures take 5 to 7 minutes, rarely more.
     return {
       title: "Generating the preview",
-      text: "Usually ready in about 7 minutes.",
+      text: `Usually ready in about ${TYPICAL_CAPTURE_MINUTES} minutes.`,
     };
   }
   if (phase === "failed") {

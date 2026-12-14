@@ -1,6 +1,6 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
+import { MAX_IN_REVIEW_PER_USER } from "@swapui/api/capture-limits";
 import {
   DESCRIPTION_MAX,
   SLUG_MAX,
@@ -8,7 +8,6 @@ import {
   slugify,
 } from "@swapui/api/listing-input";
 import {
-  MAX_IN_REVIEW,
   SLUG_TAKEN,
   linkInput,
   submitInput,
@@ -48,11 +47,10 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
+import { readyIn } from "@/components/submission-status";
 import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
 import { CLI, SITE_NAME } from "@/lib/frontends";
-import { submitAllowance } from "@/lib/submit-rules";
-import type { SubmitAllowance } from "@/lib/submit-rules";
 import { useTRPC } from "@/utils/trpc";
 
 const FeedBackdrop = () => {
@@ -82,24 +80,25 @@ const FeedBackdrop = () => {
   );
 };
 
-const allowanceText = (allowance: SubmitAllowance) => {
-  if (allowance.kind === "daily-limit") {
-    return `You've reached today's limit of ${CAPTURES_PER_USER_PER_DAY} frontends. Send the next one tomorrow (UTC).`;
-  }
-  if (allowance.kind === "in-progress-limit") {
-    return `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`;
-  }
-  return allowance.sentToday > 0
-    ? `You can send ${allowance.leftToday} more today.`
-    : null;
-};
+interface QueueInfo {
+  inReview: number;
+  nextPosition: number;
+}
 
-const AllowanceNote = ({ allowance }: { allowance: SubmitAllowance }) => {
-  const text = allowanceText(allowance);
-  return text ? (
-    <p className="text-muted-foreground text-xs/relaxed">{text}</p>
+const atCeiling = (queue: QueueInfo | undefined) =>
+  queue !== undefined && queue.inReview >= MAX_IN_REVIEW_PER_USER;
+
+const queueText = (queue: QueueInfo) =>
+  atCeiling(queue)
+    ? `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`
+    : `Send it now and it's #${queue.nextPosition} in line, ${readyIn(queue.nextPosition)}. People are served in turn.`;
+
+const QueueNote = ({ queue }: { queue: QueueInfo | undefined }) =>
+  queue ? (
+    <p className="text-muted-foreground text-xs/relaxed tabular-nums">
+      {queueText(queue)}
+    </p>
   ) : null;
-};
 
 type SubmitField = "url" | "title" | "slug" | "description";
 
@@ -126,14 +125,11 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { currentStep, setStep } = useOnboarding();
-  const usage = useQuery({
-    ...trpc.submission.allowance.queryOptions(),
+  const queue = useQuery({
+    ...trpc.submission.queue.queryOptions(),
     enabled: signedIn,
   });
-  const allowance = submitAllowance(
-    usage.data ?? { sentToday: 0, inProgress: 0 }
-  );
-  const blocked = allowance.kind !== "open";
+  const blocked = atCeiling(queue.data);
   const inspect = useMutation(trpc.submission.inspect.mutationOptions());
   const create = useMutation(trpc.submission.create.mutationOptions());
   const [checked, setChecked] = useState<Checked | null>(null);
@@ -181,7 +177,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
           showLinkError(message);
         }
         await queryClient.invalidateQueries({
-          queryKey: trpc.submission.allowance.queryKey(),
+          queryKey: trpc.submission.queue.queryKey(),
         });
       }
     },
@@ -439,7 +435,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
         </OnboardingStep>
       </OnboardingContent>
       <OnboardingFooter>
-        {signedIn ? <AllowanceNote allowance={allowance} /> : null}
+        {signedIn ? <QueueNote queue={queue.data} /> : null}
         <OnboardingNav>
           {onDetails ? (
             <Button

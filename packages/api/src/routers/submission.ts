@@ -15,19 +15,14 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 
-import {
-  captureUsageToday,
-  refundCapture,
-  reserveCapture,
-  startCaptures,
-} from "../capture";
+import { nextQueuePosition, queuePositions, startCaptures } from "../capture";
+import { MAX_IN_REVIEW_PER_USER } from "../capture-limits";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
 import { listingFields, slugField } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
-  MAX_IN_REVIEW,
   SLUG_TAKEN,
   encodePath,
   linkInput,
@@ -45,6 +40,30 @@ const inReviewCount = async (db: Database, userId: string) => {
     );
   return pending?.inReview ?? 0;
 };
+
+const assertUnderCeiling = async (db: Database, userId: string) => {
+  if ((await inReviewCount(db, userId)) >= MAX_IN_REVIEW_PER_USER) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`,
+    });
+  }
+};
+
+// Shared by inspect and create, per user, before anything reaches GitHub.
+const linkCheckProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const { success } = await ctx.linkCheckLimiter.limit({
+    key: ctx.session.user.id,
+  });
+  if (!success) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message:
+        "You're checking links faster than we can. Wait a minute, then try again.",
+    });
+  }
+  return next();
+});
 
 const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
@@ -218,55 +237,61 @@ const createSubmission = async (
 
 export const submissionRouter = router({
   mine: protectedProcedure.query(async ({ ctx }) => {
-    await startCaptures(ctx.db, ctx.github);
-    return ctx.db
-      .select()
-      .from(submission)
-      .where(eq(submission.userId, ctx.session.user.id))
-      .orderBy(desc(submission.createdAt));
+    const [rows, positions] = await Promise.all([
+      ctx.db
+        .select()
+        .from(submission)
+        .where(eq(submission.userId, ctx.session.user.id))
+        .orderBy(desc(submission.createdAt)),
+      queuePositions(ctx.db),
+    ]);
+    return rows.map((row) => ({
+      ...row,
+      queuePosition: positions.get(row.id) ?? null,
+    }));
   }),
 
-  allowance: protectedProcedure.query(async ({ ctx }) => {
+  // What the submit form tells the author before they send.
+  queue: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    await startCaptures(ctx.db, ctx.github);
-    const [inProgress, usage] = await Promise.all([
+    const [inReview, nextPosition] = await Promise.all([
       inReviewCount(ctx.db, userId),
-      captureUsageToday(ctx.db, userId),
+      nextQueuePosition(ctx.db, userId),
     ]);
-    return { sentToday: usage.mine, inProgress };
+    return { inReview, nextPosition };
   }),
 
   byId: protectedProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {
-      await startCaptures(ctx.db, ctx.github);
-      const [row] = await ctx.db
-        .select()
-        .from(submission)
-        .where(
-          and(
-            eq(submission.id, input.id),
-            eq(submission.userId, ctx.session.user.id)
-          )
-        );
+      const [[row], positions] = await Promise.all([
+        ctx.db
+          .select()
+          .from(submission)
+          .where(
+            and(
+              eq(submission.id, input.id),
+              eq(submission.userId, ctx.session.user.id)
+            )
+          ),
+        queuePositions(ctx.db),
+      ]);
       if (!row) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "This submission doesn't exist.",
         });
       }
-      return row;
+      return { ...row, queuePosition: positions.get(row.id) ?? null };
     }),
 
   // The submit form's first step: what frontend.json says, to fill in the title and description.
-  inspect: protectedProcedure
+  inspect: linkCheckProcedure
     .input(linkInput)
     .mutation(async ({ ctx, input }) => {
-      const { check } = await inspectSource(
-        ctx.db,
-        ctx.github.token,
-        linkFrom(input.url)
-      );
+      const link = linkFrom(input.url);
+      await assertUnderCeiling(ctx.db, ctx.session.user.id);
+      const { check } = await inspectSource(ctx.db, ctx.github.token, link);
       return {
         title: check.manifest?.title ?? "",
         description: check.manifest?.description ?? "",
@@ -274,30 +299,19 @@ export const submissionRouter = router({
       };
     }),
 
-  create: protectedProcedure
+  create: linkCheckProcedure
     .input(submitInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       linkFrom(input.url);
-      await startCaptures(ctx.db, ctx.github);
-      if ((await inReviewCount(ctx.db, userId)) >= MAX_IN_REVIEW) {
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`,
-        });
-      }
+      await assertUnderCeiling(ctx.db, userId);
       await assertSlugFree(ctx.db, input.slug);
-
-      const reservation = await reserveCapture(ctx.db, userId);
       const created = await createSubmission(
         ctx.db,
         ctx.github.token,
         userId,
         input
-      ).catch(async (error: unknown) => {
-        await refundCapture(ctx.db, reservation);
-        throw error;
-      });
+      );
       await startCaptures(ctx.db, ctx.github);
       return created;
     }),

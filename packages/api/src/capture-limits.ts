@@ -13,10 +13,18 @@ export const CAPTURE_STALE_AFTER_MS =
     RUNNER_WAIT_MINUTES) *
   MINUTE_MS;
 
-export const MAX_RUNNING_CAPTURES = 2;
-export const CAPTURES_PER_USER_PER_DAY = 3;
-export const CAPTURES_PER_DAY = 20;
-// Recaptures of listings whose source moved on, taken from the same daily budget.
+export const MAX_RUNNING_CAPTURES = 6;
+// A safety net, not a quota: past it, the queue waits for the next UTC day.
+export const CAPTURE_STARTS_PER_DAY = 200;
+// Recaptures of listings whose source moved on, on a budget of their own.
 export const REFRESH_CAPTURES_PER_DAY = 6;
+// Against spam only: anyone can queue as many frontends as they like below it.
+export const MAX_IN_REVIEW_PER_USER = 25;
+// A successful capture.yml run, dispatch to report, took 6 to 7 minutes in December 2026.
+export const TYPICAL_CAPTURE_MINUTES = 7;
+
+// Every MAX_RUNNING_CAPTURES places in line wait for one more capture to finish.
+export const estimatedWaitMinutes = (position: number) =>
+  Math.ceil(position / MAX_RUNNING_CAPTURES) * TYPICAL_CAPTURE_MINUTES;
 
 export const MAX_COVER_BYTES = 10 * 1024 * 1024;

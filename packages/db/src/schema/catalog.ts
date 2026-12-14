@@ -128,7 +128,18 @@ export const submission = sqliteTable(
     createdAt: createdAt(),
   },
   (table) => [
-    index("submission_user_id_idx").on(table.userId),
+    // Also when each user was last served, which orders the capture queue.
+    index("submission_user_capture_idx").on(
+      table.userId,
+      table.captureStartedAt
+    ),
+    // Queued and running captures.
+    index("submission_pending_idx").on(
+      table.coverState,
+      table.captureStartedAt
+    ),
+    // Captures started today, against the daily safety net.
+    index("submission_capture_started_idx").on(table.captureStartedAt),
     index("submission_updates_slug_idx").on(table.updatesSlug),
     // One recapture of a listing in progress at a time.
     uniqueIndex("submission_recapture_in_review_idx")
@@ -141,7 +152,7 @@ export const submission = sqliteTable(
   ]
 );
 
-// Captures started per UTC day and user, for the daily quota and the global budget.
+// Captures queued per UTC day and user. Only the refresh draws from it, for its recapture budget.
 export const captureUsage = sqliteTable(
   "capture_usage",
   {

@@ -16,6 +16,13 @@ export const db = Cloudflare.D1.Database("database", {
 
 export const covers = Cloudflare.R2.Bucket("covers");
 
+// Each link check makes about 15 GitHub calls on SWAPUI_GITHUB_TOKEN (5,000 an hour), so a user
+// gets 5 a minute. Unique to swapui within the Cloudflare account: a shared id shares counters.
+export const linkChecks = Cloudflare.RateLimit("LINK_CHECKS", {
+  namespaceId: 7001,
+  simple: { limit: 5, period: 60 },
+});
+
 export const web = Cloudflare.Website.Vite("web", {
   rootDir: "../../apps/web",
   domain: process.env.ALCHEMY_LOCAL ? undefined : "swapui.com",
@@ -25,6 +32,7 @@ export const web = Cloudflare.Website.Vite("web", {
   env: {
     DB: db,
     COVERS: covers,
+    LINK_CHECKS: linkChecks,
     BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
     BETTER_AUTH_TRUSTED_ORIGINS: Config.String(
