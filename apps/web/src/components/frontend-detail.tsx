@@ -249,6 +249,7 @@ export const FrontendPage = ({ item }: { item: Frontend }) => (
       <div
         data-vt-cover=""
         style={{ "--vt-name": `cover-${item.slug}` } as CSSProperties}
+        className="[--cover-frame-radius:var(--radius-3xl)]"
       >
         <FrontendCover item={item} eager />
       </div>

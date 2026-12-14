@@ -77,7 +77,7 @@ const SortMenu = ({
         onValueChange={(next) => onSortChange(next as FeedSort)}
       >
         {feedSorts.map((option) => (
-          <DropdownMenuRadioItem key={option} value={option}>
+          <DropdownMenuRadioItem key={option} value={option} closeOnSelect>
             {sortLabels[option]}
           </DropdownMenuRadioItem>
         ))}

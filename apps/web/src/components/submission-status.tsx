@@ -52,9 +52,9 @@ const formatWait = (minutes: number) =>
 export const readyIn = (position: number) =>
   `ready in ${formatWait(estimatedWaitMinutes(position))}`;
 
-// Where a queued submission stands, and when its preview should be ready.
+// When a queued submission's preview should be ready.
 export const queueSummary = (position: number) =>
-  `#${position} in line · ${readyIn(position)}`;
+  `Ready in ${formatWait(estimatedWaitMinutes(position))}`;
 
 type CapturePhase = "queued" | "running" | "failed" | "done";
 

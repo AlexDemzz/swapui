@@ -152,13 +152,15 @@ const SubmissionPage = () => {
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
-        <CoverFrame
-          state={item.coverState}
-          src={item.coverUrl}
-          alt={`Preview of ${item.title}`}
-          eager
-          queued={capturePhase(item) === "queued"}
-        />
+        <div className="[--cover-frame-radius:var(--radius-3xl)]">
+          <CoverFrame
+            state={item.coverState}
+            src={item.coverUrl}
+            alt={`Preview of ${item.title}`}
+            eager
+            queued={capturePhase(item) === "queued"}
+          />
+        </div>
       </DetailPageMedia>
       <DetailPageBody>
         <div className="flex flex-col gap-2">

@@ -93,7 +93,7 @@ const queueText = (queue: QueueInfo) => {
   if (queue.nextPosition === 0) {
     return `Send it now and it starts right away, ${readyIn(0)}.`;
   }
-  return `Send it now and it's #${queue.nextPosition} in line, ${readyIn(queue.nextPosition)}. People are served in turn.`;
+  return `Send it now and it's ${readyIn(queue.nextPosition)}. People are served in turn.`;
 };
 
 const QueueNote = ({ queue }: { queue: QueueInfo | undefined }) =>

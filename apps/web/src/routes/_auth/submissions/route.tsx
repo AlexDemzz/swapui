@@ -137,6 +137,15 @@ const RowArrow = () => (
   </ItemActions>
 );
 
+const RowMeta = ({ at, children }: { at: Date; children: ReactNode }) => (
+  <ItemDescription>
+    <span className="flex flex-wrap items-center gap-x-1.5">
+      {children}
+      <span className="whitespace-nowrap">· {timeAgo(at)}</span>
+    </span>
+  </ItemDescription>
+);
+
 const RowCover = ({ children }: { children: ReactNode }) => (
   <div className="w-20 shrink-0 sm:w-28">{children}</div>
 );
@@ -164,11 +173,9 @@ const SubmissionRow = ({ item }: { item: Submission }) => (
     </RowCover>
     <ItemContent className="min-w-0">
       <ItemTitle>{item.title}</ItemTitle>
-      <ItemDescription>
+      <RowMeta at={item.createdAt}>
         <SubmissionStatusLabel item={item} />
-        {" · "}
-        {timeAgo(item.createdAt)}
-      </ItemDescription>
+      </RowMeta>
     </ItemContent>
     <RowArrow />
   </Item>
@@ -182,7 +189,7 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
       </RowCover>
       <ItemContent className="min-w-0">
         <ItemTitle>{item.title}</ItemTitle>
-        <ItemDescription>
+        <RowMeta at={item.addedAt}>
           <span className="inline-flex items-center gap-1.5">
             <HugeiconsIcon
               icon={statusIcons[state]}
@@ -191,9 +198,7 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
             />
             {state === "in-review" ? "Not listed yet" : statusLabels[state]}
           </span>
-          {" · "}
-          {timeAgo(item.addedAt)}
-        </ItemDescription>
+        </RowMeta>
       </ItemContent>
     </>
   );

@@ -147,7 +147,7 @@ test("submit says where a new frontend would wait, and stops at the anti-spam ce
   await expect(
     screen.getByText(
       // Whether a slot is free depends on what else waits in the shared local database.
-      /^Send it now and it(?: starts right away|'s #\d+ in line), ready in about \d+ (?:min|h)\.(?: People are served in turn\.)?$/u
+      /^Send it now and it(?: starts right away,|'s) ready in about \d+ (?:min|h)\.(?: People are served in turn\.)?$/u
     )
   ).toBeVisible();
   await expect(screen.getByRole("button", "Check link")).toBeEnabled();

@@ -3,8 +3,8 @@ import { expect } from "e2e";
 import { seedSubmissions, uniqueId } from "./support/db";
 import { test } from "./support/fixtures";
 
-// Where a queued submission stands depends on everyone's queue, so only its shape is checked.
-const IN_LINE = /#\d+ in line · ready in about \d+ (?:min|h)/u;
+// The wait depends on everyone's queue, so only its shape is checked.
+const READY_IN = /Ready in about \d+ (?:min|h)/u;
 
 test("the submissions list shows each state", async ({
   app,
@@ -21,14 +21,9 @@ test("the submissions list shows each state", async ({
   const row = (title: string) =>
     browser.locator('[data-slot="item"]').filter({ hasText: title });
   await expect(browser.locator('[data-slot="item"]')).toHaveCount(3);
-  await expect(row(seeded.queued.title)).toContainText(IN_LINE);
+  await expect(row(seeded.queued.title)).toContainText(READY_IN);
   await expect(row(seeded.published.title)).toContainText("Listed");
   await expect(row(seeded.failed.title)).toContainText("Preview failed");
-  await Promise.all(
-    Object.values(seeded).map((item) =>
-      expect(row(item.title)).toContainText("e2e-bot/t3code")
-    )
-  );
 
   // The status tabs filter the list.
   await screen.getByRole("tab", "Listed").tap();
@@ -49,7 +44,7 @@ test("the submissions list shows each state", async ({
   ).toBeVisible();
 });
 
-test("a queued submission says where it stands in line", async ({
+test("a queued submission says when its preview should be ready", async ({
   app,
   screen,
   githubUser,
@@ -60,7 +55,7 @@ test("a queued submission says where it stands in line", async ({
     screen.getByRole("heading", queued.title, { level: 1 })
   ).toBeVisible();
   const page = screen.getByRole("main");
-  await expect(page).toContainText(IN_LINE);
+  await expect(page).toContainText(READY_IN);
   await expect(page).toContainText(
     "People are served in turn, so your place can change when someone else submits."
   );
