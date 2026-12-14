@@ -1,0 +1,51 @@
+# Deploys swapui.com from main. Alchemy keeps the stack's state in the Cloudflare account's state
+# store, so this runner sees the same D1 database, bucket and Worker as any machine that deploys.
+# Off until the repo variable AUTO_DEPLOY is "true": a deploy without the migrated state would
+# create a fresh stack instead of updating the live one.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      # No dependency cache: the capture workflow runs submitted code and could poison a shared one.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.14.0
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy
+        working-directory: packages/infra
+        env:
+          NODE_ENV: production
+          ALCHEMY_STAGE: ${{ vars.ALCHEMY_STAGE }}
+          ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          BETTER_AUTH_TRUSTED_ORIGINS: ${{ vars.BETTER_AUTH_TRUSTED_ORIGINS }}
+          GITHUB_CLIENT_ID: ${{ vars.GH_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
+          TWITTER_CLIENT_ID: ${{ vars.TWITTER_CLIENT_ID }}
+          TWITTER_CLIENT_SECRET: ${{ secrets.TWITTER_CLIENT_SECRET }}
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_GITHUB_TOKEN: ${{ secrets.SWAPUI_GITHUB_TOKEN }}
+          CAPTURE_REPO: ${{ github.repository }}
+        run: pnpm exec alchemy deploy --yes --no-input
