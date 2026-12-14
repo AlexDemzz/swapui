@@ -34,6 +34,8 @@ import { accountsQueryKey, authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
+const IN_REVIEW_REFRESH_MS = 30_000;
+
 const AccountMenu = ({
   name,
   email,
@@ -46,7 +48,15 @@ const AccountMenu = ({
   const trpc = useTRPC();
   const navigate = useNavigate();
   const { resolvedTheme, setTheme } = useTheme();
-  const submissions = useQuery(trpc.submission.mine.queryOptions());
+  // Keeps the in-review count current on every page while a capture runs.
+  const submissions = useQuery(
+    trpc.submission.mine.queryOptions(undefined, {
+      refetchInterval: (query) =>
+        query.state.data?.some((item) => item.status === "in-review")
+          ? IN_REVIEW_REFRESH_MS
+          : false,
+    })
+  );
   const inReview =
     submissions.data?.filter((item) => item.status === "in-review").length ?? 0;
   const nextTheme = resolvedTheme === "light" ? "dark" : "light";

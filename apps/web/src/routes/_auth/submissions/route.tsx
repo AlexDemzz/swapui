@@ -63,6 +63,17 @@ const isVisible = (item: Listing) =>
 const listingState = (item: Listing): State =>
   isVisible(item) ? "selected" : "in-review";
 
+// While anything is still being captured, the list polls so a finished capture shows without a reload.
+const PENDING_REFRESH_MS = 10_000;
+
+const isSubmissionPending = (item: Submission) =>
+  item.status === "in-review" &&
+  item.frontendSlug === null &&
+  item.coverState !== "failed";
+
+const isListingPending = (item: Listing) =>
+  item.removedAt === null && !isVisible(item);
+
 // A listed submission shows as its listing when the user owns it, so it links to that page.
 // Removed listings leave the list, and so do their submissions.
 const mergeEntries = (submissions: Submission[], listings: Listing[]) => {
@@ -216,11 +227,25 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
 const SubmissionsPage = () => {
   const trpc = useTRPC();
   const { data: submissions } = useSuspenseQuery(
-    trpc.submission.mine.queryOptions()
+    trpc.submission.mine.queryOptions(undefined, {
+      refetchInterval: (query) =>
+        query.state.data?.some(isSubmissionPending)
+          ? PENDING_REFRESH_MS
+          : false,
+    })
   );
+  // A submission that finishes becomes a listing, so listings poll while submissions do.
+  const submissionsPending = submissions.some(isSubmissionPending);
   const {
     data: { githubLinked, listings },
-  } = useSuspenseQuery(trpc.listing.mine.queryOptions());
+  } = useSuspenseQuery(
+    trpc.listing.mine.queryOptions(undefined, {
+      refetchInterval: (query) =>
+        submissionsPending || query.state.data?.listings.some(isListingPending)
+          ? PENDING_REFRESH_MS
+          : false,
+    })
+  );
   const { status, error } = Route.useSearch();
   const navigate = Route.useNavigate();
   const entries = mergeEntries(submissions, listings);
