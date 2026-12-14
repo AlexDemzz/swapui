@@ -196,7 +196,6 @@ const EditDetails = ({ item }: { item: Submission }) => {
             <Button
               shape="pill"
               type="submit"
-              size="xl"
               className="self-start"
               disabled={isSubmitting || isDefaultValue}
             >
@@ -288,7 +287,6 @@ const SubmissionPage = () => {
         </section>
         <Button
           variant="secondary"
-          size="xl"
           shape="pill"
           render={
             <a

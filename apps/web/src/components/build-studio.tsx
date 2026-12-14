@@ -105,7 +105,6 @@ const InstallCommand = ({ build }: { build: CurrentBuild }) => {
         label="Copy command"
         icon={CommandLineIcon}
         shape="pill"
-        size="xl"
         disabled={command === ""}
       />
     </div>

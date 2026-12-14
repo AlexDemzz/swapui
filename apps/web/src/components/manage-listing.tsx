@@ -92,7 +92,6 @@ export const LinkGithub = ({ callbackError }: { callbackError?: string }) => {
       </div>
       <Button
         shape="pill"
-        size="xl"
         variant="secondary"
         className="shrink-0"
         disabled={pending}
@@ -138,9 +137,7 @@ const RemoveListing = ({ item }: { item: Listing }) => {
       }}
     >
       <DialogTrigger
-        render={
-          <Button shape="pill" type="button" variant="destructive" size="xl" />
-        }
+        render={<Button shape="pill" type="button" variant="destructive" />}
       >
         Remove listing
       </DialogTrigger>
@@ -158,14 +155,7 @@ const RemoveListing = ({ item }: { item: Listing }) => {
         {remove.error ? <FieldError>{remove.error.message}</FieldError> : null}
         <DialogFooter>
           <DialogClose
-            render={
-              <Button
-                shape="pill"
-                type="button"
-                variant="secondary"
-                size="xl"
-              />
-            }
+            render={<Button shape="pill" type="button" variant="secondary" />}
           >
             Cancel
           </DialogClose>
@@ -173,7 +163,6 @@ const RemoveListing = ({ item }: { item: Listing }) => {
             shape="pill"
             type="button"
             variant="destructive"
-            size="xl"
             disabled={remove.isPending}
             onClick={() => remove.mutate({ slug: item.slug })}
           >
@@ -296,7 +285,6 @@ const ListingForm = ({ item }: { item: Listing }) => {
             <Button
               shape="pill"
               type="submit"
-              size="xl"
               disabled={isSubmitting || isDefaultValue}
             >
               {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
@@ -340,7 +328,6 @@ export const ManageListingDialog = ({
           <Button
             shape="pill"
             variant="secondary"
-            size="xl"
             className="self-start"
             render={<Link to="/f/$slug" params={{ slug: item.slug }} />}
           >

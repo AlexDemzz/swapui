@@ -108,7 +108,6 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
         <EmptyContent>
           <Button
             shape="pill"
-            size="xl"
             variant="secondary"
             render={<Link to="/submissions" search={{ status: undefined }} />}
           >
@@ -127,7 +126,7 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button shape="pill" size="xl" render={<Link to="/submit" />}>
+        <Button shape="pill" render={<Link to="/submit" />}>
           Share your frontend
         </Button>
       </EmptyContent>
@@ -251,7 +250,6 @@ const SubmissionsPage = () => {
           {entries.length > 0 ? (
             <Button
               shape="pill"
-              size="xl"
               variant="secondary"
               render={<Link to="/submit" />}
             >

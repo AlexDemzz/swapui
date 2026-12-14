@@ -22,7 +22,7 @@ export const NotFound = () => (
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button shape="pill" size="xl" render={<Link to="/" />}>
+        <Button shape="pill" render={<Link to="/" />}>
           Back to Explore
         </Button>
       </EmptyContent>

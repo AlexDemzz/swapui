@@ -131,7 +131,6 @@ const FreshLogin = ({
       <Button
         shape="pill"
         type="button"
-        size="xl"
         disabled={login.pending}
         onClick={() => login.run()}
       >
@@ -192,7 +191,6 @@ const LoginRow = ({
       return (
         <Button
           shape="pill"
-          size="xl"
           variant="secondary"
           disabled={link.pending}
           onClick={() => link.run()}
@@ -210,7 +208,6 @@ const LoginRow = ({
     return (
       <Button
         shape="pill"
-        size="xl"
         variant="secondary"
         disabled={unlink.isPending}
         onClick={() => unlink.mutate(account.id)}
@@ -350,9 +347,7 @@ const DeleteAccount = ({ freshLoginWith }: { freshLoginWith: Provider }) => {
       }}
     >
       <DialogTrigger
-        render={
-          <Button shape="pill" type="button" variant="destructive" size="xl" />
-        }
+        render={<Button shape="pill" type="button" variant="destructive" />}
       >
         Delete account
       </DialogTrigger>
@@ -367,14 +362,7 @@ const DeleteAccount = ({ freshLoginWith }: { freshLoginWith: Provider }) => {
         {problem()}
         <DialogFooter>
           <DialogClose
-            render={
-              <Button
-                shape="pill"
-                type="button"
-                variant="secondary"
-                size="xl"
-              />
-            }
+            render={<Button shape="pill" type="button" variant="secondary" />}
           >
             Cancel
           </DialogClose>
@@ -383,7 +371,6 @@ const DeleteAccount = ({ freshLoginWith }: { freshLoginWith: Provider }) => {
               shape="pill"
               type="button"
               variant="destructive"
-              size="xl"
               disabled={remove.isPending}
               onClick={() => remove.mutate()}
             >

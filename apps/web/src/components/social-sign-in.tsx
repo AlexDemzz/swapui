@@ -41,7 +41,6 @@ export const SocialSignIn = ({ redirect }: { redirect: string }) => {
         <Button
           key={provider.id}
           shape="pill"
-          size="xl"
           variant="outline"
           disabled={pending !== null}
           onClick={() => signIn(provider.id, provider.label)}

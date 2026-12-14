@@ -363,7 +363,6 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
               shape="pill"
               type="button"
               variant="secondary"
-              size="xl"
               onClick={() => goTo(1, "url")}
             >
               Back
@@ -373,7 +372,6 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
               shape="pill"
               type="button"
               variant="secondary"
-              size="xl"
               render={<Link to="/" />}
             >
               Cancel
@@ -388,7 +386,6 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
                   <Button
                     shape="pill"
                     type="submit"
-                    size="xl"
                     disabled={pending || blocked}
                   >
                     {pending ? <Spinner data-icon="inline-start" /> : null}
@@ -400,7 +397,6 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
           ) : (
             <Button
               shape="pill"
-              size="xl"
               render={<Link to="/login" search={{ redirect: "/submit" }} />}
             >
               Log in to continue
