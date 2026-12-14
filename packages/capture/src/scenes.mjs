@@ -164,11 +164,13 @@ export const sceneDriver = (ab) => {
           );
         },
       },
+      // Scenes that open a panel beside the thread take the thread's area: the panel's own area
+      // comes from the region, so a timeline change seen with the panel open stays "thread".
       // The hero's project has an uncommitted change, so the diff isn't empty.
-      diff: { url: thread, area: "right-panel", act: shortcut("d") },
+      diff: { url: thread, area: "thread", act: shortcut("d") },
       "thread-details": {
         url: thread,
-        area: "thread-details",
+        area: "thread",
         act: () =>
           ab(
             "find",
