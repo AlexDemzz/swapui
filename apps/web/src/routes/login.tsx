@@ -1,5 +1,5 @@
 import { FieldError } from "@swapui/ui/components/field";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { SocialSignIn } from "@/components/social-sign-in";
@@ -30,6 +30,17 @@ const LoginPage = () => {
           ) : null}
           <SocialSignIn redirect={redirect} />
         </div>
+        <p className="text-muted-foreground text-xs/relaxed text-pretty">
+          By logging in, you agree to the{" "}
+          <Link className="underline underline-offset-4" to="/terms">
+            terms of service
+          </Link>{" "}
+          and{" "}
+          <Link className="underline underline-offset-4" to="/privacy">
+            privacy policy
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );
