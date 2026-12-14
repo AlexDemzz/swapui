@@ -93,7 +93,7 @@ const Identity = ({ item }: { item: Frontend }) => (
   </div>
 );
 
-const QuietIcon = ({
+export const QuietIcon = ({
   label,
   children,
   href,

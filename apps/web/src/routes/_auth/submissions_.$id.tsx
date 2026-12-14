@@ -1,7 +1,4 @@
-import { GithubIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { SubmissionSource } from "@swapui/db/catalog-values";
-import { Badge } from "@swapui/ui/components/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -10,7 +7,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@swapui/ui/components/breadcrumb";
-import { Button } from "@swapui/ui/components/button";
 import { toast } from "@swapui/ui/components/toast";
 import {
   useMutation,
@@ -33,10 +29,11 @@ import {
   DetailPageMedia,
 } from "@/components/detail-page";
 import { EditDetails } from "@/components/edit-details";
+import { QuietIcon } from "@/components/frontend-detail";
+import { GithubLogo } from "@/components/github-logo";
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import {
-  SubmissionProgress,
-  SubmissionStatusLabel,
+  SubmissionPreview,
   capturePhase,
 } from "@/components/submission-status";
 import { SITE_NAME, formatDay } from "@/lib/frontends";
@@ -146,9 +143,6 @@ const SubmissionPage = () => {
       </DetailPageMedia>
       <DetailPageBody>
         <div className="flex flex-col gap-2">
-          <Badge variant="secondary" className="w-fit">
-            <SubmissionStatusLabel item={item} />
-          </Badge>
           <h1 className="text-2xl font-medium tracking-tight text-balance">
             {item.title}
           </h1>
@@ -162,11 +156,18 @@ const SubmissionPage = () => {
               {item.description}
             </p>
           ) : null}
-          {item.status === "in-review" && item.frontendSlug === null ? (
-            <EditSubmission item={item} />
-          ) : null}
+          <div className="flex items-center justify-between gap-3">
+            {item.status === "in-review" && item.frontendSlug === null ? (
+              <EditSubmission item={item} />
+            ) : null}
+            <div className="ms-auto -me-3">
+              <QuietIcon label="Open on GitHub" href={item.sourceUrl}>
+                <GithubLogo />
+              </QuietIcon>
+            </div>
+          </div>
         </div>
-        <SubmissionProgress item={item} />
+        <SubmissionPreview item={item} />
         <section aria-labelledby="check-title" className="flex flex-col gap-3">
           <SectionLabel id="check-title">Security checks</SectionLabel>
           <ul className="flex flex-col gap-3">
@@ -185,25 +186,6 @@ const SubmissionPage = () => {
             </CheckRow>
           </ul>
         </section>
-        <Button
-          variant="secondary"
-          shape="pill"
-          render={
-            <a
-              href={item.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open on GitHub"
-            />
-          }
-        >
-          <HugeiconsIcon
-            icon={GithubIcon}
-            strokeWidth={2}
-            data-icon="inline-start"
-          />
-          Open on GitHub
-        </Button>
       </DetailPageBody>
     </DetailPage>
   );

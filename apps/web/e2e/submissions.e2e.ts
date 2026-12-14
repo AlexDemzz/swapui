@@ -60,12 +60,7 @@ test("a queued submission says it waits for a preview slot", async ({
   ).toBeVisible();
   const page = screen.getByRole("main");
   await expect(page).toContainText("Waiting for a preview slot");
-  await expect(page).toContainText(
-    "Waiting for a preview slot. It starts as soon as one frees up."
-  );
-  await expect(page).toContainText(
-    "It goes live as soon as the preview is ready."
-  );
+  await expect(page).toContainText("It starts as soon as one frees up.");
   await expect(page.getByRole("link", "See your listing")).toHaveCount(0);
   await expect(page.getByRole("link", "Open on GitHub")).toHaveAttribute(
     "href",

@@ -190,6 +190,7 @@ const EditListing = ({ item }: { item: OwnedListing }) => {
         toast.success("Listing updated");
       }}
       footerStart={<RemoveListing item={item} />}
+      className="self-start"
     />
   );
 };

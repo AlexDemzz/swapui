@@ -73,12 +73,14 @@ export const EditDetails = ({
   idPrefix,
   save,
   footerStart,
+  className,
 }: {
   details: Omit<Details, "slug">;
   slug: SlugMode;
   idPrefix: string;
   save: (value: Details) => Promise<unknown>;
   footerStart?: ReactNode;
+  className?: string;
 }) => {
   const values = { ...details, slug: slug.slug ?? "" };
   const fields = detailsFields(slug);
@@ -128,10 +130,10 @@ export const EditDetails = ({
       <DialogTrigger
         render={
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             shape="pill"
-            className="-ms-2 self-start"
+            className={className}
           />
         }
       >
