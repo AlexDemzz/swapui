@@ -11,6 +11,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { ENV } from "@/env.server";
+import { isRunnerRequest } from "@/lib/runner-token";
 import { getDb, githubAccess } from "@/services";
 
 // The capture workflow reads its job with GET and reports the cover, or why it failed, with POST.
@@ -21,12 +22,6 @@ const UNKNOWN_OWNER =
 const UNPINNED =
   "This submission was checked before captures were pinned to a commit. Submit the frontend again.";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const encoder = new TextEncoder();
-
-// workerd adds a constant-time compare to SubtleCrypto; the DOM typings don't know it.
-type WorkerdSubtleCrypto = SubtleCrypto & {
-  timingSafeEqual: (a: ArrayBufferView, b: ArrayBufferView) => boolean;
-};
 
 const failureReport = z.object({
   error: z
@@ -40,18 +35,6 @@ type Job = typeof submission.$inferSelect;
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers });
-
-const isAuthorized = (request: Request) => {
-  if (!ENV.CAPTURE_TOKEN) {
-    return false;
-  }
-  const given = encoder.encode(request.headers.get("authorization") ?? "");
-  const expected = encoder.encode(`Bearer ${ENV.CAPTURE_TOKEN}`);
-  return (
-    given.byteLength === expected.byteLength &&
-    (crypto.subtle as WorkerdSubtleCrypto).timingSafeEqual(given, expected)
-  );
-};
 
 const isPng = (bytes: ArrayBuffer) => {
   const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 8));
@@ -93,7 +76,7 @@ const handle = async (
   id: string,
   action: (job: Job) => Promise<Response>
 ) => {
-  if (!isAuthorized(request)) {
+  if (!isRunnerRequest(request)) {
     return reply({ error: "Unauthorized." }, 401);
   }
   const db = getDb();

@@ -1,0 +1,28 @@
+# Every hour, swapui checks a few listings' sources: installs follow the newest commit that passes
+# the submission checks, and a listing whose cover shows an older commit gets a new capture.
+name: Refresh
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Refresh listings
+        env:
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+        run: |
+          umask 077
+          printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 60 \
+            -X POST -H @"$RUNNER_TEMP/auth-header" "$SWAPUI_URL/api/refresh"

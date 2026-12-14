@@ -42,7 +42,12 @@ export const frontend = sqliteTable(
     sourceUrl: text("source_url"),
     // One listing per source: owner/repo@ref for a fork branch, owner/repo/path for patches.
     sourceKey: text("source_key"),
+    // The newest commit of the source that passed the submission checks: what installs get.
     commitSha: text("commit_sha"),
+    // The commit the cover was captured from; behind commitSha until the refresh recaptures it.
+    coverCommit: text("cover_commit"),
+    // When the source was last checked for a newer commit.
+    sourceCheckedAt: integer("source_checked_at", { mode: "timestamp_ms" }),
     builtFor: text("built_for"),
     changedFiles: text("changed_files", { mode: "json" }).$type<string[]>(),
     // Diff URLs resolved when the frontend was accepted, so installs don't call the GitHub API.
@@ -110,6 +115,8 @@ export const submission = sqliteTable(
     captureStartedAt: integer("capture_started_at", { mode: "timestamp_ms" }),
     // The listing this submission became once its cover was generated.
     frontendSlug: text("frontend_slug"),
+    // Set on a recapture: the listing whose cover it replaces once it succeeds.
+    updatesSlug: text("updates_slug"),
     createdAt: createdAt(),
   },
   (table) => [index("submission_user_id_idx").on(table.userId)]

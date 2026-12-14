@@ -64,7 +64,7 @@ export interface PlanItem {
 }
 
 // Without patches, swapui hands the frontend to the user's agent.
-// Only the pinned patches it was built from install, never a branch's current head.
+// The patches at the listing's commit: the newest one of its source that passed the checks.
 export const planFor = (row: FrontendRow): PlanItem => ({
   slug: row.slug,
   title: row.title,

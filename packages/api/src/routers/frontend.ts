@@ -22,6 +22,7 @@ import { z } from "zod";
 import { utcDay } from "../capture";
 import { publicProcedure, router } from "../index";
 import { planFor } from "../install-plan";
+import { refreshForInstall } from "../refresh-listing";
 
 const slug = z.string().min(1).max(120);
 const slugInput = z.object({ slug });
@@ -173,7 +174,10 @@ export const frontendRouter = router({
           message: `Not in the catalog: ${missing.join(", ")}.`,
         });
       }
-      return rows
+      const current = await Promise.all(
+        rows.map((row) => refreshForInstall(ctx.db, ctx.github.token, row))
+      );
+      return current
         .map(planFor)
         .toSorted((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));
     }),

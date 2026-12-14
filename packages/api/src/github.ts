@@ -313,6 +313,30 @@ const findFrontend = async (
   };
 };
 
+// Whether a commit range touched any of these files; an answer GitHub can't give counts as yes.
+export const filesChanged = async (
+  token: string,
+  repo: { owner: string; repo: string },
+  range: { from: string; to: string },
+  paths: string[]
+) => {
+  const compare = await api(
+    token,
+    `/repos/${repo.owner}/${repo.repo}/compare/${range.from}...${range.to}`,
+    compareSchema
+  );
+  if (!compare || compare.files.length >= MAX_COMPARE_FILES) {
+    return true;
+  }
+  const watched = new Set(paths);
+  return compare.files.some(
+    (file) =>
+      watched.has(file.filename) ||
+      (file.previous_filename !== undefined &&
+        watched.has(file.previous_filename))
+  );
+};
+
 export const repoDescription = async (
   token: string,
   owner: string,

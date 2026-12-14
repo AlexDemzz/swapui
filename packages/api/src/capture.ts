@@ -40,7 +40,8 @@ export interface CaptureReservation {
 // Takes one capture from today's budgets in a single statement, so parallel submissions can't overshoot.
 export const reserveCapture = async (
   db: Database,
-  userId: string
+  userId: string,
+  perUser = CAPTURES_PER_USER_PER_DAY
 ): Promise<CaptureReservation> => {
   const day = utcDay();
   const [, reserved] = await db.batch([
@@ -55,7 +56,7 @@ export const reserveCapture = async (
         and(
           eq(captureUsage.day, day),
           eq(captureUsage.userId, userId),
-          lt(captureUsage.captures, CAPTURES_PER_USER_PER_DAY),
+          lt(captureUsage.captures, perUser),
           sql`(select coalesce(sum(${captureUsage.captures}), 0) from ${captureUsage} where ${captureUsage.day} = ${day}) < ${CAPTURES_PER_DAY}`
         )
       )
@@ -68,7 +69,7 @@ export const reserveCapture = async (
   throw new TRPCError({
     code: "TOO_MANY_REQUESTS",
     message:
-      usage.mine >= CAPTURES_PER_USER_PER_DAY
+      usage.mine >= perUser
         ? `You can send ${CAPTURES_PER_USER_PER_DAY} frontends a day. Send this one tomorrow (UTC).`
         : "We've built as many previews as we can for today. Send your frontend tomorrow (UTC).",
   });

@@ -318,8 +318,16 @@ export const captureToken = () => {
   return token;
 };
 
-// A submission whose capture is running, as the runner finds it when it reports a cover.
-export const startRunningCapture = (user: TestUser, title: string) => {
+// The user recaptures belong to, seeded by a migration.
+export const REFRESH_USER_ID = "swapui-refresh";
+
+// A submission whose capture is running, as the runner finds it when it reports a cover. With
+// updatesSlug, it's a recapture of that listing.
+export const startRunningCapture = (
+  user: Pick<TestUser, "id" | "githubId">,
+  title: string,
+  updatesSlug: string | null = null
+) => {
   const id = randomUUID();
   const ref = uniqueId("branch");
   const check = JSON.stringify({
@@ -338,8 +346,8 @@ export const startRunningCapture = (user: TestUser, title: string) => {
     db
       .prepare(
         `insert into submission (id, user_id, owner, repo, ref, path, source_url, cover_state, title,
-          status, "check", capture_started_at, source_key, created_at)
-         values (?, ?, 'e2e-bot', 't3code', ?, '', ?, 'pending', ?, 'in-review', ?, ?, ?, ?)`
+          status, "check", capture_started_at, source_key, updates_slug, created_at)
+         values (?, ?, 'e2e-bot', 't3code', ?, '', ?, 'pending', ?, 'in-review', ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -350,11 +358,28 @@ export const startRunningCapture = (user: TestUser, title: string) => {
         check,
         Date.now(),
         `e2e-bot/t3code@${ref}`,
+        updatesSlug,
         Date.now()
       )
   );
   return id;
 };
+
+export const deleteSubmission = (id: string) =>
+  withDb((db) => db.prepare("delete from submission where id = ?").run(id));
+
+export const listingCover = (slug: string) =>
+  withDb(
+    (db) =>
+      db
+        .prepare(
+          `select cover_url as coverUrl, cover_commit as coverCommit, commit_sha as commitSha
+           from frontend where slug = ?`
+        )
+        .get(slug) as
+        | { coverUrl: string; coverCommit: string | null; commitSha: string }
+        | undefined
+  );
 
 export const listingArea = (slug: string) =>
   withDb(

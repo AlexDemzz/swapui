@@ -2,11 +2,14 @@ import { expect } from "e2e";
 import { z } from "zod";
 
 import {
+  REFRESH_USER_ID,
   captureToken,
   catalogListings,
   deleteListing,
+  deleteSubmission,
   installCount,
   listingArea,
+  listingCover,
   startRunningCapture,
   uniqueId,
 } from "./support/db";
@@ -133,16 +136,17 @@ test("the capture runner API requires its bearer token", async ({
         headers,
         json: { error: "should not be accepted" },
       }),
+      request.post("/api/refresh", { headers }),
     ])
   );
-  expect(responses.map((response) => response.status)).toEqual([
-    401, 401, 401, 401,
-  ]);
+  expect(responses.map((response) => response.status)).toEqual(
+    Array.from({ length: 6 }, () => 401)
+  );
   const bodies = await Promise.all(
     responses.map((response) => response.json())
   );
   expect(bodies).toEqual(
-    Array.from({ length: 4 }, () => ({ error: "Unauthorized." }))
+    Array.from({ length: 6 }, () => ({ error: "Unauthorized." }))
   );
 });
 
@@ -162,6 +166,24 @@ const PNG_PIXEL = Buffer.from(
 );
 const Published = z.object({ slug: z.string() });
 
+// What the capture workflow's publish job sends once the runner captured a cover.
+const reportCover = (baseUrl: string, id: string) =>
+  fetch(`${baseUrl}/api/capture/${id}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${captureToken()}`,
+      "content-type": "image/png",
+      "x-capture-result": JSON.stringify({
+        scene: "thread",
+        fullFrame: false,
+        region: "sidebar",
+        changedFiles: 1,
+        builtFor: "1.0.0",
+      }),
+    },
+    body: PNG_PIXEL,
+  });
+
 test("the capture runner publishes long titles, each under a free slug", async ({
   app,
   githubUser,
@@ -173,21 +195,7 @@ test("the capture runner publishes long titles, each under a free slug", async (
     startRunningCapture(githubUser, title),
   ];
   const report = async (id: string) => {
-    const response = await fetch(`${app.baseUrl}/api/capture/${id}`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${captureToken()}`,
-        "content-type": "image/png",
-        "x-capture-result": JSON.stringify({
-          scene: "thread",
-          fullFrame: false,
-          region: "sidebar",
-          changedFiles: 1,
-          builtFor: "1.0.0",
-        }),
-      },
-      body: PNG_PIXEL,
-    });
+    const response = await reportCover(app.baseUrl, id);
     expect(response.status).toBe(200);
     return Published.parse(await response.json()).slug;
   };
@@ -202,5 +210,29 @@ test("the capture runner publishes long titles, each under a free slug", async (
     for (const slug of slugs) {
       deleteListing(slug);
     }
+  }
+});
+
+test("a recapture replaces its listing's cover and keeps the listing", async ({
+  app,
+  ownedListing,
+}) => {
+  const before = listingCover(ownedListing.slug);
+  const id = startRunningCapture(
+    { id: REFRESH_USER_ID, githubId: ownedListing.user.githubId },
+    ownedListing.title,
+    ownedListing.slug
+  );
+  try {
+    const response = await reportCover(app.baseUrl, id);
+    expect(response.status).toBe(200);
+    expect(Published.parse(await response.json()).slug).toBe(ownedListing.slug);
+    expect(listingCover(ownedListing.slug)).toEqual({
+      coverUrl: `/covers/${id}.png`,
+      coverCommit: "1234567890abcdef1234567890abcdef12345678",
+      commitSha: before?.commitSha,
+    });
+  } finally {
+    deleteSubmission(id);
   }
 });

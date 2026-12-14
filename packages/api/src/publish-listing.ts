@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { repoDescription } from "./github";
 import { patchUrlsFor } from "./install-plan";
+import { applyRecapture } from "./refresh-listing";
 import { ALREADY_LISTED } from "./submission-input";
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
@@ -155,23 +156,22 @@ const refuseDuplicate = (db: Database, item: Submission) =>
     })
     .where(eq(submission.id, item.id));
 
-// Claims the submission before it inserts the listing, so a retried report can't publish twice.
-// coverInUse: the submission's cover belongs to its listing, published by an earlier report.
-export const publishListing = async (
+const coverUrlOf = (item: Submission) => `/covers/${item.id}.png`;
+
+interface Refused {
+  error: string;
+  coverInUse: boolean;
+}
+
+// Claims the submission for its listing, so a retried report can't publish twice. Says why it
+// can't when another report claimed it, it timed out, or its author deleted their account: the
+// cover stays only if a listing shows it or a report holding the claim is about to.
+const claim = async (
   db: Database,
-  token: string,
   item: Submission,
-  result: CaptureResult
-): Promise<{ slug: string } | { error: string; coverInUse: boolean }> => {
-  const { check } = item;
-  if (!check.ownerId) {
-    throw new Error(`Submission ${item.id} has no GitHub owner id.`);
-  }
-  const [slug, description] = await Promise.all([
-    nextFreeSlug(db, item),
-    describe(token, item),
-  ]);
-  const coverUrl = `/covers/${item.id}.png`;
+  slug: string
+): Promise<Refused | null> => {
+  const coverUrl = coverUrlOf(item);
   const [claimed] = await db
     .update(submission)
     .set({
@@ -188,29 +188,93 @@ export const publishListing = async (
       )
     )
     .returning({ id: submission.id });
-  if (!claimed) {
-    // Another report claimed it, or it timed out, or its author deleted their account. The cover
-    // stays only if a listing shows it or a report holding the claim is about to.
-    const [[listed], [claimedElsewhere]] = await Promise.all([
-      db
-        .select({ slug: frontend.slug })
-        .from(frontend)
-        .where(eq(frontend.coverUrl, coverUrl))
-        .limit(1),
-      db
-        .select({ id: submission.id })
-        .from(submission)
-        .where(
-          and(
-            eq(submission.id, item.id),
-            eq(submission.coverState, "generated")
-          )
-        )
-        .limit(1),
-    ]);
-    return listed || claimedElsewhere
-      ? { error: "This capture was already published.", coverInUse: true }
-      : { error: "This capture is no longer running.", coverInUse: false };
+  if (claimed) {
+    return null;
+  }
+  const [[listed], [claimedElsewhere]] = await Promise.all([
+    db
+      .select({ slug: frontend.slug })
+      .from(frontend)
+      .where(eq(frontend.coverUrl, coverUrl))
+      .limit(1),
+    db
+      .select({ id: submission.id })
+      .from(submission)
+      .where(
+        and(eq(submission.id, item.id), eq(submission.coverState, "generated"))
+      )
+      .limit(1),
+  ]);
+  return listed || claimedElsewhere
+    ? { error: "This capture was already published.", coverInUse: true }
+    : { error: "This capture is no longer running.", coverInUse: false };
+};
+
+const LISTING_GONE =
+  "The listing was removed before its new preview was ready.";
+
+// A recapture replaces the cover of the listing it was queued for; its code moved on already.
+const publishRecapture = async (
+  db: Database,
+  item: Submission,
+  slug: string,
+  result: CaptureResult
+): Promise<{ slug: string } | Refused> => {
+  const unclaimed = await claim(db, item, slug);
+  if (unclaimed) {
+    return unclaimed;
+  }
+  try {
+    const [updated] = await applyRecapture(db, slug, {
+      coverUrl: coverUrlOf(item),
+      builtFor: result.builtFor,
+      kind: isReskin(result) ? "whole-ui" : "component",
+      area: areaFor(result),
+      coverCommit: item.check.commit,
+    });
+    if (updated) {
+      return { slug };
+    }
+    await db
+      .update(submission)
+      .set({
+        coverState: "failed",
+        coverUrl: null,
+        status: "not-selected",
+        frontendSlug: null,
+        reviewerNote: LISTING_GONE,
+      })
+      .where(eq(submission.id, item.id));
+    return { error: LISTING_GONE, coverInUse: false };
+  } catch (error) {
+    await releaseClaim(db, item);
+    throw error;
+  }
+};
+
+// Claims the submission before it inserts the listing, so a retried report can't publish twice.
+// coverInUse: the submission's cover belongs to its listing, published by an earlier report.
+export const publishListing = async (
+  db: Database,
+  token: string,
+  item: Submission,
+  result: CaptureResult
+): Promise<{ slug: string } | Refused> => {
+  const { check } = item;
+  if (!check.ownerId) {
+    throw new Error(`Submission ${item.id} has no GitHub owner id.`);
+  }
+  if (item.updatesSlug) {
+    return publishRecapture(db, item, item.updatesSlug, result);
+  }
+  const [slug, description] = await Promise.all([
+    nextFreeSlug(db, item),
+    describe(token, item),
+  ]);
+  const coverUrl = coverUrlOf(item);
+  const unclaimed = await claim(db, item, slug);
+  if (unclaimed) {
+    return unclaimed;
   }
   try {
     const published = await insertListing(db, item, {
@@ -230,6 +294,7 @@ export const publishListing = async (
       builtFor: result.builtFor,
       changedFiles: check.files,
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
+      coverCommit: check.commit,
       addedAt: new Date(),
     });
     if (published !== slug) {
