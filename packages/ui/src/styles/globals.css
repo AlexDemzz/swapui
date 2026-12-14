@@ -182,11 +182,23 @@
   );
 }
 
-/* A parent can set --cover-pad, --cover-frame-background, --cover-window-radius and --cover-window-shadow. */
+/*
+ * A parent can set --cover-pad, --cover-frame-background, --cover-window-radius and --cover-window-shadow.
+ * The frame is the query container, so the surface's pad and radius scale with its width, and the
+ * surface's radius is the window's plus the pad, so the corners stay parallel at every size.
+ */
 @utility cover-frame {
+  container-type: inline-size;
+}
+
+@utility cover-surface {
+  --cover-pad-resolved: var(--cover-pad, 7cqi);
+
   display: grid;
-  padding-block: var(--cover-pad, 7%);
-  padding-inline: var(--cover-pad, 7%);
+  padding: var(--cover-pad-resolved);
+  border-radius: calc(
+    var(--cover-window-radius, 0.625rem) + var(--cover-pad-resolved)
+  );
   overflow: clip;
   background-color: var(--cover-frame-background, var(--card));
 }

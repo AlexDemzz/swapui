@@ -138,9 +138,7 @@ const RowArrow = () => (
 );
 
 const RowCover = ({ children }: { children: ReactNode }) => (
-  <div className="w-20 shrink-0 overflow-hidden rounded-lg sm:w-28">
-    {children}
-  </div>
+  <div className="w-20 shrink-0 sm:w-28">{children}</div>
 );
 
 const SubmissionRow = ({ item }: { item: Submission }) => (
@@ -168,13 +166,9 @@ const SubmissionRow = ({ item }: { item: Submission }) => (
       <ItemTitle>{item.title}</ItemTitle>
       <ItemDescription>
         <SubmissionStatusLabel item={item} />
+        {" · "}
+        {timeAgo(item.createdAt)}
       </ItemDescription>
-      <p className="text-muted-foreground text-xs/relaxed">
-        {item.owner}/<wbr />
-        {item.repo}
-        {"\u00A0· "}
-        <span className="inline-block">Sent {timeAgo(item.createdAt)}</span>
-      </p>
     </ItemContent>
     <RowArrow />
   </Item>
@@ -197,12 +191,9 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
             />
             {state === "in-review" ? "Not listed yet" : statusLabels[state]}
           </span>
+          {" · "}
+          {timeAgo(item.addedAt)}
         </ItemDescription>
-        <p className="text-muted-foreground text-xs/relaxed">
-          {item.slug}
-          {"\u00A0· "}
-          <span className="inline-block">Added {timeAgo(item.addedAt)}</span>
-        </p>
       </ItemContent>
     </>
   );
@@ -237,18 +228,7 @@ const SubmissionsPage = () => {
   return (
     <main className="max-w-page mx-auto flex w-full flex-1 flex-col px-4 pt-10 pb-20 sm:px-5">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
-          {entries.length > 0 ? (
-            <Button
-              shape="pill"
-              variant="secondary"
-              render={<Link to="/submit" />}
-            >
-              Submit frontend
-            </Button>
-          ) : null}
-        </div>
+        <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
         {githubLinked ? null : <LinkGithub callbackError={error} />}
         <Tabs
           value={tab}

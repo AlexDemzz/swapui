@@ -67,10 +67,7 @@ const FeedBackdrop = () => {
       <div className="absolute inset-y-10 -right-24 left-0 overflow-hidden rounded-l-3xl">
         <div className="columns-3 gap-3 p-3 opacity-60 blur-xs saturate-50">
           {covers.map((item) => (
-            <div
-              key={item.slug}
-              className="bg-card mb-3 overflow-hidden rounded-2xl"
-            >
+            <div key={item.slug} className="mb-3">
               <FrontendCover item={item} />
             </div>
           ))}
