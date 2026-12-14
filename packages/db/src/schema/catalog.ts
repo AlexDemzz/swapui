@@ -124,6 +124,22 @@ export const captureUsage = sqliteTable(
   (table) => [primaryKey({ columns: [table.day, table.userId] })]
 );
 
+// Installs per listing and UTC day, so Popular can rank by the last 30 days.
+export const installDay = sqliteTable(
+  "install_day",
+  {
+    slug: text("slug")
+      .notNull()
+      .references(() => frontend.slug, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    installs: integer("installs").default(0).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.slug, table.day] }),
+    index("install_day_day_idx").on(table.day),
+  ]
+);
+
 export const catalogRelations = defineRelationsPart(
   { user, submission },
   (r) => ({

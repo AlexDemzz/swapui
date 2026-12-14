@@ -9,6 +9,8 @@ const PrivacyPage = () => (
       <p>
         You can browse and install frontends without an account. {SITE_NAME}{" "}
         runs no analytics or ad trackers and sets no cookies until you log in.
+        When the CLI finishes an install, it adds one to that listing&apos;s
+        count for the day. The count holds nothing about you.
       </p>
     </LegalSection>
     <LegalSection title="What we keep when you log in">

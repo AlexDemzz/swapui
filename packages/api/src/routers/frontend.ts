@@ -1,11 +1,16 @@
 import type { Database } from "@swapui/db";
 import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
-import { frontend, frontendConflict } from "@swapui/db/schema/catalog";
+import {
+  frontend,
+  frontendConflict,
+  installDay,
+} from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
 import {
   and,
   desc,
   eq,
+  getColumns,
   inArray,
   isNotNull,
   isNull,
@@ -14,6 +19,7 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 
+import { utcDay } from "../capture";
 import { publicProcedure, router } from "../index";
 import { planFor } from "../install-plan";
 
@@ -27,17 +33,47 @@ const listed = and(
   isNull(frontend.removedAt)
 );
 
+const POPULAR_DAYS = 30;
+const DAY_MS = 86_400_000;
+
 // The swapui CLI reports a finished install through POST /api/install/<spec>.
-export const countInstall = (db: Database, slugs: string[]) =>
-  db
-    .update(frontend)
-    .set({ installs: sql`${frontend.installs} + 1` })
+export const countInstall = async (db: Database, slugs: string[]) => {
+  const rows = await db
+    .select({ slug: frontend.slug })
+    .from(frontend)
     .where(and(inArray(frontend.slug, [...new Set(slugs)]), listed));
+  const counted = rows.map((row) => row.slug);
+  if (counted.length === 0) {
+    return;
+  }
+  const day = utcDay();
+  await db.batch([
+    db
+      .update(frontend)
+      .set({ installs: sql`${frontend.installs} + 1` })
+      .where(inArray(frontend.slug, counted)),
+    db
+      .insert(installDay)
+      .values(counted.map((entry) => ({ slug: entry, day, installs: 1 })))
+      .onConflictDoUpdate({
+        target: [installDay.slug, installDay.day],
+        set: { installs: sql`${installDay.installs} + 1` },
+      }),
+  ]);
+};
+
+// Installs over the last 30 UTC days, today included.
+const recentInstalls = () => {
+  const since = utcDay(new Date(Date.now() - (POPULAR_DAYS - 1) * DAY_MS));
+  return sql<number>`coalesce((select sum(${installDay.installs}) from ${installDay} where ${installDay.slug} = ${frontend.slug} and ${installDay.day} >= ${since}), 0)`.mapWith(
+    Number
+  );
+};
 
 export const frontendRouter = router({
   list: publicProcedure.query(({ ctx }) =>
     ctx.db
-      .select()
+      .select({ ...getColumns(frontend), recentInstalls: recentInstalls() })
       .from(frontend)
       .where(listed)
       .orderBy(desc(frontend.addedAt), frontend.slug)

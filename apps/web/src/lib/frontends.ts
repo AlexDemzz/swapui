@@ -74,9 +74,12 @@ export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
       (!search.area || item.area === search.area)
   );
 
-// The list arrives newest first, and a stable sort keeps that order between equal counts.
+// Popular counts installs over the last 30 days. The list arrives newest first, and a
+// stable sort keeps that order between equal counts.
 export const sortFrontends = (items: Frontend[], sort: FeedSort | undefined) =>
-  sort === "newest" ? items : items.toSorted((a, b) => b.installs - a.installs);
+  sort === "newest"
+    ? items
+    : items.toSorted((a, b) => b.recentInstalls - a.recentInstalls);
 
 export const areasIn = (items: Frontend[]) =>
   frontendAreas.filter((area) => items.some((item) => item.area === area));

@@ -1,6 +1,12 @@
 import { expect } from "e2e";
 
-import { catalogListings } from "./support/db";
+import {
+  catalogListings,
+  createListing,
+  deleteListing,
+  recordInstalls,
+  uniqueId,
+} from "./support/db";
 import { test } from "./support/fixtures";
 
 const MIN_LISTINGS = 4;
@@ -203,4 +209,49 @@ test("a search with no match shows the empty state, and Show everything resets i
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeVisible();
+});
+
+const cardTitles = (browser: { evaluate: <T>(run: () => T) => Promise<T> }) =>
+  browser.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'section[aria-label="Themes and components"] article h3'
+      ),
+    ].map((title) => title.textContent)
+  );
+
+const firstCardTitle = async (browser: Parameters<typeof cardTitles>[0]) => {
+  const [first] = await cardTitles(browser);
+  return first;
+};
+
+test("Popular ranks by installs over the last 30 days, and Newest by date", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  const trending = createListing({ githubId: uniqueId("e2e-gh") });
+  const faded = createListing({ githubId: uniqueId("e2e-gh") });
+  try {
+    recordInstalls(trending.slug, { daysAgo: 0, installs: 500 });
+    recordInstalls(trending.slug, { daysAgo: 29, installs: 400 });
+    recordInstalls(faded.slug, { daysAgo: 30, installs: 5000 });
+
+    await app.open("/");
+    await expect(screen.getByRole("button", "Sort by Popular")).toBeVisible();
+    await expect.poll(() => firstCardTitle(browser)).toBe(trending.title);
+    const popular = await cardTitles(browser);
+    // Installs older than 30 days don't count, so it falls behind every catalog listing.
+    expect(popular.indexOf(faded.title)).toBeGreaterThanOrEqual(
+      catalogListings().length
+    );
+
+    await screen.getByRole("button", "Sort by Popular").click();
+    await screen.getByRole("menuitemradio", "Newest").click();
+    await expect(browser).toHaveURL("/?sort=newest");
+    await expect.poll(() => firstCardTitle(browser)).not.toBe(trending.title);
+  } finally {
+    deleteListing(trending.slug);
+    deleteListing(faded.slug);
+  }
 });

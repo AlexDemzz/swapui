@@ -15,7 +15,7 @@ const WORKFLOW = "capture.yml";
 const STALE_REASON =
   "The preview took too long to build, so we stopped it. Check that your frontend builds, then submit it again.";
 
-const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
+export const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 
 const isPending = eq(submission.coverState, "pending");
 const isRunning = and(isPending, isNotNull(submission.captureStartedAt));

@@ -180,6 +180,26 @@ export const installCount = (slug: string) =>
         | undefined
   )?.installs;
 
+const DAY_MS = 86_400_000;
+
+/** Adds installs to a listing's count for the UTC day `daysAgo` days before today. */
+export const recordInstalls = (
+  slug: string,
+  { daysAgo, installs }: { daysAgo: number; installs: number }
+) => {
+  const day = new Date(Date.now() - daysAgo * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+  withDb((db) =>
+    db
+      .prepare(
+        `insert into install_day (slug, day, installs) values (?, ?, ?)
+         on conflict (slug, day) do update set installs = installs + excluded.installs`
+      )
+      .run(slug, day, installs)
+  );
+};
+
 /** Catalog listings the feed shows, leaving out the suite's own fixtures. */
 export const catalogListings = () =>
   withDb(
