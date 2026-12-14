@@ -377,7 +377,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
                       <FieldLabel htmlFor={field.name}>Slug</FieldLabel>
                       <InputGroup>
                         <InputGroupAddon>
-                          <InputGroupText>{CLI} use</InputGroupText>
+                          <InputGroupText>{CLI} add</InputGroupText>
                         </InputGroupAddon>
                         <InputGroupInput
                           id={field.name}

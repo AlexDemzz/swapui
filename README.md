@@ -13,7 +13,7 @@ Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pin
 
 One fork holds any number of frontends, one branch each. GitHub allows a single fork of `pingdotgg/t3code` per account, and a frontend is its fork and branch, so each branch with its own commit is listed on its own; two branches at the same commit count as one frontend. Authors link the branch, not a commit. A branch should start from the latest T3 Code release tag, which the preview is built on, or from `main`, never from another of the author's branches: the listing takes every commit the branch adds since it left T3 Code's `main`. A regular repository can instead hold one folder per frontend, each with its patches and an optional `frontend.json`.
 
-A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui use <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, not used by another frontend, even a removed one. Without one, the form derives it from the title. It can change until the submission is listed and never after, so installs and links keep working.
+A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui add <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, not used by another frontend, even a removed one. Without one, the form derives it from the title. It can change until the submission is listed and never after, so installs and links keep working.
 
 ```json
 {
@@ -31,12 +31,16 @@ Authors follow their submissions at `/submissions`. They edit the title, descrip
 
 | Command | What it does |
 | --- | --- |
-| `npx swapui use <slug>[+<slug>…]` | Reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches, builds `apps/web` and copies it to `~/.swapui/active`. |
-| `npx swapui check` | Tells whether T3 Code or an installed frontend changed since the last build. |
-| `npx swapui update` | Rebuilds the installed frontends for the T3 Code version installed now. |
-| `npx swapui where` | Prints the folder to pick once in T3 Code's View → Use Custom Frontend…. |
+| `npx swapui add <slug>…` | Adds frontends to what's installed, then rebuilds. A theme takes the installed theme's place; a frontend that conflicts with an installed one asks before replacing it, and never does with `--yes`. Listing pages show this command. |
+| `npx swapui use <slug>…` | Installs exactly these, replacing what's installed. The build page shows this command. |
+| `npx swapui remove <slug>…` | Takes frontends out, then rebuilds the rest; removing the last one restores the bundled frontend. |
+| `npx swapui status` | Lists what's installed and the folder to pick once in T3 Code's View → Use Custom Frontend…, and tells whether T3 Code or a frontend changed since the last build. |
+| `npx swapui update` | Rebuilds what's installed for the T3 Code version installed now. |
+| `npx swapui restore` | Switches T3 Code back to its bundled frontend and forgets what was installed. |
 
-The CLI only downloads patches from `github.com` and `raw.githubusercontent.com`, and refuses a plan whose slugs differ from the ones asked. When a patch doesn't apply, it stops and prints a prompt the user's agent can finish with. Point it at another catalog with `SWAPUI_URL`, for example `SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts use quiet`.
+Every build reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches with the theme first, builds `apps/web` and copies it to `~/.swapui/active`. What's installed is kept in `~/.swapui/swapui-lock.json`. Slugs go space- or `+`-separated.
+
+The CLI only downloads patches from `github.com` and `raw.githubusercontent.com`, and refuses a plan whose slugs differ from the ones asked. When a patch doesn't apply, it stops and prints a prompt the user's agent can finish with. Point it at another catalog with `SWAPUI_URL`, for example `SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts add quiet`.
 
 ## Local development
 

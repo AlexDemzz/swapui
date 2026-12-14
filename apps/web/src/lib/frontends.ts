@@ -95,7 +95,7 @@ export const authorUrl = (item: Pick<Frontend, "authorHandle">) =>
 export const avatarUrl = (item: Pick<Frontend, "authorHandle">) =>
   `https://github.com/${item.authorHandle}.png?size=80`;
 
-export const installCommand = (slug: string) => `${CLI} use ${slug}`;
+export const installCommand = (slug: string) => `${CLI} add ${slug}`;
 
 const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const dateFormat = new Intl.DateTimeFormat("en", {

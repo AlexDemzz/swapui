@@ -20,7 +20,7 @@ test("a listing page shows the title, cover, install command and security link",
     "src",
     "/generated/quiet.png"
   );
-  await expect(screen.getByText("npx swapui use quiet")).toBeVisible();
+  await expect(screen.getByText("npx swapui add quiet")).toBeVisible();
 
   const security = screen.getByRole("link", /^Security/u);
   await expect(security).toHaveAttribute("href", "/security/quiet");
@@ -45,5 +45,5 @@ test("the feed card opens its listing page", async ({
   await expect(
     screen.getByRole("heading", "Recent models in the picker", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByText("npx swapui use recent-models")).toBeVisible();
+  await expect(screen.getByText("npx swapui add recent-models")).toBeVisible();
 });

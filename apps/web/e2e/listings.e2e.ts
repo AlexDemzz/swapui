@@ -78,7 +78,7 @@ test("an owner removes a listing and it leaves the catalog", async ({
   await screen.getByRole("button", "Edit").tap();
   await screen.getByRole("button", "Remove listing").tap();
   const confirm = screen.getByRole("dialog", `Remove ${title}?`);
-  await expect(confirm).toContainText(`npx swapui use ${slug}`);
+  await expect(confirm).toContainText(`npx swapui add ${slug}`);
   await confirm.getByRole("button", "Remove listing").tap();
   await expect(screen.getByText(`${title} is no longer listed`)).toBeVisible();
   await expect(browser).toHaveURL("/submissions");
@@ -101,6 +101,7 @@ test("an owner removes a listing and it leaves the catalog", async ({
   expect(install.status).toBe(404);
   expect(await install.json()).toEqual({
     error: `Not in the catalog: ${slug}.`,
+    missing: [slug],
   });
 
   await app.open(`/f/${slug}`);

@@ -22,7 +22,7 @@ export const overallLabel: Record<CheckStatus, string> = {
   none: "Not checked",
 };
 
-// What `npx swapui use` applies; git apply drops every other file of the diff.
+// What `npx swapui add` and `use` apply; git apply drops every other file of the diff.
 const INSTALLED = /^(?:apps\/web\/|packages\/|pnpm-lock\.yaml$)/u;
 const SERVER_OR_DESKTOP = /^apps\/(?:server|desktop)\//iu;
 // What decides the packages installed and how apps/web builds. Case-insensitive like macOS, where

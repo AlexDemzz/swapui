@@ -45,11 +45,12 @@ test("llms.txt lists the catalog and the CLI commands", async ({
 
   expect(text).toMatch(/^# swapUI\n/u);
   for (const command of [
-    "`npx swapui use <slug>`",
+    "`npx swapui add <slug>`",
     "`npx swapui use <slug>+<slug>`",
-    "`npx swapui check`",
+    "`npx swapui remove <slug>`",
+    "`npx swapui status`",
     "`npx swapui update`",
-    "`npx swapui where`",
+    "`npx swapui restore`",
   ]) {
     expect(text).toContain(command);
   }

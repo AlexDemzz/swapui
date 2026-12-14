@@ -143,7 +143,7 @@ const RemoveListing = ({ item }: { item: OwnedListing }) => {
           <DialogDescription>
             It leaves the catalog at once and{" "}
             <code className="whitespace-nowrap">
-              {CLI} use {item.slug}
+              {CLI} add {item.slug}
             </code>{" "}
             stops working. You can&apos;t undo this.
           </DialogDescription>

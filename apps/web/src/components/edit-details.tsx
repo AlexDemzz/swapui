@@ -201,7 +201,7 @@ export const EditDetails = ({
                 <FieldDescription id={`${fieldId("slug")}-description`}>
                   People install it with{" "}
                   <code className="whitespace-nowrap">
-                    {CLI} use {slug.slug}
+                    {CLI} add {slug.slug}
                   </code>
                   . It can&apos;t change once it&apos;s listed.
                 </FieldDescription>
