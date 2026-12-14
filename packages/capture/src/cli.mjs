@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
 //   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
-// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, changedFiles, builtFor }).
+// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, region, changedFiles, builtFor }).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
   existsSync,
@@ -153,6 +153,7 @@ const capture = async ({ source, out, work, runDir }) => {
     scene: best.scene,
     fullFrame,
     changedFiles,
+    region: layout.region ?? null,
     builtFor: t3codeVersion(),
   };
   writeFileSync(

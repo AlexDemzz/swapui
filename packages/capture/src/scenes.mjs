@@ -28,6 +28,17 @@ const PROVIDER_THREADS = [
 // Open popups and dialogs: a change inside one is cropped to the whole element.
 const OVERLAYS =
   '[role="dialog"], [role="menu"], [role="listbox"], [data-side][data-align]';
+// The parts of T3 Code a change can sit in, innermost first: the cover's area is the first one
+// found around the change. A change in none of them takes its scene's area.
+const REGIONS = [
+  ["usage", '[data-thread-details-block-id="usage"]'],
+  [
+    "model-picker",
+    "[data-model-picker-content], [data-model-picker-provider], [data-model-picker-effort]",
+  ],
+  ["composer", '[data-chat-composer-stack="true"]'],
+  ["sidebar", '[data-slot="sidebar"]'],
+];
 const PAIRING_WAIT_MS = "6000";
 const OPEN_WAIT_MS = "4500";
 const SETTLE_WAIT_MS = "2000";
@@ -116,6 +127,7 @@ export const sceneDriver = (ab) => {
       thread: { url: thread },
       ...providerThreads,
       home: { url: home },
+      usage: { url: new URL("/usage", home).href },
       "model-picker": { url: home, act: openPicker },
       "model-picker-favorites": {
         url: home,
@@ -191,6 +203,24 @@ export const sceneDriver = (ab) => {
     );
   };
 
+  const regionAt = (box) => {
+    const center = {
+      x: (box.left + box.right) / 2 / SCALE,
+      y: (box.top + box.bottom) / 2 / SCALE,
+    };
+    return JSON.parse(
+      evaluate(`(() => {
+        const regions = ${JSON.stringify(REGIONS)};
+        let element = document.elementFromPoint(${center.x}, ${center.y});
+        for (; element && element !== document.body; element = element.parentElement) {
+          const found = regions.find(([, selector]) => element.matches(selector));
+          if (found) return JSON.stringify(found[0]);
+        }
+        return "null";
+      })()`)
+    );
+  };
+
   // The nearest card around a change (rounded, with a border or a shadow): a floating panel or
   // popover is shown whole, even when it's larger than the smallest crop.
   const surfaceRect = (box) => {
@@ -251,6 +281,7 @@ export const sceneDriver = (ab) => {
         overlays: overlayRects(),
         container: change?.box ? containerRect(change.box) : null,
         surface: change?.box ? surfaceRect(change.box) : null,
+        region: change?.box ? regionAt(change.box) : null,
       };
       writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(layout));
     }

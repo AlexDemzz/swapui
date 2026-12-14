@@ -18,7 +18,7 @@ node packages/capture/src/cli.mjs --plan <plan.json> --out <dir>
 On success it exits 0 and writes:
 
 - `<dir>/cover.png`: the cover, 16:10, captured at 2x.
-- `<dir>/result.json`: `{ "scene": string, "fullFrame": boolean, "changedFiles": number, "builtFor": string }`, where `builtFor` is the T3 Code release it was built on.
+- `<dir>/result.json`: `{ "scene": string, "fullFrame": boolean, "region": string | null, "changedFiles": number, "builtFor": string }`. `region` is the part of T3 Code around the change (`sidebar`, `composer`, `model-picker` or `usage`), and `builtFor` the T3 Code release it was built on.
 
 On failure it exits non-zero, and the last line of stderr is the reason in one line, such as `patch doesn't apply to T3 Code v1.2.3: …` or `nothing visible changed in any demo scene`. Progress goes to stdout.
 

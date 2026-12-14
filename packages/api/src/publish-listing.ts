@@ -2,7 +2,7 @@ import type { Database } from "@swapui/db";
 import { frontendAreas } from "@swapui/db/catalog-values";
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
-import { and, eq, isNotNull, like } from "drizzle-orm";
+import { and, eq, gte, isNotNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { repoDescription } from "./github";
@@ -18,6 +18,8 @@ export const captureResult = z.object({
   scene: z.string().min(1),
   fullFrame: z.boolean(),
   changedFiles: z.number().int().nonnegative(),
+  // Where in T3 Code the change sits; older captures don't report it.
+  region: z.enum(frontendAreas).nullish(),
   builtFor: z.string().max(MAX_VERSION_LENGTH).regex(VERSION),
 });
 export type CaptureResult = z.infer<typeof captureResult>;
@@ -43,7 +45,13 @@ const nextFreeSlug = async (db: Database, item: Submission) => {
   const rows = await db
     .select({ slug: frontend.slug })
     .from(frontend)
-    .where(like(frontend.slug, `${base}%`));
+    // A range, not LIKE: D1 refuses LIKE patterns over 50 bytes, and slugs reach 60.
+    .where(
+      or(
+        eq(frontend.slug, base),
+        and(gte(frontend.slug, `${base}-`), lt(frontend.slug, `${base}.`))
+      )
+    );
   const taken = new Set(rows.map((row) => row.slug));
   let slug = base;
   for (let suffix = 2; taken.has(slug); suffix += 1) {
@@ -52,9 +60,12 @@ const nextFreeSlug = async (db: Database, item: Submission) => {
   return slug;
 };
 
-const areaFor = ({ scene, fullFrame }: CaptureResult): FrontendArea => {
+const areaFor = ({ scene, fullFrame, region }: CaptureResult): FrontendArea => {
   if (fullFrame) {
     return "reskin";
+  }
+  if (region) {
+    return region;
   }
   return frontendAreas.find((area) => scene.startsWith(area)) ?? "home";
 };
