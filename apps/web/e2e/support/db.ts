@@ -288,3 +288,60 @@ export const seedSubmissions = (
   });
   return seeded;
 };
+
+// The token the capture runner sends: the same value the app reads from apps/web/.env.
+export const captureToken = () => {
+  const token = parseEnv(readFileSync(WEB_ENV, "utf-8")).CAPTURE_TOKEN;
+  if (!token) {
+    throw new Error("CAPTURE_TOKEN is missing from apps/web/.env");
+  }
+  return token;
+};
+
+// A submission whose capture is running, as the runner finds it when it reports a cover.
+export const startRunningCapture = (user: TestUser, title: string) => {
+  const id = randomUUID();
+  const ref = uniqueId("branch");
+  const check = JSON.stringify({
+    source: "fork-branch",
+    commit: "1234567890abcdef1234567890abcdef12345678",
+    base: "abcdef1234567890abcdef1234567890abcdef12",
+    ownerId: user.githubId,
+    forkOf: "pingdotgg/t3code",
+    patches: [],
+    files: ["apps/web/src/components/Sidebar.tsx"],
+    outsideWeb: [],
+    manifest: null,
+    checkedAt: new Date().toISOString(),
+  });
+  withDb((db) =>
+    db
+      .prepare(
+        `insert into submission (id, user_id, owner, repo, ref, path, source_url, cover_state, title,
+          status, "check", capture_started_at, source_key, created_at)
+         values (?, ?, 'e2e-bot', 't3code', ?, '', ?, 'pending', ?, 'in-review', ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        user.id,
+        ref,
+        `https://github.com/e2e-bot/t3code/tree/${ref}`,
+        title,
+        check,
+        Date.now(),
+        `e2e-bot/t3code@${ref}`,
+        Date.now()
+      )
+  );
+  return id;
+};
+
+export const listingArea = (slug: string) =>
+  withDb(
+    (db) =>
+      (
+        db.prepare("select area from frontend where slug = ?").get(slug) as
+          | { area: string }
+          | undefined
+      )?.area ?? null
+  );

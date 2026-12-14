@@ -1,7 +1,15 @@
 import { expect } from "e2e";
 import { z } from "zod";
 
-import { catalogListings, installCount } from "./support/db";
+import {
+  captureToken,
+  catalogListings,
+  deleteListing,
+  installCount,
+  listingArea,
+  startRunningCapture,
+  uniqueId,
+} from "./support/db";
 import { test } from "./support/fixtures";
 
 const PlanItem = z.object({
@@ -145,4 +153,54 @@ test("unknown pages and listings answer 404", async ({ request }) => {
     )
   );
   expect(responses.map((response) => response.status)).toEqual([404, 404, 404]);
+});
+
+// The smallest valid PNG: one transparent pixel.
+const PNG_PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64"
+);
+const Published = z.object({ slug: z.string() });
+
+test("the capture runner publishes long titles, each under a free slug", async ({
+  app,
+  githubUser,
+}) => {
+  // Over 50 bytes once slugged: D1 refuses LIKE patterns that long.
+  const title = `${uniqueId("capture")} publishes a frontend whose title runs well past fifty bytes`;
+  const reports = [
+    startRunningCapture(githubUser, title),
+    startRunningCapture(githubUser, title),
+  ];
+  const report = async (id: string) => {
+    const response = await fetch(`${app.baseUrl}/api/capture/${id}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${captureToken()}`,
+        "content-type": "image/png",
+        "x-capture-result": JSON.stringify({
+          scene: "thread",
+          fullFrame: false,
+          region: "sidebar",
+          changedFiles: 1,
+          builtFor: "1.0.0",
+        }),
+      },
+      body: PNG_PIXEL,
+    });
+    expect(response.status).toBe(200);
+    return Published.parse(await response.json()).slug;
+  };
+  // Both at once: the second insert loses the slug race and takes the next free one.
+  const published = await Promise.all(reports.map(report));
+  const slugs = published.toSorted();
+  try {
+    expect(slugs[1]).toBe(`${slugs[0]}-2`);
+    expect(slugs[0].length).toBeLessThanOrEqual(60);
+    expect(listingArea(slugs[0])).toBe("sidebar");
+  } finally {
+    for (const slug of slugs) {
+      deleteListing(slug);
+    }
+  }
 });
