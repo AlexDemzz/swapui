@@ -20,6 +20,17 @@ const MINUTE_MS = 60_000;
 const RECHECK_AFTER_MS = 10 * MINUTE_MS;
 // Each scheduled run checks the listings checked longest ago, a few at a time.
 const LISTINGS_PER_RUN = 6;
+// A full check costs up to ~15 GitHub calls; a request runs this many, so it stays well under
+// the Worker's subrequest limit. The others wait for the next request.
+const FULL_CHECKS_PER_REQUEST = 2;
+
+export interface CheckBudget {
+  full: number;
+}
+
+export const checkBudget = (): CheckBudget => ({
+  full: FULL_CHECKS_PER_REQUEST,
+});
 
 type Listing = typeof frontend.$inferSelect;
 
@@ -27,14 +38,13 @@ type Listing = typeof frontend.$inferSelect;
 // the default branch (HEAD) for a link to the repository itself.
 const refOf = (listing: Listing, link: GithubLink) => {
   const key = listing.sourceKey ?? "";
-  const at = key.indexOf("@");
-  if (at !== -1) {
-    return key.slice(at + 1);
+  const name = `${link.owner}/${link.repo}`.toLowerCase();
+  if (key.startsWith(`${name}@`)) {
+    return key.slice(name.length + 1);
   }
   if (link.view === "repo") {
     return "HEAD";
   }
-  const name = `${link.owner}/${link.repo}`.toLowerCase();
   const path = key.slice(name.length + 1);
   const pathLength = path ? path.split("/").length : 0;
   const ref = link.segments.slice(0, link.segments.length - pathLength);
@@ -105,6 +115,7 @@ const moveTo = async (
       changedFiles: check.files,
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       sourceCheck: check,
+      sourceHead: check.commit,
     })
     .where(
       and(
@@ -125,7 +136,8 @@ const moveTo = async (
 export const refreshSource = async (
   db: Database,
   token: string,
-  listing: Listing
+  listing: Listing,
+  budget: CheckBudget
 ): Promise<Listing> => {
   const link = parseGithubLink(listing.sourceUrl ?? "");
   if (!(token && link && listing.sourceKey && listing.authorGithubId)) {
@@ -155,12 +167,24 @@ export const refreshSource = async (
     if (head && head === listing.sourceHead) {
       return listing;
     }
+    if (budget.full <= 0) {
+      // Unclaimed, so the next request checks it.
+      await db
+        .update(frontend)
+        .set({ sourceCheckedAt: listing.sourceCheckedAt })
+        .where(eq(frontend.slug, listing.slug));
+      return listing;
+    }
+    budget.full -= 1;
     const check = await checkNewest(token, listing, link);
+    if (check) {
+      return await moveTo(db, listing, link, check);
+    }
     await db
       .update(frontend)
       .set({ sourceHead: head })
       .where(eq(frontend.slug, listing.slug));
-    return check ? await moveTo(db, listing, link, check) : listing;
+    return listing;
   } catch (error) {
     console.warn(`[refresh] ${listing.slug} keeps its commit`, error);
     // A head the checks refuse stays refused until the author pushes again; GitHub being slow
@@ -248,8 +272,9 @@ export const refreshListings = async (db: Database, github: GithubAccess) => {
     .where(listed)
     .orderBy(asc(frontend.sourceCheckedAt), asc(frontend.slug))
     .limit(LISTINGS_PER_RUN);
+  const budget = checkBudget();
   await Promise.all(
-    due.map((listing) => refreshSource(db, github.token, listing))
+    due.map((listing) => refreshSource(db, github.token, listing, budget))
   );
   const stale = await db
     .select()
@@ -261,16 +286,19 @@ export const refreshListings = async (db: Database, github: GithubAccess) => {
         sql`${frontend.coverCommit} is not ${frontend.commitSha}`
       )
     )
-    .orderBy(asc(frontend.slug));
+    .orderBy(asc(frontend.sourceCheckedAt), asc(frontend.slug));
   let recaptures = 0;
   for (const listing of stale) {
-    // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
-    const queued = await queueRecapture(db, listing).catch((error: unknown) => {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
+      if (await queueRecapture(db, listing)) {
+        recaptures += 1;
+      }
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS") {
+        break;
+      }
       console.warn(`[refresh] no recapture for ${listing.slug}`, error);
-      return false;
-    });
-    if (queued) {
-      recaptures += 1;
     }
   }
   await startCaptures(db, github);

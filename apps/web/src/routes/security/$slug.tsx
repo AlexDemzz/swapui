@@ -87,7 +87,9 @@ const SecurityPage = () => {
             <CheckBadge status={overall} label={overallLabel[overall]} />
             <span>
               Checked automatically on{" "}
-              {formatDay(item.sourceCheckedAt ?? item.addedAt)}
+              {formatDay(
+                item.checkedAt ? new Date(item.checkedAt) : item.addedAt
+              )}
             </span>
           </p>
         </div>

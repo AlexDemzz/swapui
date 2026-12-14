@@ -1,3 +1,5 @@
+import { setTimeout as wait } from "node:timers/promises";
+
 import type { Database } from "@swapui/db";
 import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
 import {
@@ -22,11 +24,14 @@ import { z } from "zod";
 import { utcDay } from "../capture";
 import { publicProcedure, router } from "../index";
 import { planFor } from "../install-plan";
-import { refreshSource } from "../refresh-listing";
+import { checkBudget, refreshSource } from "../refresh-listing";
 
 const slug = z.string().min(1).max(120);
 const slugInput = z.object({ slug });
 const MAX_PIECES = 8;
+// How long an install waits for its listings' sources to be checked.
+const INSTALL_REFRESH_DEADLINE_MS = 8000;
+
 const slugsInput = z.object({ slugs: z.array(slug).min(1).max(MAX_PIECES) });
 // In the catalog: its preview is ready and its author hasn't taken it down.
 const listed = and(
@@ -75,8 +80,15 @@ const recentInstalls = () => {
 const {
   sourceCheck: _sourceCheck,
   sourceHead: _sourceHead,
-  ...catalogColumns
+  ...tableColumns
 } = getColumns(frontend);
+const catalogColumns = {
+  ...tableColumns,
+  // When the commit that installs passed the checks; null for listings that never moved.
+  checkedAt: sql<
+    string | null
+  >`json_extract(${frontend.sourceCheck}, '$.checkedAt')`,
+};
 
 export const frontendRouter = router({
   list: publicProcedure.query(({ ctx }) =>
@@ -152,7 +164,7 @@ export const frontendRouter = router({
 
   bySlug: publicProcedure.input(slugInput).query(async ({ ctx, input }) => {
     const [row] = await ctx.db
-      .select()
+      .select(catalogColumns)
       .from(frontend)
       .where(and(eq(frontend.slug, input.slug), listed));
     if (!row) {
@@ -181,8 +193,15 @@ export const frontendRouter = router({
           message: `Not in the catalog: ${missing.join(", ")}.`,
         });
       }
+      // Past the deadline the install takes the commit each listing has.
+      const budget = checkBudget();
       const current = await Promise.all(
-        rows.map((row) => refreshSource(ctx.db, ctx.github.token, row))
+        rows.map((row) =>
+          Promise.race([
+            refreshSource(ctx.db, ctx.github.token, row, budget),
+            wait(INSTALL_REFRESH_DEADLINE_MS, row),
+          ])
+        )
       );
       return current
         .map(planFor)

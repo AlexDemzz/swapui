@@ -128,6 +128,10 @@ export const submission = sqliteTable(
   (table) => [
     index("submission_user_id_idx").on(table.userId),
     index("submission_updates_slug_idx").on(table.updatesSlug),
+    // One recapture of a listing in progress at a time.
+    uniqueIndex("submission_recapture_in_review_idx")
+      .on(table.updatesSlug)
+      .where(sql`${table.status} = 'in-review'`),
   ]
 );
 
