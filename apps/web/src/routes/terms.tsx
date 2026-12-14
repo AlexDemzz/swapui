@@ -16,10 +16,10 @@ const TermsPage = () => (
       <p>
         Frontends are written by their authors, not by us. A custom frontend
         runs inside T3 Code with full access: it can read your conversations and
-        run commands. We check each submission automatically and review it
-        before it&apos;s listed, but we can&apos;t guarantee that any frontend
-        is safe or works. Read its security report and source before you install
-        it. You install it at your own risk.
+        run commands. We check each submission automatically, and it&apos;s
+        listed once it builds: no one reads its code for you, and we can&apos;t
+        guarantee that any frontend is safe or works. Read its security report
+        and source before you install it. You install it at your own risk.
       </p>
     </LegalSection>
     <LegalSection title="Submitting a frontend">

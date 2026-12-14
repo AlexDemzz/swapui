@@ -1,4 +1,3 @@
-import { Badge } from "@swapui/ui/components/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,7 +12,12 @@ import type { ReactNode } from "react";
 
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import { SITE_NAME, formatDay } from "@/lib/frontends";
-import { overallStatus, riskLabel, securityChecks } from "@/lib/security";
+import {
+  installedCodeUrl,
+  overallLabel,
+  overallStatus,
+  securityChecks,
+} from "@/lib/security";
 import { useTRPC } from "@/utils/trpc";
 
 const MetaRow = ({
@@ -43,11 +47,7 @@ const SecurityPage = () => {
 
   const checks = securityChecks(item);
   const overall = overallStatus(checks);
-  const touched = [
-    "apps/web",
-    item.scope === "web-and-repo" ? "repo files" : null,
-    item.commitSha ? "pinned" : null,
-  ].filter((tag) => tag !== null);
+  const codeUrl = installedCodeUrl(item);
 
   return (
     <main className="max-w-page mx-auto grid w-full flex-1 content-start gap-x-12 gap-y-8 px-4 pt-10 pb-24 sm:px-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
@@ -84,20 +84,16 @@ const SecurityPage = () => {
             {item.title}
           </h1>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <CheckBadge status={overall} />
+            <CheckBadge status={overall} label={overallLabel[overall]} />
             <span>Checked automatically on {formatDay(item.addedAt)}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={overall === "pass" ? "success" : "neutral"}>
-            Risk level: {riskLabel[overall]}
-          </Badge>
-          {touched.map((tag) => (
-            <Badge key={tag} variant="neutral">
-              {tag}
-            </Badge>
-          ))}
-        </div>
+        <p className="max-w-[68ch] text-sm/relaxed text-pretty">
+          Every frontend gets T3 Code&apos;s full access: it can read your
+          conversations, open terminals and write files, like the stock UI.
+          Installing also builds its code on your machine. These checks only
+          read the diff, so install only what you&apos;d run yourself.
+        </p>
       </div>
       <div className="flex min-w-0 flex-col gap-6">
         <section
@@ -105,7 +101,7 @@ const SecurityPage = () => {
           className="bg-card flex flex-col gap-5 rounded-2xl p-4 sm:p-5"
         >
           <SectionLabel id="analysis" level={2}>
-            Full analysis
+            What swapUI checks
           </SectionLabel>
           <ul className="flex flex-col gap-5">
             {checks.map((check) => (
@@ -121,28 +117,42 @@ const SecurityPage = () => {
                 <p className="text-muted-foreground max-w-[68ch] text-sm/relaxed break-words">
                   {check.finding}
                 </p>
+                {check.href ? (
+                  <a
+                    href={check.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-medium underline-offset-4 hover:underline"
+                  >
+                    Read that code on GitHub
+                  </a>
+                ) : null}
               </li>
             ))}
           </ul>
         </section>
-        <p className="text-muted-foreground max-w-[68ch] text-xs/relaxed">
-          These checks read the diff against T3 Code. They don&apos;t prove a
-          frontend is safe: it still runs with your T3 Code permissions, so read
-          the code before you install it.
-        </p>
       </div>
-      <aside
-        aria-labelledby="audit-metadata"
-        className="flex flex-col gap-5 lg:pt-5"
-      >
-        <SectionLabel id="audit-metadata" level={2}>
-          Audit metadata
+      <aside aria-labelledby="details" className="flex flex-col gap-5 lg:pt-5">
+        <SectionLabel id="details" level={2}>
+          Details
         </SectionLabel>
         <dl className="flex flex-col gap-4">
-          <MetaRow label="Risk level">{riskLabel[overall]}</MetaRow>
           <MetaRow label="Checked by">{SITE_NAME}, automatically</MetaRow>
           {item.commitSha ? (
-            <MetaRow label="Commit">{item.commitSha.slice(0, 10)}</MetaRow>
+            <MetaRow label="Installs commit">
+              {codeUrl ? (
+                <a
+                  href={codeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline-offset-4 hover:underline"
+                >
+                  {item.commitSha.slice(0, 10)}
+                </a>
+              ) : (
+                item.commitSha.slice(0, 10)
+              )}
+            </MetaRow>
           ) : null}
           {item.builtFor ? (
             <MetaRow label="Built for">{item.builtFor}</MetaRow>

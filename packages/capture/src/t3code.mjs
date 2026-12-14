@@ -185,9 +185,19 @@ const assertFrontendOnly = (dir, file, name) => {
   }
 };
 
+// The same files `npx swapui use` applies, so the preview shows what installs.
+const INSTALLED = [
+  "--include=apps/web/*",
+  "--include=packages/*",
+  "--include=pnpm-lock.yaml",
+];
+
 const applyPatch = (dir, file) =>
-  run("git", ["apply", "--3way", file], { cwd: dir }).status === 0 ||
-  run("git", ["apply", "--whitespace=nowarn", file], { cwd: dir }).status === 0;
+  run("git", ["apply", "--3way", ...INSTALLED, file], { cwd: dir }).status ===
+    0 ||
+  run("git", ["apply", "--whitespace=nowarn", ...INSTALLED, file], {
+    cwd: dir,
+  }).status === 0;
 
 // Applies the listing and builds apps/web into dest; the checkout is back to the release after.
 export const buildListing = async (dir, source, runDir, dest) => {

@@ -35,7 +35,12 @@ import {
 } from "@/lib/frontends";
 import type { Frontend } from "@/lib/frontends";
 import { isMixable } from "@/lib/mix";
-import { overallStatus, securityChecks } from "@/lib/security";
+import {
+  installedCodeUrl,
+  overallLabel,
+  overallStatus,
+  securityChecks,
+} from "@/lib/security";
 
 import { AuthorAvatar, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
@@ -127,6 +132,7 @@ const QuietIcon = ({
 const Install = ({ item }: { item: Frontend }) => {
   const command = installCommand(item.slug);
   const slugAt = command.lastIndexOf(" ") + 1;
+  const codeUrl = installedCodeUrl(item) ?? item.sourceUrl;
   return (
     <div className="flex flex-col gap-2">
       <CodeBlock>
@@ -175,8 +181,8 @@ const Install = ({ item }: { item: Frontend }) => {
           >
             <HugeiconsIcon icon={Link01Icon} strokeWidth={2} />
           </QuietIcon>
-          {item.sourceUrl ? (
-            <QuietIcon label="Open in GitHub" href={item.sourceUrl}>
+          {codeUrl ? (
+            <QuietIcon label="Open in GitHub" href={codeUrl}>
               <GithubLogo />
             </QuietIcon>
           ) : null}
@@ -189,6 +195,7 @@ const Install = ({ item }: { item: Frontend }) => {
 // One summary row while every check passes; a check that doesn't pass gets its own row.
 const Trust = ({ item }: { item: Frontend }) => {
   const checks = securityChecks(item);
+  const overall = overallStatus(checks);
   const passed = checks.filter((check) => check.status === "pass").length;
   const flagged = checks.filter((check) => check.status !== "pass");
   return (
@@ -203,7 +210,7 @@ const Trust = ({ item }: { item: Frontend }) => {
           <span className="text-muted-foreground text-xs tabular-nums">
             {passed} of {checks.length}
           </span>
-          <CheckBadge status={overallStatus(checks)} />
+          <CheckBadge status={overall} label={overallLabel[overall]} />
         </span>
       </Link>
       {flagged.map((check) => (

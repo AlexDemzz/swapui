@@ -1,8 +1,8 @@
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import type { frontend, submission } from "@swapui/db/schema/catalog";
 
-import { UPSTREAM, checkSource } from "./github";
-import { encodePath, parseGithubLink } from "./submission-input";
+import { UPSTREAM } from "./github";
+import { encodePath } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
   `https://raw.githubusercontent.com/${repo}/${sha}/${encodePath(path)}`;
@@ -63,39 +63,13 @@ export interface PlanItem {
   patches: string[];
 }
 
-const sourceFor = async (row: FrontendRow, token: string) => {
-  if (row.patchUrls?.length && row.commitSha) {
-    return { commit: row.commitSha, patches: row.patchUrls };
-  }
-  const link = row.sourceUrl ? parseGithubLink(row.sourceUrl) : null;
-  if (!link) {
-    return null;
-  }
-  const { check } = await checkSource(link, token).catch(() => ({
-    check: null,
-  }));
-  if (!check) {
-    return null;
-  }
-  const commit = row.commitSha ?? check.commit;
-  return {
-    commit,
-    patches: patchUrlsFor(link.owner, link.repo, check, commit),
-  };
-};
-
 // Without patches, swapui hands the frontend to the user's agent.
-export const planFor = async (
-  row: FrontendRow,
-  token: string
-): Promise<PlanItem> => {
-  const source = await sourceFor(row, token);
-  return {
-    slug: row.slug,
-    title: row.title,
-    sourceUrl: row.sourceUrl ?? "",
-    testedOn: row.builtFor,
-    commit: source?.commit ?? row.commitSha,
-    patches: source?.patches ?? [],
-  };
-};
+// Only the pinned patches it was built from install, never a branch's current head.
+export const planFor = (row: FrontendRow): PlanItem => ({
+  slug: row.slug,
+  title: row.title,
+  sourceUrl: row.sourceUrl ?? "",
+  testedOn: row.builtFor,
+  commit: row.commitSha,
+  patches: row.commitSha ? (row.patchUrls ?? []) : [],
+});
