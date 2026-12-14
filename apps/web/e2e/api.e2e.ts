@@ -25,7 +25,7 @@ test("llms.txt lists the catalog and the CLI commands", async ({
   expect(response.headers["content-type"]).toBe("text/plain; charset=utf-8");
   const text = await response.text();
 
-  expect(text).toMatch(/^# Swapui\n/u);
+  expect(text).toMatch(/^# swapUI\n/u);
   for (const command of [
     "`npx swapui use <slug>`",
     "`npx swapui use <slug>+<slug>`",

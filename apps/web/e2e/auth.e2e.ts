@@ -8,9 +8,9 @@ test("the login page offers GitHub and X only", async ({
   browser,
 }) => {
   await app.open("/login");
-  await expect(browser).toHaveTitle("Log in · Swapui");
+  await expect(browser).toHaveTitle("Log in · swapUI");
   await expect(
-    screen.getByRole("heading", "Log in to Swapui", { level: 1 })
+    screen.getByRole("heading", "Log in to swapUI", { level: 1 })
   ).toBeVisible();
 
   const main = screen.getByRole("main");

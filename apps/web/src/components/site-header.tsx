@@ -26,25 +26,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 
+import { BrandLogo } from "@/components/brand-logo";
 import { authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
-
-const BrandMark = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6">
-    <rect x="3" y="3" width="12" height="12" rx="3.5" fill="currentColor" />
-    <rect
-      x="9"
-      y="9"
-      width="12"
-      height="12"
-      rx="3.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    />
-  </svg>
-);
 
 const AccountMenu = ({
   name,
@@ -155,15 +140,13 @@ export const SiteHeader = () => {
       className="header-glass pt-safe-0 sticky top-0 z-30"
     >
       <div className="max-w-page mx-auto flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-5">
+        {/* An even 22px box centers on a whole pixel in the 64px bar, keeping the 21px logo sharp. */}
         <Link
           to="/"
-          className="text-foreground flex items-center gap-2"
+          className="text-foreground flex h-[22px] shrink-0 items-start"
           aria-label={`${SITE_NAME} home`}
         >
-          <BrandMark />
-          <span className="hidden text-sm font-medium tracking-tight sm:inline">
-            {SITE_NAME}
-          </span>
+          <BrandLogo className="h-[21px] w-auto" />
         </Link>
         <div className="flex items-center gap-2">
           <Button

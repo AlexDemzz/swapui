@@ -8,7 +8,7 @@ test("a listing page shows the title, cover, install command and security link",
   browser,
 }) => {
   await app.open("/f/quiet");
-  await expect(browser).toHaveTitle("Quiet by @HiteshRohira · Swapui");
+  await expect(browser).toHaveTitle("Quiet by @HiteshRohira · swapUI");
   await expect(
     screen.getByRole("heading", "Quiet", { level: 1 })
   ).toBeVisible();

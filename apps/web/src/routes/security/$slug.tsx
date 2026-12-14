@@ -140,7 +140,7 @@ const SecurityPage = () => {
         </SectionLabel>
         <dl className="flex flex-col gap-4">
           <MetaRow label="Risk level">{riskLabel[overall]}</MetaRow>
-          <MetaRow label="Checked by">Swapui, automatically</MetaRow>
+          <MetaRow label="Checked by">{SITE_NAME}, automatically</MetaRow>
           {item.commitSha ? (
             <MetaRow label="Commit">{item.commitSha.slice(0, 10)}</MetaRow>
           ) : null}

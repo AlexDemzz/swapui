@@ -9,7 +9,7 @@ export type Submission = RouterOutputs["submission"]["mine"][number];
 export type Listing = RouterOutputs["listing"]["mine"]["listings"][number];
 
 export const CLI = "npx swapui";
-export const SITE_NAME = "Swapui";
+export const SITE_NAME = "swapUI";
 
 export const feedKinds = ["theme", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
