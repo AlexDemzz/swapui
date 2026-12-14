@@ -445,8 +445,8 @@ const AccountSections = () => {
             Deletes your logins and submissions. Frontends already listed stay
             in the catalog, since they belong to the GitHub account that owns
             each repository. To take them down too, remove them from{" "}
-            <Link className="underline underline-offset-4" to="/listings">
-              Your listings
+            <Link className="underline underline-offset-4" to="/submissions">
+              Submissions
             </Link>{" "}
             first.
           </p>

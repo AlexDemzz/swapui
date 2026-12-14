@@ -1,5 +1,4 @@
 import {
-  Layers01Icon,
   Logout01Icon,
   Moon02Icon,
   SentIcon,
@@ -85,10 +84,6 @@ const AccountMenu = ({
                 {inReview} in progress
               </DropdownMenuShortcut>
             ) : null}
-          </DropdownMenuItem>
-          <DropdownMenuItem render={<Link to="/listings" />}>
-            <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} />
-            Your listings
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link to="/account" />}>
             <HugeiconsIcon icon={UserCircleIcon} strokeWidth={2} />

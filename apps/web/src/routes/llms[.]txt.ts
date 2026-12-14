@@ -34,7 +34,7 @@ const handler = async ({ request }: { request: Request }) => {
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
     "- A frontend.json in the folder can set `title` (2 to 80 characters) and `description` (up to 300).",
     `- Each person can send ${CAPTURES_PER_USER_PER_DAY} frontends a day (UTC), with at most ${MAX_IN_REVIEW} previews in progress at once.`,
-    `- Authors edit or remove their listings at ${origin}/listings, logged in with the GitHub account that owns the repository.`,
+    `- Authors edit or remove their listings at ${origin}/submissions, logged in with the GitHub account that owns the repository.`,
     "",
     "## Frontends",
     ...items.map(

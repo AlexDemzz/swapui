@@ -3,22 +3,29 @@ import { expect } from "e2e";
 import { listingRemovedAt, restoreListing } from "./support/db";
 import { test } from "./support/fixtures";
 
-test("the GitHub owner sees their listings", async ({
+test("the GitHub owner manages their listings from Submissions", async ({
   app,
   screen,
+  browser,
   catalogOwner,
 }) => {
   expect(catalogOwner.githubId).toBe("63107308");
   await app.open("/listings");
+  await expect(browser).toHaveURL("/submissions?status=selected");
   await expect(
-    screen.getByRole("heading", "Your listings", { level: 1 })
+    screen.getByRole("heading", "Submissions", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByDisplayValue("Quiet")).toBeVisible();
-  await expect(screen.getByDisplayValue("Exact")).toBeVisible();
-  await expect(screen.getByText("quiet", { exact: true })).toBeVisible();
-  await expect(screen.getByText("exact", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("link", "View listing")).toHaveCount(2);
-  await expect(screen.getByRole("button", "Remove listing")).toHaveCount(2);
+  await expect(screen.getByRole("button", "Manage Quiet")).toBeVisible();
+  await expect(screen.getByRole("button", "Manage Exact")).toBeVisible();
+
+  await screen.getByRole("button", "Manage Quiet").tap();
+  const dialog = screen.getByRole("dialog", "Quiet");
+  await expect(dialog.getByLabel("Title")).toHaveValue("Quiet");
+  await expect(dialog.getByRole("link", "View listing")).toHaveAttribute(
+    "href",
+    "/f/quiet"
+  );
+  await expect(dialog.getByRole("button", "Remove listing")).toBeVisible();
 });
 
 test("an owner edits a listing's title", async ({
@@ -28,7 +35,8 @@ test("an owner edits a listing's title", async ({
   ownedListing,
 }) => {
   const renamed = `${ownedListing.title} renamed`;
-  await app.open("/listings");
+  await app.open("/submissions");
+  await screen.getByRole("button", `Manage ${ownedListing.title}`).tap();
   const title = screen.getByLabel("Title");
   await expect(title).toHaveValue(ownedListing.title);
   const save = screen.getByRole("button", "Save changes");
@@ -48,7 +56,8 @@ test("an owner edits a listing's title", async ({
   ).toBeVisible();
 
   // Restore the title through the same form.
-  await app.open("/listings");
+  await app.open("/submissions");
+  await screen.getByRole("button", `Manage ${renamed}`).tap();
   await screen.getByLabel("Title").fill(ownedListing.title);
   await screen.getByRole("button", "Save changes").tap();
   await expect(screen.getByText("Listing updated")).toBeVisible();
@@ -61,6 +70,7 @@ test("an owner edits a listing's title", async ({
 test("an owner removes a listing and it leaves the catalog", async ({
   app,
   screen,
+  browser,
   request,
   ownedListing,
 }) => {
@@ -69,14 +79,19 @@ test("an owner removes a listing and it leaves the catalog", async ({
   await app.open("/");
   await expect(screen.getByRole("link", title)).toBeVisible();
 
-  await app.open("/listings");
+  await app.open("/submissions");
+  await screen.getByRole("button", `Manage ${title}`).tap();
   await screen.getByRole("button", "Remove listing").tap();
   const confirm = screen.getByRole("dialog", `Remove ${title}?`);
   await expect(confirm).toContainText(`npx swapui use ${slug}`);
   await confirm.getByRole("button", "Remove listing").tap();
   await expect(screen.getByText(`${title} is no longer listed`)).toBeVisible();
-  await expect(screen.getByText("Removed", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "View listing")).toHaveCount(0);
+  await browser.keyboard.press("Escape");
+  await screen.getByRole("tab", "Removed").tap();
+  await expect(screen.getByRole("button", `Manage ${title}`)).toContainText(
+    "Removed"
+  );
   expect(listingRemovedAt(slug)).not.toBeNull();
 
   await app.open("/");
@@ -112,20 +127,20 @@ test("someone signed in with X only is asked to link GitHub", async ({
   xUser,
 }) => {
   expect(xUser.githubId).toBeNull();
-  await app.open("/listings");
+  await app.open("/submissions");
   await expect(screen.getByText("Link your GitHub account")).toBeVisible();
   await expect(screen.getByRole("button", "Link GitHub")).toBeEnabled();
   await expect(screen.getByRole("button", "Save changes")).toHaveCount(0);
 });
 
-test("a GitHub account with no listings sees the empty state", async ({
+test("a GitHub account with nothing sent sees the empty state", async ({
   app,
   screen,
   githubUser,
 }) => {
   expect(githubUser.githubId).not.toBeNull();
-  await app.open("/listings");
-  await expect(screen.getByText("No listings yet")).toBeVisible();
+  await app.open("/submissions");
+  await expect(screen.getByText("No submissions yet")).toBeVisible();
   await expect(screen.getByRole("link", "Share your frontend")).toHaveAttribute(
     "href",
     "/submit"

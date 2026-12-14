@@ -54,7 +54,7 @@ const PrivacyPage = () => (
         counts stay, under an id that no longer leads to you, so the site&apos;s
         daily budget holds. Frontends already in the catalog stay listed, since
         they belong to the GitHub account that owns each repository; remove them
-        from Your listings first if you want them gone. You can also revoke{" "}
+        from Submissions first if you want them gone. You can also revoke{" "}
         {SITE_NAME}&apos;s access at any time from your GitHub or X settings.
       </p>
     </LegalSection>

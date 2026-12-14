@@ -19,7 +19,7 @@ export const statusLabels: Record<SubmissionStatus, string> = {
   "not-selected": "Failed",
 };
 
-const statusIcons = {
+export const statusIcons = {
   "in-review": Clock01Icon,
   selected: CheckmarkCircle02Icon,
   "not-selected": Cancel01Icon,
