@@ -20,6 +20,7 @@ export const captureResult = z.object({
   changedFiles: z.number().int().nonnegative(),
   // Where in T3 Code the change sits; older captures don't report it.
   region: z.enum(frontendAreas).nullish(),
+  sceneArea: z.enum(frontendAreas).nullish(),
   builtFor: z.string().max(MAX_VERSION_LENGTH).regex(VERSION),
 });
 export type CaptureResult = z.infer<typeof captureResult>;
@@ -60,14 +61,22 @@ const nextFreeSlug = async (db: Database, item: Submission) => {
   return slug;
 };
 
-const areaFor = ({ scene, fullFrame, region }: CaptureResult): FrontendArea => {
+const areaFor = ({
+  scene,
+  fullFrame,
+  region,
+  sceneArea,
+}: CaptureResult): FrontendArea => {
   if (fullFrame) {
     return "reskin";
   }
-  if (region) {
-    return region;
-  }
-  return frontendAreas.find((area) => scene.startsWith(area)) ?? "home";
+  // Captures from before scenes named their area only had the scene's name to go on.
+  return (
+    region ??
+    sceneArea ??
+    frontendAreas.find((area) => scene.startsWith(area)) ??
+    "home"
+  );
 };
 
 const describe = async (token: string, item: Submission) => {

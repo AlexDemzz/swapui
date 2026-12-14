@@ -178,6 +178,10 @@ export const isolate = (image, subject, outPath) => {
 // that whole element; anything else is cropped around the change and the element holding it.
 export const frameCover = (best, layout, outPath) => {
   const { overlays, container, surface } = layout;
+  // A change across most of the page is a reskin, even in a scene with a popover open.
+  if (best.box.right - best.box.left >= best.after.width * FULL_FRAME_SHARE) {
+    return crop(best.after, best.box, outPath);
+  }
   const popovers = overlays
     .map((rect) => toPixels(rect, best.after))
     .filter((rect) => intersects(rect, best.box));

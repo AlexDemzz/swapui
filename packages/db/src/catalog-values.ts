@@ -5,9 +5,13 @@ export const frontendAreas = [
   "composer",
   "model-picker",
   "thread",
+  "thread-details",
+  "right-panel",
+  "command-palette",
   "home",
-  "reskin",
   "usage",
+  "settings",
+  "reskin",
 ] as const;
 export const submissionStatuses = [
   "in-review",

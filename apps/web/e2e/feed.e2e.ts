@@ -112,8 +112,8 @@ test("the area chips under Components narrow the feed", async ({
   ).toBeVisible();
 
   // Areas only describe components: leaving the tab drops the area too.
-  await areas.getByRole("button", /^Thread view/u).tap();
-  await expect(browser).toHaveURL("/?kind=component&area=thread");
+  await areas.getByRole("button", /^Thread details/u).tap();
+  await expect(browser).toHaveURL("/?kind=component&area=thread-details");
   await screen.getByRole("tab", /^Themes/u).tap();
   await expect(browser).toHaveURL("/?kind=theme");
   await expect(areas).toBeHidden();

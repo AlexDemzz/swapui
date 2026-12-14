@@ -154,6 +154,7 @@ const capture = async ({ source, out, work, runDir }) => {
     fullFrame,
     changedFiles,
     region: layout.region ?? null,
+    sceneArea: scenes[best.scene].area,
     builtFor: t3codeVersion(),
   };
   writeFileSync(

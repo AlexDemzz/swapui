@@ -64,6 +64,11 @@ const DEMO_PROJECTS = [
       "src/math.test.ts":
         'import { expect, test } from "vitest";\nimport { sum } from "./math";\n\ntest("sum", () => {\n  expect(sum(2, 3)).toBe(5);\n});\n',
     },
+    // The hero thread's work, left uncommitted so the diff panel has something to show.
+    uncommitted: {
+      "src/math.ts":
+        "export function sum(a: number, b: number) {\n  return a + b;\n}\n\nexport function clamp(value: number, min: number, max: number) {\n  return Math.min(Math.max(value, min), max);\n}\n",
+    },
   },
   {
     name: "atelier",
@@ -202,6 +207,9 @@ const createWorkspaces = (rootDir) => {
     });
     runChecked("git", ["add", "."], { cwd: dir });
     runChecked("git", ["commit", "-q", "-m", "Initial commit"], { cwd: dir });
+    for (const [file, contents] of Object.entries(project.uncommitted ?? {})) {
+      writeFileSync(path.join(dir, file), contents);
+    }
     paths[project.name] = dir;
   }
   return paths;

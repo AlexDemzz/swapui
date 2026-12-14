@@ -28,17 +28,22 @@ const PROVIDER_THREADS = [
 // Open popups and dialogs: a change inside one is cropped to the whole element.
 const OVERLAYS =
   '[role="dialog"], [role="menu"], [role="listbox"], [data-side][data-align]';
-// The parts of T3 Code a change can sit in, innermost first: the cover's area is the first one
-// found around the change. A change in none of them takes its scene's area.
+// The parts of T3 Code a change can sit in: the cover's area is the nearest one around the
+// change. Most are T3 Code's own workspace areas. A change in none of them takes its scene's area.
 const REGIONS = [
-  ["usage", '[data-thread-details-block-id="usage"]'],
+  ["command-palette", '[data-command-palette="true"]'],
   [
     "model-picker",
     "[data-model-picker-content], [data-model-picker-provider], [data-model-picker-effort]",
   ],
-  ["composer", '[data-chat-composer-stack="true"]'],
+  ["thread-details", '[data-workspace-area="details"]'],
+  ["right-panel", '[data-workspace-area="panel"]'],
+  ["settings", '[data-workspace-area="settings-nav"]'],
+  ["composer", '[data-slot="composer-shell"]'],
   ["sidebar", '[data-slot="sidebar"]'],
 ];
+// T3 Code's shortcuts use Cmd on a Mac and Ctrl elsewhere.
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const PAIRING_WAIT_MS = "6000";
 const OPEN_WAIT_MS = "4500";
 const SETTLE_WAIT_MS = "2000";
@@ -93,6 +98,8 @@ export const sceneDriver = (ab) => {
     );
   };
 
+  const shortcut = (key) => () => ab("press", `${MOD}+${key}`);
+
   const openPicker = () =>
     ab(
       "eval",
@@ -111,7 +118,10 @@ export const sceneDriver = (ab) => {
       PROVIDER_THREADS.map((providerThread) => {
         ab("find", "text", providerThread.title, "click");
         ab("wait", "2500");
-        return [`thread-${providerThread.provider}`, { url: currentUrl() }];
+        return [
+          `thread-${providerThread.provider}`,
+          { url: currentUrl(), area: "thread" },
+        ];
       })
     );
     ab("find", "role", "button", "click", "--name", "New thread");
@@ -124,13 +134,25 @@ export const sceneDriver = (ab) => {
       throw new Error(`couldn't set up the demo scenes (${thread}, ${home})`);
     }
     return {
-      thread: { url: thread },
+      thread: { url: thread, area: "thread" },
       ...providerThreads,
-      home: { url: home },
-      usage: { url: new URL("/usage", home).href },
-      "model-picker": { url: home, act: openPicker },
+      home: { url: home, area: "home" },
+      usage: { url: new URL("/usage", home).href, area: "usage" },
+      // Settings open as a modal, which the Escape every scene starts with would close.
+      settings: {
+        url: home,
+        area: "settings",
+        act: () => ab("find", "role", "button", "click", "--name", "Settings"),
+      },
+      "command-palette": {
+        url: home,
+        area: "command-palette",
+        act: shortcut("k"),
+      },
+      "model-picker": { url: home, area: "model-picker", act: openPicker },
       "model-picker-favorites": {
         url: home,
+        area: "model-picker",
         act: () => {
           openPicker();
           ab("wait", "800");
@@ -140,8 +162,11 @@ export const sceneDriver = (ab) => {
           );
         },
       },
+      // The hero's project has an uncommitted change, so the diff isn't empty.
+      diff: { url: thread, area: "right-panel", act: shortcut("d") },
       "thread-details": {
         url: thread,
+        area: "thread-details",
         act: () =>
           ab(
             "find",
