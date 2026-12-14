@@ -6,17 +6,14 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { CoverState, SubmissionStatus } from "@swapui/db/catalog-values";
-import { Button } from "@swapui/ui/components/button";
 import {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@swapui/ui/components/item";
 import { Spinner } from "@swapui/ui/components/spinner";
-import { Link } from "@tanstack/react-router";
 
 import { QUEUED_CAPTION } from "./cover-frame";
 
@@ -111,9 +108,6 @@ const previewCopy = (
       text: `${item.reviewerNote ?? "We couldn't build it or capture it."} Fix what stopped the preview, then submit it again.`,
     };
   }
-  if (item.frontendSlug) {
-    return { title: "Listed", text: "It's live." };
-  }
   return { title: "Preview ready", text: "It goes live in a moment." };
 };
 
@@ -134,18 +128,6 @@ export const SubmissionPreview = ({ item }: { item: SubmissionState }) => {
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription>{text}</ItemDescription>
       </ItemContent>
-      {item.frontendSlug ? (
-        <ItemActions>
-          <Button
-            size="sm"
-            shape="pill"
-            variant="secondary"
-            render={<Link to="/f/$slug" params={{ slug: item.frontendSlug }} />}
-          >
-            See your listing
-          </Button>
-        </ItemActions>
-      ) : null}
     </Item>
   );
 };

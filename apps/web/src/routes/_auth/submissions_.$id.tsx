@@ -17,10 +17,13 @@ import {
   Link,
   createFileRoute,
   notFound,
+  redirect,
   rootRouteId,
+  useNavigate,
 } from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
 import type { ReactNode } from "react";
+import { useEffect } from "react";
 
 import { CoverFrame } from "@/components/cover-frame";
 import {
@@ -106,14 +109,32 @@ const SubmissionPage = () => {
     trpc.submission.byId.queryOptions(
       { id },
       {
-        refetchInterval: (query) =>
-          query.state.data?.coverState === "pending"
+        // Until it's listed or fails, so the page can hand over to the listing.
+        refetchInterval: (query) => {
+          const { data } = query.state;
+          return data?.status === "in-review" &&
+            data.frontendSlug === null &&
+            data.coverState !== "failed"
             ? PENDING_REFRESH_MS
-            : false,
+            : false;
+        },
       }
     )
   );
   const { check } = item;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (item.frontendSlug) {
+      queryClient.removeQueries({ queryKey: trpc.frontend.list.queryKey() });
+      navigate({
+        to: "/f/$slug",
+        params: { slug: item.frontendSlug },
+        replace: true,
+      });
+    }
+  }, [item.frontendSlug, navigate, queryClient, trpc]);
 
   return (
     <DetailPage>
@@ -197,6 +218,18 @@ export const Route = createFileRoute("/_auth/submissions_/$id")({
       const item = await context.queryClient.ensureQueryData(
         context.trpc.submission.byId.queryOptions({ id: params.id })
       );
+      // A submission page only lasts until it's listed; the listing page takes over.
+      if (item.frontendSlug) {
+        // The cached catalog predates the new listing.
+        context.queryClient.removeQueries({
+          queryKey: context.trpc.frontend.list.queryKey(),
+        });
+        throw redirect({
+          to: "/f/$slug",
+          params: { slug: item.frontendSlug },
+          replace: true,
+        });
+      }
       return { title: item.title };
     } catch (error) {
       if (

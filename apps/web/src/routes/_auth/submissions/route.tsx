@@ -146,11 +146,15 @@ const RowCover = ({ children }: { children: ReactNode }) => (
 const SubmissionRow = ({ item }: { item: Submission }) => (
   <Item
     render={
-      <Link
-        to="/submissions/$id"
-        params={{ id: item.id }}
-        search={(prev) => prev}
-      />
+      item.frontendSlug ? (
+        <Link to="/f/$slug" params={{ slug: item.frontendSlug }} />
+      ) : (
+        <Link
+          to="/submissions/$id"
+          params={{ id: item.id }}
+          search={(prev) => prev}
+        />
+      )
     }
   >
     <RowCover>

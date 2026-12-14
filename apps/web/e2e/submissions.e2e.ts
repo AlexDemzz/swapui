@@ -61,14 +61,13 @@ test("a queued submission says it waits for a preview slot", async ({
   const page = screen.getByRole("main");
   await expect(page).toContainText("Waiting for a preview slot");
   await expect(page).toContainText("It starts as soon as one frees up.");
-  await expect(page.getByRole("link", "See your listing")).toHaveCount(0);
   await expect(page.getByRole("link", "Open on GitHub")).toHaveAttribute(
     "href",
     "https://github.com/e2e-bot/t3code/tree/my-frontend"
   );
 });
 
-test("a published submission links to its listing", async ({
+test("a published submission opens its listing page instead", async ({
   app,
   screen,
   browser,
@@ -76,24 +75,16 @@ test("a published submission links to its listing", async ({
 }) => {
   const { published } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${published.id}`);
-  await expect(
-    screen.getByRole("heading", published.title, { level: 1 })
-  ).toBeVisible();
-  const page = screen.getByRole("main");
-  await expect(page).toContainText("Listed");
-  await expect(page).toContainText("It's live.");
-  await expect(
-    page.getByRole("img", `Preview of ${published.title}`)
-  ).toHaveAttribute("src", "/generated/quiet.png");
-
-  await expect(page.getByRole("button", "Edit")).toHaveCount(0);
-  const listing = page.getByRole("link", "See your listing");
-  await expect(listing).toHaveAttribute("href", "/f/quiet");
-  await listing.tap();
   await expect(browser).toHaveURL("/f/quiet");
   await expect(
     screen.getByRole("heading", "Quiet", { level: 1 })
   ).toBeVisible();
+
+  // Its row on Submissions goes there directly.
+  await app.open("/submissions");
+  await expect(
+    browser.locator('[data-slot="item"]').filter({ hasText: published.title })
+  ).toHaveAttribute("href", "/f/quiet");
 });
 
 test("a failed submission shows the reviewer's note", async ({
@@ -114,7 +105,6 @@ test("a failed submission shows the reviewer's note", async ({
   await expect(page).toContainText(
     "Fix what stopped the preview, then submit it again."
   );
-  await expect(page.getByRole("link", "See your listing")).toHaveCount(0);
 });
 
 test("a new account has no submissions", async ({ app, screen, xUser }) => {
