@@ -11,7 +11,7 @@ import {
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { ThemeProvider } from "next-themes";
 
-import { SiteHeader } from "../components/site-header";
+import { SiteHeader, starsQueryOptions } from "../components/site-header";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "../lib/frontends";
 
 import appCss from "../index.css?url";
@@ -86,5 +86,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml" },
     ],
   }),
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(starsQueryOptions(context.trpc)),
   component: RootDocument,
 });

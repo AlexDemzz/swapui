@@ -5,7 +5,8 @@ import { SITE_REPO } from "../site-repo";
 
 // Every page asks for the count, so each Worker isolate reuses one answer for a while.
 const STARS_TTL_MS = 10 * 60 * 1000;
-const GITHUB_TIMEOUT_MS = 3000;
+// The root loader waits on it, so a slow GitHub holds back the page only this long.
+const GITHUB_TIMEOUT_MS = 1000;
 
 const repoSchema = z.object({ stargazers_count: z.number() });
 

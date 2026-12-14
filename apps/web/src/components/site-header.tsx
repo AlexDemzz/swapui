@@ -156,12 +156,15 @@ const StarCount = ({ text, fits }: { text: string; fits: CountFits }) => (
   </span>
 );
 
+// The root loader awaits it, so the count is in the server render and never shifts the header.
+export const starsQueryOptions = (trpc: ReturnType<typeof useTRPC>) => ({
+  ...trpc.site.stars.queryOptions(),
+  staleTime: STARS_STALE_MS,
+});
+
 const GithubStars = ({ countFits }: { countFits: CountFits }) => {
   const trpc = useTRPC();
-  const { data: stars } = useQuery({
-    ...trpc.site.stars.queryOptions(),
-    staleTime: STARS_STALE_MS,
-  });
+  const { data: stars } = useQuery(starsQueryOptions(trpc));
   const hasCount = typeof stars === "number";
   const label = hasCount
     ? `${SITE_NAME} on GitHub, ${stars} ${stars === 1 ? "star" : "stars"}`
