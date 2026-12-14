@@ -23,7 +23,7 @@
       body {
         position: relative;
         background: oklch(0.12 0.005 285.823);
-        color: #fafafa;
+        color: oklch(0.9911 0 0);
         font-family: "Inter Variable", sans-serif;
         -webkit-font-smoothing: antialiased;
       }
@@ -34,14 +34,19 @@
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 28px;
-        width: 420px;
+        gap: 40px;
+        width: 440px;
       }
       .lockup {
         width: 188px;
         aspect-ratio: 4112.5 / 918.75;
-        background: #fafafa;
+        background: oklch(0.9911 0 0);
         mask: url("swapui-lockup.svg") center / contain no-repeat;
+      }
+      .message {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
       }
       h1 {
         font-size: 52px;
@@ -51,8 +56,8 @@
         text-wrap: balance;
       }
       p {
-        color: oklch(0.72 0 0);
-        font-size: 24px;
+        color: oklch(0.705 0.015 286.067);
+        font-size: 30px;
         line-height: 1.35;
         text-wrap: pretty;
       }
@@ -61,24 +66,25 @@
         align-items: center;
         gap: 10px;
         align-self: flex-start;
-        height: 56px;
-        padding-inline: 26px 22px;
+        height: 68px;
+        padding-inline: 30px 26px;
         border-radius: 999px;
         background: oklch(0.9911 0 0);
-        color: oklch(0.12 0.005 285.823);
-        font-size: 22px;
+        color: oklch(0.2103 0.0059 285.89);
+        font-size: 28px;
         font-weight: 500;
         letter-spacing: -0.01em;
       }
       .cta svg {
-        width: 22px;
-        height: 22px;
+        width: 26px;
+        height: 26px;
       }
       .shot {
         position: absolute;
         width: 760px;
         border-radius: 14px;
-        border: 1px solid oklch(1 0 0 / 0.12);
+        outline: 1px solid oklch(1 0 0 / 0.1);
+        outline-offset: -1px;
         box-shadow: 0 30px 80px oklch(0 0 0 / 0.55);
       }
       .back {
@@ -87,7 +93,7 @@
         opacity: 0.55;
       }
       .front {
-        inset-block-start: 150px;
+        inset-block-start: 176px;
         inset-inline-start: 540px;
       }
     </style>
@@ -97,10 +103,12 @@
     <img class="shot front" src="../apps/web/public/generated/quiet.png" alt="" />
     <div class="copy">
       <div class="lockup" role="img" aria-label="swapUI"></div>
-      <h1>Custom frontends for T3&nbsp;Code</h1>
-      <p>Browse, mix and install them with one&nbsp;command.</p>
+      <div class="message">
+        <h1>Custom frontends for T3&nbsp;Code</h1>
+        <p>Build a theme with components, install it in one&nbsp;command.</p>
+      </div>
       <span class="cta"
-        >Browse at swapui.com
+        >Explore swapui.com
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M5 12h14M13 6l6 6-6 6" />
         </svg>

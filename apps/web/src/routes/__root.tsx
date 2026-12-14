@@ -16,7 +16,7 @@ import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "../lib/frontends";
 import appCss from "../index.css?url";
 
 const DESCRIPTION =
-  "Browse, mix and install custom frontends for the T3 Code desktop app, or share your own. Unofficial, not affiliated with T3 Tools.";
+  "Explore, build and install custom frontends for the T3 Code desktop app, or submit your own. Unofficial, not affiliated with T3 Tools.";
 const SOCIAL_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
 
 export interface RouterAppContext {
@@ -68,7 +68,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       { property: "og:site_name", content: SITE_NAME },
       { property: "og:title", content: SOCIAL_TITLE },
       { property: "og:description", content: DESCRIPTION },
-      { property: "og:image", content: `${SITE_URL}/og.png?v=3` },
+      { property: "og:image", content: `${SITE_URL}/og.png?v=4` },
       { property: "og:image:alt", content: `${SITE_NAME}: ${SITE_TAGLINE}` },
       { name: "twitter:card", content: "summary_large_image" },
     ],
