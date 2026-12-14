@@ -23,13 +23,14 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@swapui/ui/components/dropdown-menu";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
 import { GithubLogo } from "@/components/github-logo";
+import { getRepoStars } from "@/functions/get-repo-stars";
 import { accountsQueryKey, authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
@@ -157,14 +158,14 @@ const StarCount = ({ text, fits }: { text: string; fits: CountFits }) => (
 );
 
 // The root loader awaits it, so the count is in the server render and never shifts the header.
-export const starsQueryOptions = (trpc: ReturnType<typeof useTRPC>) => ({
-  ...trpc.site.stars.queryOptions(),
+export const repoStarsQueryOptions = queryOptions({
+  queryKey: ["repo-stars"],
+  queryFn: () => getRepoStars(),
   staleTime: STARS_STALE_MS,
 });
 
 const GithubStars = ({ countFits }: { countFits: CountFits }) => {
-  const trpc = useTRPC();
-  const { data: stars } = useQuery(starsQueryOptions(trpc));
+  const { data: stars } = useQuery(repoStarsQueryOptions);
   const hasCount = typeof stars === "number";
   const label = hasCount
     ? `${SITE_NAME} on GitHub, ${stars} ${stars === 1 ? "star" : "stars"}`

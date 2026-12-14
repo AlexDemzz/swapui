@@ -11,7 +11,7 @@ import {
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { ThemeProvider } from "next-themes";
 
-import { SiteHeader, starsQueryOptions } from "../components/site-header";
+import { SiteHeader, repoStarsQueryOptions } from "../components/site-header";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "../lib/frontends";
 
 import appCss from "../index.css?url";
@@ -87,6 +87,6 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     ],
   }),
   loader: ({ context }) =>
-    context.queryClient.ensureQueryData(starsQueryOptions(context.trpc)),
+    context.queryClient.ensureQueryData(repoStarsQueryOptions),
   component: RootDocument,
 });

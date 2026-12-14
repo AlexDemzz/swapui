@@ -16,6 +16,9 @@ export const db = Cloudflare.D1.Database("database", {
 
 export const covers = Cloudflare.R2.Bucket("covers");
 
+// The repo's star count shown in the header, refreshed from GitHub in the background.
+export const repoStars = Cloudflare.KV.Namespace("repo-stars");
+
 // Each link check makes about 15 GitHub calls on SWAPUI_GITHUB_TOKEN (5,000 an hour), and a
 // submission checks twice (inspect, then create), so a user gets 10 a minute. Unique to swapui
 // within the Cloudflare account: a shared id shares counters.
@@ -35,6 +38,7 @@ export const web = Cloudflare.Website.Vite("web", {
   env: {
     DB: db,
     COVERS: covers,
+    REPO_STARS: repoStars,
     LINK_CHECKS: linkChecks,
     BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
