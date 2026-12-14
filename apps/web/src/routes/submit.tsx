@@ -41,6 +41,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
+import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { submitAllowance } from "@/lib/submit-rules";
@@ -418,7 +419,10 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => (
 );
 
 const SubmitPage = () => {
+  const { session: serverSession } = Route.useRouteContext();
   const { data: session, isPending } = authClient.useSession();
+  // The server already knows the session, so the form renders on the first paint.
+  const signedIn = isPending ? Boolean(serverSession) : Boolean(session);
 
   return (
     <main className="max-w-page mx-auto grid w-full flex-1 lg:grid-cols-[minmax(0,34rem)_1fr]">
@@ -432,7 +436,7 @@ const SubmitPage = () => {
             preview for you and list your frontend as soon as it&apos;s ready.
           </p>
         </div>
-        {isPending ? <Spinner /> : <SubmitForm signedIn={Boolean(session)} />}
+        <SubmitForm signedIn={signedIn} />
       </div>
       <FeedBackdrop />
     </main>
@@ -440,6 +444,7 @@ const SubmitPage = () => {
 };
 
 export const Route = createFileRoute("/submit")({
+  beforeLoad: async () => ({ session: await getUser() }),
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(
       context.trpc.frontend.list.queryOptions()
