@@ -2,8 +2,11 @@ import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DESCRIPTION_MAX,
+  SLUG_MAX,
+  SLUG_REQUIRED,
   TITLE_MAX,
   listingFields,
+  slugField,
 } from "@swapui/api/listing-input";
 import { Button } from "@swapui/ui/components/button";
 import {
@@ -16,6 +19,7 @@ import {
 } from "@swapui/ui/components/dialog";
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -26,33 +30,65 @@ import { Textarea } from "@swapui/ui/components/textarea";
 import { useForm } from "@tanstack/react-form";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { z } from "zod";
+
+import { CLI } from "@/lib/frontends";
 
 interface Details {
   title: string;
   description: string;
+  slug: string;
 }
 
-const fieldNames = ["title", "description"] as const;
+// A listed slug only shows; a submission's slug can change until it's listed.
+type SlugMode =
+  | { kind: "listed"; slug: string }
+  | { kind: "editable"; slug: string | null };
+
+const fieldNames = ["title", "slug", "description"] as const;
+
+// Only a submission sent before slugs may leave it empty, and a listed slug isn't checked again.
+const detailsFields = (mode: SlugMode) =>
+  listingFields.extend({
+    slug: z.string().superRefine((value, context) => {
+      if (mode.kind === "listed") {
+        return;
+      }
+      if (value === "") {
+        if (mode.slug !== null) {
+          context.addIssue({ code: "custom", message: SLUG_REQUIRED });
+        }
+        return;
+      }
+      for (const issue of slugField.safeParse(value).error?.issues ?? []) {
+        context.addIssue({ code: "custom", message: issue.message });
+      }
+    }),
+  });
 
 // The title and description of a listing or a submission, edited in a dialog from its page.
 export const EditDetails = ({
   details,
+  slug,
   idPrefix,
   save,
   footerStart,
 }: {
-  details: Details;
+  details: Omit<Details, "slug">;
+  slug: SlugMode;
   idPrefix: string;
   save: (value: Details) => Promise<unknown>;
   footerStart?: ReactNode;
 }) => {
+  const values = { ...details, slug: slug.slug ?? "" };
+  const fields = detailsFields(slug);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fieldId = (name: (typeof fieldNames)[number]) => `${idPrefix}-${name}`;
 
   const form = useForm({
-    defaultValues: details,
-    validators: { onChange: listingFields, onSubmit: listingFields },
+    defaultValues: values,
+    validators: { onChange: fields, onSubmit: fields },
     onSubmitInvalid: ({ formApi }) => {
       const firstInvalid = fieldNames.find(
         (name) => (formApi.getFieldMeta(name)?.errors.length ?? 0) > 0
@@ -83,7 +119,7 @@ export const EditDetails = ({
       open={open}
       onOpenChange={(next) => {
         if (next) {
-          form.reset(details);
+          form.reset(values);
           setError(null);
         }
         setOpen(next);
@@ -151,6 +187,64 @@ export const EditDetails = ({
                 );
               }}
             </form.Field>
+            {slug.kind === "listed" ? (
+              <Field>
+                <FieldLabel htmlFor={fieldId("slug")}>Slug</FieldLabel>
+                <Input
+                  id={fieldId("slug")}
+                  readOnly
+                  value={slug.slug}
+                  aria-describedby={`${fieldId("slug")}-description`}
+                />
+                <FieldDescription id={`${fieldId("slug")}-description`}>
+                  People install it with{" "}
+                  <code className="whitespace-nowrap">
+                    {CLI} use {slug.slug}
+                  </code>
+                  . It can&apos;t change once it&apos;s listed.
+                </FieldDescription>
+              </Field>
+            ) : (
+              <form.Field name="slug">
+                {(field) => {
+                  const invalid =
+                    field.state.meta.isTouched &&
+                    field.state.meta.errors.length > 0;
+                  const id = fieldId("slug");
+                  return (
+                    <Field data-invalid={invalid || undefined}>
+                      <FieldLabel htmlFor={id}>Slug</FieldLabel>
+                      <Input
+                        id={id}
+                        name={field.name}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        maxLength={SLUG_MAX}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(event.target.value)
+                        }
+                        aria-invalid={invalid || undefined}
+                        aria-describedby={`${id}-description${invalid ? ` ${id}-error` : ""}`}
+                      />
+                      <FieldDescription id={`${id}-description`}>
+                        {slug.slug === null
+                          ? "Leave it empty to take one from the title when it's listed. It can't change after that."
+                          : "It can't change once it's listed."}
+                      </FieldDescription>
+                      {invalid ? (
+                        <FieldError
+                          id={`${id}-error`}
+                          errors={field.state.meta.errors}
+                        />
+                      ) : null}
+                    </Field>
+                  );
+                }}
+              </form.Field>
+            )}
             <form.Field name="description">
               {(field) => {
                 const invalid =

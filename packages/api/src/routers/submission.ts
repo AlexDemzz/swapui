@@ -2,7 +2,17 @@ import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -13,11 +23,12 @@ import {
 } from "../capture";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
-import { listingFields } from "../listing-input";
+import { listingFields, slugField } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
   MAX_IN_REVIEW,
+  SLUG_TAKEN,
   encodePath,
   linkInput,
   parseGithubLink,
@@ -105,6 +116,50 @@ const assertNewSource = async (db: Database, candidate: Candidate) => {
 const badRequest = (message: string) =>
   new TRPCError({ code: "BAD_REQUEST", message });
 
+const SLUG_UNIQUE = /UNIQUE constraint failed: submission\.slug/u;
+
+// The index on active slugs catches two authors who passed assertSlugFree at once.
+const takenSlugError = (error: unknown) => {
+  let current = error;
+  while (current instanceof Error) {
+    if (SLUG_UNIQUE.test(current.message)) {
+      return conflict(SLUG_TAKEN);
+    }
+    current = current.cause;
+  }
+  return error;
+};
+
+// A slug stays taken by a removed listing, so `swapui use` never installs something else under it.
+const assertSlugFree = async (
+  db: Database,
+  slug: string,
+  exceptSubmission?: string
+) => {
+  const [[listed], [inReview]] = await Promise.all([
+    db
+      .select({ slug: frontend.slug })
+      .from(frontend)
+      .where(eq(frontend.slug, slug))
+      .limit(1),
+    db
+      .select({ id: submission.id })
+      .from(submission)
+      .where(
+        and(
+          eq(submission.slug, slug),
+          // Selected too: a submission holds its slug while its listing is being inserted.
+          inArray(submission.status, ["in-review", "selected"]),
+          exceptSubmission ? ne(submission.id, exceptSubmission) : undefined
+        )
+      )
+      .limit(1),
+  ]);
+  if (listed || inReview) {
+    throw conflict(SLUG_TAKEN);
+  }
+};
+
 // Reads the link on GitHub and refuses what can't be submitted; nothing is stored.
 const inspectSource = async (db: Database, token: string, link: GithubLink) => {
   const { check, ref, path } = await checkSource(link, token);
@@ -151,9 +206,13 @@ const createSubmission = async (
       sourceKey: key,
       title: input.title,
       description: input.description,
+      slug: input.slug,
       check,
     })
-    .returning();
+    .returning()
+    .catch((error: unknown) => {
+      throw takenSlugError(error);
+    });
   return created;
 };
 
@@ -211,6 +270,7 @@ export const submissionRouter = router({
       return {
         title: check.manifest?.title ?? "",
         description: check.manifest?.description ?? "",
+        slug: check.manifest?.slug ?? "",
       };
     }),
 
@@ -226,6 +286,7 @@ export const submissionRouter = router({
           message: `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`,
         });
       }
+      await assertSlugFree(ctx.db, input.slug);
 
       const reservation = await reserveCapture(ctx.db, userId);
       const created = await createSubmission(
@@ -243,24 +304,49 @@ export const submissionRouter = router({
 
   // Until it's listed; a listing is edited through listing.update.
   update: protectedProcedure
-    .input(z.object({ id: z.string() }).extend(listingFields.shape))
+    .input(
+      z
+        .object({ id: z.string() })
+        .extend(listingFields.shape)
+        .extend({ slug: slugField.optional() })
+    )
     .mutation(async ({ ctx, input }) => {
+      const pending = and(
+        eq(submission.id, input.id),
+        eq(submission.userId, ctx.session.user.id),
+        eq(submission.status, "in-review"),
+        isNull(submission.frontendSlug)
+      );
+      const listedNow = new TRPCError({
+        code: "NOT_FOUND",
+        message: "This submission is listed now. Edit its listing instead.",
+      });
+      // Its own listing would otherwise read as a taken slug.
+      const [current] = await ctx.db
+        .select({ id: submission.id })
+        .from(submission)
+        .where(pending);
+      if (!current) {
+        throw listedNow;
+      }
+      if (input.slug) {
+        await assertSlugFree(ctx.db, input.slug, input.id);
+      }
       const [updated] = await ctx.db
         .update(submission)
-        .set({ title: input.title, description: input.description })
-        .where(
-          and(
-            eq(submission.id, input.id),
-            eq(submission.userId, ctx.session.user.id),
-            isNull(submission.frontendSlug)
-          )
-        )
-        .returning();
-      if (!updated) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "This submission is listed now. Edit its listing instead.",
+        .set({
+          title: input.title,
+          description: input.description,
+          // Left out, a submission sent before slugs keeps getting one from its title.
+          ...(input.slug ? { slug: input.slug } : {}),
+        })
+        .where(pending)
+        .returning()
+        .catch((error: unknown) => {
+          throw takenSlugError(error);
         });
+      if (!updated) {
+        throw listedNow;
       }
       return updated;
     }),

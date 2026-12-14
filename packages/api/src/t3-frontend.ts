@@ -193,6 +193,8 @@ export const t3FrontendPatch = z
 export const frontendManifest = z.object({
   title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX),
   description: z.string().trim().max(DESCRIPTION_MAX).optional(),
+  // Checked by the submit form, which shows what's wrong with it, not by the link check.
+  slug: z.string().trim().optional().catch(undefined),
 });
 
 export const describeIssues = (error: z.ZodError) =>

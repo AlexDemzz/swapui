@@ -2,11 +2,12 @@ import type { Database } from "@swapui/db";
 import { frontendAreas } from "@swapui/db/catalog-values";
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
-import { and, eq, gte, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { repoDescription } from "./github";
 import { patchUrlsFor } from "./install-plan";
+import { slugify } from "./listing-input";
 import { applyRecapture } from "./refresh-listing";
 import { ALREADY_LISTED } from "./submission-input";
 
@@ -30,33 +31,36 @@ export type CaptureResult = z.infer<typeof captureResult>;
 
 type Submission = typeof submission.$inferSelect;
 
+// Submissions sent before authors chose a slug get one from their title, up to this length.
 const MAX_SLUG_LENGTH = 60;
-const NOT_SLUG = /[^a-z0-9]+/gu;
-const EDGE_DASHES = /^-+|-+$/gu;
-const COMBINING_MARKS = /\p{M}/gu;
-
-const slugify = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replaceAll(COMBINING_MARKS, "")
-    .toLowerCase()
-    .replaceAll(NOT_SLUG, "-")
-    .slice(0, MAX_SLUG_LENGTH)
-    .replaceAll(EDGE_DASHES, "");
 
 const nextFreeSlug = async (db: Database, item: Submission) => {
-  const base = slugify(item.title) || slugify(item.repo) || "frontend";
-  const rows = await db
-    .select({ slug: frontend.slug })
-    .from(frontend)
-    // A range, not LIKE: D1 refuses LIKE patterns over 50 bytes, and slugs reach 60.
-    .where(
-      or(
-        eq(frontend.slug, base),
-        and(gte(frontend.slug, `${base}-`), lt(frontend.slug, `${base}.`))
-      )
-    );
-  const taken = new Set(rows.map((row) => row.slug));
+  const base =
+    item.slug ||
+    slugify(item.title, MAX_SLUG_LENGTH) ||
+    slugify(item.repo, MAX_SLUG_LENGTH) ||
+    "frontend";
+  // A range, not LIKE: D1 refuses LIKE patterns over 50 bytes, and slugs reach 60.
+  const near = (column: typeof frontend.slug | typeof submission.slug) =>
+    or(eq(column, base), and(gte(column, `${base}-`), lt(column, `${base}.`)));
+  const [listed, reserved] = await Promise.all([
+    db
+      .select({ slug: frontend.slug })
+      .from(frontend)
+      .where(near(frontend.slug)),
+    // Another author's chosen slug, held from submit until its listing holds it.
+    db
+      .select({ slug: submission.slug })
+      .from(submission)
+      .where(
+        and(
+          near(submission.slug),
+          inArray(submission.status, ["in-review", "selected"]),
+          ne(submission.id, item.id)
+        )
+      ),
+  ]);
+  const taken = new Set([...listed, ...reserved].map((row) => row.slug));
   let slug = base;
   for (let suffix = 2; taken.has(slug); suffix += 1) {
     slug = `${base}-${suffix}`;
@@ -166,11 +170,13 @@ interface Refused {
 // Claims the submission for its listing, so a retried report can't publish twice. Says why it
 // can't when another report claimed it, it timed out, or its author deleted their account: the
 // cover stays only if a listing shows it or a report holding the claim is about to.
+type Details = Pick<Submission, "title" | "description" | "slug">;
+
 const claim = async (
   db: Database,
   item: Submission,
-  slug: string
-): Promise<Refused | null> => {
+  slug: string | null
+): Promise<Refused | Details> => {
   const coverUrl = coverUrlOf(item);
   const [claimed] = await db
     .update(submission)
@@ -187,9 +193,14 @@ const claim = async (
         isNotNull(submission.captureStartedAt)
       )
     )
-    .returning({ id: submission.id });
+    // The details as the author saved them last: once claimed, they can't change any more.
+    .returning({
+      title: submission.title,
+      description: submission.description,
+      slug: submission.slug,
+    });
   if (claimed) {
-    return null;
+    return claimed;
   }
   const [[listed], [claimedElsewhere]] = await Promise.all([
     db
@@ -220,9 +231,9 @@ const publishRecapture = async (
   slug: string,
   result: CaptureResult
 ): Promise<{ slug: string } | Refused> => {
-  const unclaimed = await claim(db, item, slug);
-  if (unclaimed) {
-    return unclaimed;
+  const claimed = await claim(db, item, slug);
+  if ("error" in claimed) {
+    return claimed;
   }
   try {
     const [updated] = await applyRecapture(db, slug, {
@@ -279,19 +290,21 @@ export const publishListing = async (
   if (item.updatesSlug) {
     return publishRecapture(db, item, item.updatesSlug, result);
   }
-  const [slug, description] = await Promise.all([
-    nextFreeSlug(db, item),
-    describe(token, item),
-  ]);
   const coverUrl = coverUrlOf(item);
-  const unclaimed = await claim(db, item, slug);
-  if (unclaimed) {
-    return unclaimed;
+  // Claimed before the slug is picked, so the listing gets the details the author saved last.
+  const claimed = await claim(db, item, null);
+  if ("error" in claimed) {
+    return claimed;
   }
+  const latest = { ...item, ...claimed };
   try {
-    const published = await insertListing(db, item, {
+    const [slug, description] = await Promise.all([
+      nextFreeSlug(db, latest),
+      describe(token, latest),
+    ]);
+    const published = await insertListing(db, latest, {
       slug,
-      title: item.title,
+      title: latest.title,
       description,
       kind: isReskin(result) ? "whole-ui" : "component",
       area: areaFor(result),
@@ -311,12 +324,10 @@ export const publishListing = async (
       sourceCheck: check,
       addedAt: new Date(),
     });
-    if (published !== slug) {
-      await db
-        .update(submission)
-        .set({ frontendSlug: published })
-        .where(eq(submission.id, item.id));
-    }
+    await db
+      .update(submission)
+      .set({ frontendSlug: published })
+      .where(eq(submission.id, item.id));
     return { slug: published };
   } catch (error) {
     // A retry after the listing was already inserted finds it holding this very cover.

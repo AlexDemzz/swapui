@@ -1,9 +1,15 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
-import { DESCRIPTION_MAX, TITLE_MAX } from "@swapui/api/listing-input";
+import {
+  DESCRIPTION_MAX,
+  SLUG_MAX,
+  TITLE_MAX,
+  slugify,
+} from "@swapui/api/listing-input";
 import {
   MAX_IN_REVIEW,
+  SLUG_TAKEN,
   linkInput,
   submitInput,
 } from "@swapui/api/submission-input";
@@ -20,6 +26,7 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  InputGroupText,
 } from "@swapui/ui/components/input-group";
 import {
   Onboarding,
@@ -43,7 +50,7 @@ import { useState } from "react";
 import { FrontendCover } from "@/components/frontend-card";
 import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
-import { SITE_NAME } from "@/lib/frontends";
+import { CLI, SITE_NAME } from "@/lib/frontends";
 import { submitAllowance } from "@/lib/submit-rules";
 import type { SubmitAllowance } from "@/lib/submit-rules";
 import { useTRPC } from "@/utils/trpc";
@@ -94,7 +101,7 @@ const AllowanceNote = ({ allowance }: { allowance: SubmitAllowance }) => {
   ) : null;
 };
 
-type SubmitField = "url" | "title" | "description";
+type SubmitField = "url" | "title" | "slug" | "description";
 
 const focusField = (name: SubmitField) =>
   document.querySelector<HTMLElement>(`#${name}`)?.focus();
@@ -130,6 +137,8 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   const inspect = useMutation(trpc.submission.inspect.mutationOptions());
   const create = useMutation(trpc.submission.create.mutationOptions());
   const [checked, setChecked] = useState<Checked | null>(null);
+  // The slug follows the title until the author edits it or frontend.json names one.
+  const [slugFollowsTitle, setSlugFollowsTitle] = useState(true);
   const onDetails = currentStep === 2;
 
   const goTo = (step: 1 | 2, field: SubmitField) => {
@@ -139,12 +148,12 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   };
 
   const form = useForm({
-    defaultValues: { url: "", title: "", description: "" },
+    defaultValues: { url: "", title: "", slug: "", description: "" },
     validators: { onChange: submitInput, onSubmit: submitInput },
     // The details mount after the link was checked, so a send must validate them, not stop early.
     canSubmitWhenInvalid: true,
     onSubmitInvalid: ({ formApi }) => {
-      const firstInvalid = (["title", "description"] as const).find(
+      const firstInvalid = (["title", "slug", "description"] as const).find(
         (name) => (formApi.getFieldMeta(name)?.errors.length ?? 0) > 0
       );
       focusField(firstInvalid ?? "title");
@@ -160,7 +169,17 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
         });
         navigate({ to: "/submissions/$id", params: { id: created.id } });
       } catch (error) {
-        showLinkError(errorMessage(error));
+        const message = errorMessage(error);
+        if (message === SLUG_TAKEN) {
+          form.setFieldMeta("slug", (meta) => ({
+            ...meta,
+            isTouched: true,
+            errorMap: { onSubmit: { message } },
+          }));
+          focusField("slug");
+        } else {
+          showLinkError(message);
+        }
         await queryClient.invalidateQueries({
           queryKey: trpc.submission.allowance.queryKey(),
         });
@@ -191,8 +210,16 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
     }
     try {
       const found = await inspect.mutateAsync(parsed.data);
+      // A new link starts its details over, errors from the last one included.
+      for (const name of ["title", "slug", "description"] as const) {
+        form.resetField(name);
+      }
       // Untouched, so an empty field only says so once the author sends.
       form.setFieldValue("title", found.title, { dontUpdateMeta: true });
+      form.setFieldValue("slug", found.slug || slugify(found.title), {
+        dontUpdateMeta: true,
+      });
+      setSlugFollowsTitle(found.slug === "");
       form.setFieldValue("description", found.description, {
         dontUpdateMeta: true,
       });
@@ -283,8 +310,8 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
               <OnboardingTitle>Listing details</OnboardingTitle>
               <OnboardingDescription>
                 {checked?.filled
-                  ? "Filled in from the frontend.json in your link. You can change both later."
-                  : "Your link has no frontend.json, so name your frontend here. You can change both later."}
+                  ? "Filled in from the frontend.json in your link. You can change them until it's listed."
+                  : "Your link has no frontend.json, so name your frontend here. You can change these until it's listed."}
               </OnboardingDescription>
             </OnboardingHeader>
             <FieldGroup>
@@ -304,12 +331,68 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
                         maxLength={TITLE_MAX}
                         value={field.state.value}
                         onBlur={field.handleBlur}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value)
-                        }
+                        onChange={(event) => {
+                          field.handleChange(event.target.value);
+                          if (slugFollowsTitle) {
+                            form.setFieldValue(
+                              "slug",
+                              slugify(event.target.value),
+                              { dontUpdateMeta: true }
+                            );
+                          }
+                        }}
                         aria-invalid={invalid || undefined}
                         aria-describedby={invalid ? errorId : undefined}
                       />
+                      {invalid ? (
+                        <FieldError
+                          id={errorId}
+                          errors={field.state.meta.errors}
+                        />
+                      ) : null}
+                    </Field>
+                  );
+                }}
+              </form.Field>
+              <form.Field name="slug">
+                {(field) => {
+                  const invalid =
+                    field.state.meta.isTouched &&
+                    field.state.meta.errors.length > 0;
+                  const descriptionId = `${field.name}-description`;
+                  const errorId = `${field.name}-error`;
+                  return (
+                    <Field data-invalid={invalid || undefined}>
+                      <FieldLabel htmlFor={field.name}>Slug</FieldLabel>
+                      <InputGroup>
+                        <InputGroupAddon>
+                          <InputGroupText>{CLI} use</InputGroupText>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id={field.name}
+                          name={field.name}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          maxLength={SLUG_MAX}
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => {
+                            field.handleChange(event.target.value);
+                            setSlugFollowsTitle(false);
+                          }}
+                          aria-invalid={invalid || undefined}
+                          aria-describedby={
+                            invalid
+                              ? `${descriptionId} ${errorId}`
+                              : descriptionId
+                          }
+                        />
+                      </InputGroup>
+                      <FieldDescription id={descriptionId}>
+                        The name people install it by and its address on{" "}
+                        {SITE_NAME}. It can&apos;t change once it&apos;s listed.
+                      </FieldDescription>
                       {invalid ? (
                         <FieldError
                           id={errorId}

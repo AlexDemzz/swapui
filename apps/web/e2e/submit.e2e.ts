@@ -80,18 +80,26 @@ test("submit fills in the title and description from the branch's frontend.json"
   await expect(screen.getByLabel("Description")).toHaveValue(
     /^The composer's model picker laid out like Orca's/u
   );
+  // Without a slug in frontend.json, it follows the title until it's edited.
+  const slug = screen.getByLabel("Slug");
+  await expect(slug).toHaveValue("orca-model-picker");
   await title.fill("Orca picker");
+  await expect(slug).toHaveValue("orca-picker");
+  await slug.fill("orca-picker-pro");
+  await title.fill("Orca picker, again");
+  await expect(slug).toHaveValue("orca-picker-pro");
 
   // Back on the link and on again, unchanged, the details keep what was typed.
   await screen.getByRole("button", "Back").tap();
   await expect(screen.getByLabel("GitHub link")).toBeFocused();
   await expect(title).toBeHidden();
   await screen.getByRole("button", "Check link").tap();
-  await expect(screen.getByLabel("Title")).toHaveValue("Orca picker");
+  await expect(screen.getByLabel("Title")).toHaveValue("Orca picker, again");
+  await expect(screen.getByLabel("Slug")).toHaveValue("orca-picker-pro");
   expect(submissionCount(githubUser.id)).toBe(0);
 });
 
-test("submit asks for a title and a description when the branch has no frontend.json", async ({
+test("submit asks for the details a branch without frontend.json lacks, and a free slug", async ({
   app,
   screen,
   browser,
@@ -114,10 +122,17 @@ test("submit asks for a title and a description when the branch has no frontend.
 
   await title.fill("Right-hand sidebar");
   await screen.getByRole("button", "Share frontend").tap();
-  await expect(screen.getByLabel("Description")).toHaveAttribute(
-    "aria-invalid",
-    "true"
-  );
+  const description = screen.getByLabel("Description");
+  await expect(description).toHaveAttribute("aria-invalid", "true");
+
+  // quiet is a launch listing, so its slug is taken.
+  await description.fill("Moves the thread sidebar to the right edge.");
+  const slug = screen.getByLabel("Slug");
+  await expect(slug).toHaveValue("right-hand-sidebar");
+  await slug.fill("quiet");
+  await screen.getByRole("button", "Share frontend").tap();
+  await expect(slug).toHaveAttribute("aria-invalid", "true");
+  await expect(slug).toBeFocused();
   await expect(browser).toHaveURL("/submit");
   expect(submissionCount(githubUser.id)).toBe(0);
 });

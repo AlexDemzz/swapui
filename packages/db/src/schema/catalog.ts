@@ -112,6 +112,8 @@ export const submission = sqliteTable(
     title: text("title").notNull(),
     // Null on submissions sent before the form asked for one.
     description: text("description"),
+    // The slug the author picked; null on submissions sent before they could.
+    slug: text("slug"),
     status: text("status", { enum: submissionStatuses })
       .default("in-review")
       .notNull(),
@@ -132,6 +134,10 @@ export const submission = sqliteTable(
     uniqueIndex("submission_recapture_in_review_idx")
       .on(table.updatesSlug)
       .where(sql`${table.status} = 'in-review'`),
+    // A chosen slug stays reserved from submit until its listing holds it.
+    uniqueIndex("submission_slug_active_idx")
+      .on(table.slug)
+      .where(sql`${table.status} in ('in-review', 'selected')`),
   ]
 );
 

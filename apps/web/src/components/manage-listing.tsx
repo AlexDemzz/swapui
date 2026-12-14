@@ -178,9 +178,14 @@ const EditListing = ({ item }: { item: OwnedListing }) => {
   return (
     <EditDetails
       details={{ title: item.title, description: item.description }}
+      slug={{ kind: "listed", slug: item.slug }}
       idPrefix={item.slug}
       save={async (value) => {
-        await update.mutateAsync({ slug: item.slug, ...value });
+        await update.mutateAsync({
+          slug: item.slug,
+          title: value.title,
+          description: value.description,
+        });
         await refresh();
         toast.success("Listing updated");
       }}

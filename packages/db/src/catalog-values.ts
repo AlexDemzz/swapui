@@ -43,6 +43,7 @@ export type SubmissionSource = (typeof submissionSources)[number];
 export interface FrontendManifest {
   title: string;
   description?: string;
+  slug?: string;
 }
 
 export interface SubmissionCheck {

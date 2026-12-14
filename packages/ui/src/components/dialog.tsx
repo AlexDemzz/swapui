@@ -48,7 +48,8 @@ const dialogContentVariants = cva(
   {
     variants: {
       variant: {
-        default: "",
+        // Scrolls rather than running off a short window.
+        default: "max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
         palette: "gap-0 overflow-hidden p-0 sm:max-w-2xl",
         media:
           "max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain bg-transparent p-4 ring-0 sm:max-w-6xl md:p-8",

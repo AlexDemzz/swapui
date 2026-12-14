@@ -1,6 +1,6 @@
 import { expect } from "e2e";
 
-import { seedSubmissions } from "./support/db";
+import { seedSubmissions, uniqueId } from "./support/db";
 import { test } from "./support/fixtures";
 
 test("the submissions list shows each state", async ({
@@ -141,7 +141,7 @@ test("an unknown submission shows the not-found page", async ({
   await expect(screen.getByText("This page doesn't exist")).toBeVisible();
 });
 
-test("the author edits a submission's title and description before it's listed", async ({
+test("the author edits a submission's details, slug included, before it's listed", async ({
   app,
   screen,
   githubUser,
@@ -156,6 +156,8 @@ test("the author edits a submission's title and description before it's listed",
   const dialog = screen.getByRole("dialog", "Edit details");
   const save = dialog.getByRole("button", "Save changes");
   await expect(save).toBeDisabled();
+  // Sent before slugs, it saves without one and gets it from its title when listed.
+  await expect(dialog.getByLabel("Slug")).toHaveValue("");
   await dialog.getByLabel("Title").fill("Renamed frontend");
   await dialog.getByLabel("Description").fill("Says what it changes.");
   await save.tap();
@@ -167,4 +169,23 @@ test("the author edits a submission's title and description before it's listed",
     page.getByRole("heading", "Renamed frontend", { level: 1 })
   ).toBeVisible();
   await expect(page).toContainText("Says what it changes.");
+
+  await screen.getByRole("button", "Edit").tap();
+  const slug = dialog.getByLabel("Slug");
+  await slug.fill("Not A Slug");
+  await save.tap();
+  await expect(slug).toHaveAttribute("aria-invalid", "true");
+  const chosen = uniqueId("renamed");
+  await slug.fill(chosen);
+  await save.tap();
+  await expect(dialog).toBeHidden();
+
+  // Once it has a slug, it can't go back to none.
+  await screen.getByRole("button", "Edit").tap();
+  await expect(slug).toHaveValue(chosen);
+  await slug.fill("");
+  await save.tap();
+  await expect(
+    dialog.getByText("Give it a slug: it's the name people install it by.")
+  ).toBeVisible();
 });

@@ -19,7 +19,7 @@ V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are 
 
 ## From submission to listing
 
-1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. Once the server has read the link, the form asks for the listing's title and description, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit both until the submission is listed.
+1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. Once the server has read the link, the form asks for the listing's title, description and slug, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit them until the submission is listed.
 2. **Validate.** The server reads the change from GitHub and accepts it only if it touches `apps/web` and leaves `apps/server` and `apps/desktop` alone.
 3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions Linux runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images. The caps live in `packages/api/src/capture-limits.ts`: 2 captures running at once, 3 per user and 20 in total per UTC day, 25 minutes per job, 10 MB per cover.
 4. **Store.** The runner posts the PNG back to `/api/capture/<id>`, authenticated with `CAPTURE_TOKEN`. The server stores it in the `COVERS` R2 bucket and serves it at `/covers/<id>.png`.
@@ -28,16 +28,17 @@ V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are 
 
 One fork holds any number of frontends, one branch each. GitHub allows a single fork of `pingdotgg/t3code` per account, and a frontend is its fork and branch, so each branch with its own commit is listed on its own; two branches at the same commit count as one frontend. Authors link the branch, not a commit. A branch should start from the latest T3 Code release tag, which the preview is built on, or from `main`, never from another of the author's branches: the listing takes every commit the branch adds since it left T3 Code's `main`. A regular repository can instead hold one folder per frontend, each with its patches and an optional `frontend.json`.
 
-A `frontend.json` holds the same two fields as the form: a title of 2 to 80 characters and a description of up to 280.
+A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui use <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, not used by another frontend, even a removed one. Without one, the form derives it from the title. It can change until the submission is listed and never after, so installs and links keep working.
 
 ```json
 {
   "title": "Recent models in the picker",
-  "description": "The Favorites tab of the model picker leads with your most-used models."
+  "description": "The Favorites tab of the model picker leads with your most-used models.",
+  "slug": "recent-models"
 }
 ```
 
-Authors follow their submissions at `/submissions`. They edit the title and description until a submission is listed, then edit or remove the listing there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
+Authors follow their submissions at `/submissions`. They edit the title, description and slug until a submission is listed, then edit or remove the listing there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
 
 ## CLI
 

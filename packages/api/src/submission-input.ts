@@ -1,10 +1,12 @@
 import type { SubmissionSource } from "@swapui/db/catalog-values";
 import { z } from "zod";
 
-import { listingFields } from "./listing-input";
+import { submissionFields } from "./listing-input";
 
 export const MAX_IN_REVIEW = 3;
 export const ALREADY_LISTED = "This frontend is already on swapui.";
+export const SLUG_TAKEN =
+  "Another frontend uses this slug already. Pick another one.";
 
 const GITHUB_LINK =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>[^?#]+?))?\/?(?:[?#].*)?$/u;
@@ -88,6 +90,6 @@ export const githubLink = z
   });
 
 export const linkInput = z.object({ url: githubLink });
-export const submitInput = listingFields.extend(linkInput.shape);
+export const submitInput = submissionFields.extend(linkInput.shape);
 
 export type SubmitInput = z.infer<typeof submitInput>;

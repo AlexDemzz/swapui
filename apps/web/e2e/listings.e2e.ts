@@ -38,6 +38,7 @@ test("an owner edits a listing's title from its page", async ({
   await screen.getByRole("button", "Edit").tap();
   const title = screen.getByLabel("Title");
   await expect(title).toHaveValue(ownedListing.title);
+  await expect(screen.getByLabel("Slug")).toHaveValue(ownedListing.slug);
   const save = screen.getByRole("button", "Save changes");
   await expect(save).toBeDisabled();
 

@@ -1,6 +1,8 @@
 import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
 import {
   DESCRIPTION_MAX,
+  SLUG_MAX,
+  SLUG_MIN,
   TITLE_MAX,
   TITLE_MIN,
 } from "@swapui/api/listing-input";
@@ -40,9 +42,10 @@ const handler = async ({ request }: { request: Request }) => {
     "- Start each branch from the latest T3 Code release tag, which the preview is built on, or from main; never from another of your branches. The listing takes every commit the branch adds since it left T3 Code's main.",
     "- A folder can hold one frontend too: its .patch or .diff files (directly or in patches/) and an optional frontend.json, one folder per frontend in a regular repository.",
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
-    `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters) and a description (up to ${DESCRIPTION_MAX}). Once the link is checked, the submit form asks for both, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…" }\`. The author can change them there.`,
+    `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters), a description (up to ${DESCRIPTION_MAX}) and a slug. Once the link is checked, the submit form asks for them, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…", "slug": "…" }\`. The author can change them there.`,
+    `- The slug is the name in \`${CLI} use <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, and not used by another frontend. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, never after.`,
     `- Each person can send ${CAPTURES_PER_USER_PER_DAY} frontends a day (UTC), with at most ${MAX_IN_REVIEW} previews in progress at once.`,
-    `- Until it's listed, the author edits the title and description of a submission at ${origin}/submissions. After that, they edit or remove the listing there, logged in with the GitHub account that owns the repository.`,
+    `- Until it's listed, the author edits the title, description and slug of a submission at ${origin}/submissions. After that, they edit or remove the listing there, logged in with the GitHub account that owns the repository.`,
     "",
     "## Frontends",
     ...items.map(

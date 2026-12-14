@@ -83,9 +83,16 @@ const EditSubmission = ({ item }: { item: Submission }) => {
   return (
     <EditDetails
       details={{ title: item.title, description: item.description ?? "" }}
+      slug={{ kind: "editable", slug: item.slug }}
       idPrefix={item.id}
       save={async (value) => {
-        await update.mutateAsync({ id: item.id, ...value });
+        await update.mutateAsync({
+          id: item.id,
+          title: value.title,
+          description: value.description,
+          // Left empty, a submission sent before slugs gets one from its title when listed.
+          ...(value.slug ? { slug: value.slug } : {}),
+        });
         await queryClient.invalidateQueries({
           queryKey: trpc.submission.pathKey(),
         });
@@ -155,7 +162,9 @@ const SubmissionPage = () => {
               {item.description}
             </p>
           ) : null}
-          {item.frontendSlug === null ? <EditSubmission item={item} /> : null}
+          {item.status === "in-review" && item.frontendSlug === null ? (
+            <EditSubmission item={item} />
+          ) : null}
         </div>
         <SubmissionProgress item={item} />
         <section aria-labelledby="check-title" className="flex flex-col gap-3">
