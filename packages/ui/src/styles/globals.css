@@ -31,7 +31,7 @@
   --warning: oklch(0.7819 0.1585 72.33);
   --warning-foreground: oklch(0.48 0.12 72.33);
   --border: transparent;
-  --input: transparent;
+  --input: oklch(0.92 0.004 286.32);
   --segment: oklch(1 0 0);
   --ring: oklch(0.6204 0.195 253.83);
   --chart-1: oklch(0.809 0.105 251.813);
@@ -72,7 +72,7 @@
   --warning: oklch(0.8203 0.1388 76.34);
   --warning-foreground: var(--warning);
   --border: transparent;
-  --input: transparent;
+  --input: oklch(1 0 0 / 15%);
   --segment: oklch(0.3964 0.01 285.93);
   --ring: oklch(0.6204 0.195 253.83);
   --chart-1: oklch(0.809 0.105 251.813);

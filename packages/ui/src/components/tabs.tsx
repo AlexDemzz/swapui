@@ -23,7 +23,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list text-muted-foreground relative inline-flex w-fit items-center justify-center gap-1 rounded-lg bg-transparent group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list text-muted-foreground relative inline-flex w-fit items-center justify-center gap-1 rounded-full bg-transparent group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col group-data-vertical/tabs:rounded-2xl data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
@@ -31,8 +31,8 @@ const tabsListVariants = cva(
         line: "p-[3px]",
       },
       size: {
-        default: "group-data-horizontal/tabs:h-8",
-        lg: "group-data-horizontal/tabs:h-9",
+        default: "group-data-horizontal/tabs:h-9",
+        lg: "group-data-horizontal/tabs:h-10",
       },
     },
     defaultVariants: {
@@ -70,8 +70,8 @@ function TabsTrigger({
   return (
     <TabsPrimitive.TabsTab
       className={cn(
-        "text-foreground/60 hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-vertical/tabs:py-[calc(--spacing(1.25))] focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-        "z-10 group-data-[size=lg]/tabs-list:px-3 group-data-[size=lg]/tabs-list:text-sm group-data-[variant=default]/tabs-list:rounded-full group-data-[variant=default]/tabs-list:px-2.5",
+        "text-foreground/60 hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-2 rounded-full border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-vertical/tabs:rounded-2xl group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-1.5 focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "z-10 group-data-[size=lg]/tabs-list:px-4 group-data-[variant=default]/tabs-list:px-3",
         "group-has-data-[slot=tabs-indicator]/tabs-list:after:hidden group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent",
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent",
         "data-[selected]:bg-segment data-[selected]:text-foreground",
@@ -89,7 +89,7 @@ const tabsIndicatorVariants = cva(
     variants: {
       variant: {
         field:
-          "bg-muted border-input h-(--active-tab-height) translate-y-(--active-tab-top) rounded-full border",
+          "bg-muted border-border h-(--active-tab-height) translate-y-(--active-tab-top) rounded-full border",
         line: "bg-foreground top-auto bottom-0 h-0.5 rounded-full",
       },
     },
@@ -120,7 +120,7 @@ function TabsContent({
 }: React.ComponentProps<typeof TabsPrimitive.TabsPanel>) {
   return (
     <TabsPrimitive.TabsPanel
-      className={cn("flex-1 text-xs/relaxed outline-none", className)}
+      className={cn("flex-1 text-sm outline-none", className)}
       {...props}
     />
   );

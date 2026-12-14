@@ -31,7 +31,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.DialogBackdrop
       className={cn(
-        "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards fixed inset-0 bg-black/80 duration-200 data-closed:duration-150 supports-backdrop-filter:backdrop-blur-xs",
+        "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards fixed inset-0 bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-sm",
         className
       )}
       {...props}
@@ -41,9 +41,9 @@ function DialogOverlay({
 
 const dialogContentVariants = cva(
   cn(
-    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards motion-safe:data-closed:zoom-out-96 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 text-xs/relaxed shadow-2xl duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 sm:max-w-sm",
+    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards motion-safe:data-closed:zoom-out-96 ring-foreground/5 dark:ring-foreground/10 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl p-6 text-sm shadow-xl ring-1 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 sm:max-w-md",
     // A sheet positions and moves itself, so drop the centered dialog's placement and zoom.
-    "data-[presentation=sheet]:inset-x-0 data-[presentation=sheet]:top-auto data-[presentation=sheet]:bottom-0 data-[presentation=sheet]:left-0 data-[presentation=sheet]:max-h-[85svh] data-[presentation=sheet]:max-w-none data-[presentation=sheet]:translate-x-0 data-[presentation=sheet]:translate-y-0 data-[presentation=sheet]:animate-none data-[presentation=sheet]:overflow-y-auto data-[presentation=sheet]:overscroll-contain data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-[max(1rem,env(safe-area-inset-bottom))]"
+    "data-[presentation=sheet]:inset-x-0 data-[presentation=sheet]:top-auto data-[presentation=sheet]:bottom-0 data-[presentation=sheet]:left-0 data-[presentation=sheet]:max-h-[85svh] data-[presentation=sheet]:max-w-none data-[presentation=sheet]:translate-x-0 data-[presentation=sheet]:translate-y-0 data-[presentation=sheet]:animate-none data-[presentation=sheet]:overflow-y-auto data-[presentation=sheet]:overscroll-contain data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
   ),
   {
     variants: {
@@ -93,7 +93,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2 after:absolute after:-inset-2.5"
+                className="bg-secondary absolute top-4 right-4 after:absolute after:-inset-2.5"
                 size="icon-sm"
               />
             }
@@ -111,7 +111,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1", className)}
+      className={cn("flex flex-col gap-1.5", className)}
       {...props}
     />
   );
@@ -147,7 +147,7 @@ function DialogFooter({
 const dialogTitleVariants = cva("font-medium", {
   variants: {
     size: {
-      default: "text-sm",
+      default: "text-base leading-none",
       lg: "text-lg font-medium tracking-tight text-balance",
     },
   },
@@ -177,7 +177,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.DialogDescription
       className={cn(
-        "text-muted-foreground *:[a]:hover:text-foreground text-xs/relaxed *:[a]:underline *:[a]:underline-offset-3",
+        "text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3",
         className
       )}
       {...props}
