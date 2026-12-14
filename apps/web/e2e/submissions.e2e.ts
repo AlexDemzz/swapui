@@ -125,7 +125,7 @@ test("a new account has no submissions", async ({ app, screen, xUser }) => {
   expect(xUser.githubId).toBeNull();
   await app.open("/submissions");
   await expect(screen.getByText("No submissions yet")).toBeVisible();
-  await expect(screen.getByRole("link", "Share your frontend")).toHaveAttribute(
+  await expect(screen.getByRole("link", "Submit frontend")).toHaveAttribute(
     "href",
     "/submit"
   );

@@ -122,12 +122,12 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
       <EmptyHeader>
         <EmptyTitle>No submissions yet</EmptyTitle>
         <EmptyDescription>
-          Share a frontend and follow its preview here until it&apos;s listed.
+          Submit a frontend and follow its preview here until it&apos;s listed.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button shape="pill" render={<Link to="/submit" />}>
-          Share your frontend
+          Submit frontend
         </Button>
       </EmptyContent>
     </Empty>
@@ -253,7 +253,7 @@ const SubmissionsPage = () => {
               variant="secondary"
               render={<Link to="/submit" />}
             >
-              Share your frontend
+              Submit frontend
             </Button>
           ) : null}
         </div>

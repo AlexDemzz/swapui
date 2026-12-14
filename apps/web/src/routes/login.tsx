@@ -22,7 +22,7 @@ const LoginPage = () => {
             Log in to {SITE_NAME}
           </h1>
           <p className="text-muted-foreground text-sm/relaxed">
-            You only need an account to share a frontend or manage your
+            You only need an account to submit a frontend or manage your
             listings. Browsing and installing work without one.
           </p>
         </div>

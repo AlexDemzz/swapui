@@ -14,7 +14,7 @@ test("a signed-out visitor is asked to sign in before submitting", async ({
 }) => {
   await app.open("/submit");
   await expect(
-    screen.getByRole("heading", "Share your frontend", { level: 1 })
+    screen.getByRole("heading", "Submit frontend", { level: 1 })
   ).toBeVisible();
   await expect(screen.getByRole("button", "Share frontend")).toBeHidden();
   await screen.getByRole("link", "Log in to continue").tap();

@@ -121,7 +121,7 @@ const AccountMenu = ({
   );
 };
 
-// Accounts only exist for sharing a frontend, so signing in goes through Submit.
+// Accounts only exist for submitting a frontend, so signing in goes through Submit.
 const HIDE_SUBMIT_ON = new Set(["/submit", "/login"]);
 
 export const SiteHeader = () => {

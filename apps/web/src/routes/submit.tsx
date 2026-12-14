@@ -425,7 +425,7 @@ const SubmitPage = () => {
       <div className="flex flex-col gap-8 px-4 pt-10 pb-16 sm:px-10 lg:justify-center lg:px-16">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-medium tracking-tight">
-            Share your frontend
+            Submit frontend
           </h1>
           <p className="text-muted-foreground max-w-[46ch] text-sm/relaxed text-pretty">
             Paste a GitHub link. We build it on the latest T3 Code, capture the
@@ -445,6 +445,6 @@ export const Route = createFileRoute("/submit")({
     context.queryClient.ensureQueryData(
       context.trpc.frontend.list.queryOptions()
     ),
-  head: () => ({ meta: [{ title: `Share your frontend · ${SITE_NAME}` }] }),
+  head: () => ({ meta: [{ title: `Submit frontend · ${SITE_NAME}` }] }),
   component: SubmitPage,
 });
