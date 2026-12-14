@@ -16,16 +16,19 @@ export const db = Cloudflare.D1.Database("database", {
 
 export const covers = Cloudflare.R2.Bucket("covers");
 
-// Each link check makes about 15 GitHub calls on SWAPUI_GITHUB_TOKEN (5,000 an hour), so a user
-// gets 5 a minute. Unique to swapui within the Cloudflare account: a shared id shares counters.
+// Each link check makes about 15 GitHub calls on SWAPUI_GITHUB_TOKEN (5,000 an hour), and a
+// submission checks twice (inspect, then create), so a user gets 10 a minute. Unique to swapui
+// within the Cloudflare account: a shared id shares counters.
 export const linkChecks = Cloudflare.RateLimit("LINK_CHECKS", {
   namespaceId: 7001,
-  simple: { limit: 5, period: 60 },
+  simple: { limit: 10, period: 60 },
 });
 
 export const web = Cloudflare.Website.Vite("web", {
   rootDir: "../../apps/web",
   domain: process.env.ALCHEMY_LOCAL ? undefined : "swapui.com",
+  // Drains the capture queue (apps/web/src/server.ts), independent of GitHub's cron.
+  crons: ["*/5 * * * *"],
   compatibility: {
     flags: ["nodejs_compat", "global_fetch_strictly_public"],
   },

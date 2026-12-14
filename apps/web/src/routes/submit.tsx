@@ -44,6 +44,7 @@ import { toast } from "@swapui/ui/components/toast";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { TRPCClientError } from "@trpc/client";
 import { useState } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
@@ -88,10 +89,15 @@ interface QueueInfo {
 const atCeiling = (queue: QueueInfo | undefined) =>
   queue !== undefined && queue.inReview >= MAX_IN_REVIEW_PER_USER;
 
-const queueText = (queue: QueueInfo) =>
-  atCeiling(queue)
-    ? `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`
-    : `Send it now and it's #${queue.nextPosition} in line, ${readyIn(queue.nextPosition)}. People are served in turn.`;
+const queueText = (queue: QueueInfo) => {
+  if (atCeiling(queue)) {
+    return `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`;
+  }
+  if (queue.nextPosition === 0) {
+    return `Send it now and it starts right away, ${readyIn(0)}.`;
+  }
+  return `Send it now and it's #${queue.nextPosition} in line, ${readyIn(queue.nextPosition)}. People are served in turn.`;
+};
 
 const QueueNote = ({ queue }: { queue: QueueInfo | undefined }) =>
   queue ? (
@@ -104,6 +110,9 @@ type SubmitField = "url" | "title" | "slug" | "description";
 
 const focusField = (name: SubmitField) =>
   document.querySelector<HTMLElement>(`#${name}`)?.focus();
+
+const isTooMany = (error: unknown) =>
+  error instanceof TRPCClientError && error.data?.code === "TOO_MANY_REQUESTS";
 
 const errorMessage = (error: unknown) =>
   error instanceof Error
@@ -173,6 +182,9 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
             errorMap: { onSubmit: { message } },
           }));
           focusField("slug");
+        } else if (isTooMany(error)) {
+          // About pace or the ceiling, not the link: the details stay as typed.
+          toast.error(message);
         } else {
           showLinkError(message);
         }
@@ -226,6 +238,9 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
       goTo(2, "title");
     } catch (error) {
       showLinkError(errorMessage(error));
+      await queryClient.invalidateQueries({
+        queryKey: trpc.submission.queue.queryKey(),
+      });
     }
   };
 

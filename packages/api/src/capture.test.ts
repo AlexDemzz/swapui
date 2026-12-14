@@ -122,6 +122,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -186,6 +187,8 @@ test("the queue serves people in turn, least recently served first, recaptures l
 });
 
 test("each round follows the turn of the previous one, even within one drain", async () => {
+  // One frozen millisecond for the whole drain: only the strictly later start keeps the turns.
+  vi.useFakeTimers({ toFake: ["Date"] });
   await Promise.all(["erin", "frank"].map(addUser));
   // Frank's submissions are all older, yet Erin was never served.
   await addSubmissions([

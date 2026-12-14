@@ -2,6 +2,7 @@ import type { Database } from "@swapui/db";
 import { submission } from "@swapui/db/schema/catalog";
 import {
   and,
+  count,
   asc,
   eq,
   gte,
@@ -70,7 +71,7 @@ const failStaleCaptures = (db: Database) =>
     })
     .where(
       and(
-        isPending,
+        isRunning,
         lt(
           submission.captureStartedAt,
           new Date(Date.now() - CAPTURE_STALE_AFTER_MS)
@@ -103,13 +104,15 @@ const claimNextCapture = async (db: Database) => {
     .from(submission)
     .where(gte(submission.captureStartedAt, startOfUtcDay()));
   // Later than every start before it, so people claimed in the same millisecond keep their turns.
+  // Capped a second ahead, so one start written in the future can't drag every later one along.
+  const now = Date.now();
   const latestStart = db
     .select({ at: max(submission.captureStartedAt) })
     .from(submission);
   const [claimed] = await db
     .update(submission)
     .set({
-      captureStartedAt: sql`max(${Date.now()}, coalesce((${latestStart}), 0) + 1)`,
+      captureStartedAt: sql`max(${now}, min(coalesce((${latestStart}), 0) + 1, ${now + 1000}))`,
     })
     .where(
       and(
@@ -183,7 +186,8 @@ const servedEarlier = (a: number | null, b: number | null) => {
 const inClaimOrder = (a: QueuedSubmission, b: QueuedSubmission) =>
   servedEarlier(a.lastServedAt, b.lastServedAt) ||
   a.createdAt.getTime() - b.createdAt.getTime() ||
-  a.id.localeCompare(b.id);
+  // SQLite compares ids byte by byte, not by locale.
+  (a.id < b.id ? -1 : Number(a.id > b.id));
 
 // The order claimNextCapture starts people's submissions in: each claim moves its author to the
 // back, so every round gives one submission to each person waiting, least recently served first.
@@ -225,15 +229,19 @@ const positionsIn = (queued: QueuedSubmission[]) =>
 export const queuePositions = async (db: Database) =>
   positionsIn(await queuedSubmissions(db));
 
-// The place a submission the user sent now would take.
+// The place a submission the user sent now would take: 0 when a slot is free and nobody waits.
 export const nextQueuePosition = async (db: Database, userId: string) => {
-  const [queued, [user]] = await Promise.all([
+  const [queued, [user], [running]] = await Promise.all([
     queuedSubmissions(db),
     db
       .select({ at: max(submission.captureStartedAt) })
       .from(submission)
       .where(eq(submission.userId, userId)),
+    db.select({ count: count() }).from(submission).where(isRunning),
   ]);
+  if (queued.length === 0 && (running?.count ?? 0) < MAX_RUNNING_CAPTURES) {
+    return 0;
+  }
   const next: QueuedSubmission = {
     id: crypto.randomUUID(),
     userId,

@@ -23,8 +23,9 @@ export const MAX_IN_REVIEW_PER_USER = 25;
 // A successful capture.yml run, dispatch to report, took 6 to 7 minutes in December 2026.
 export const TYPICAL_CAPTURE_MINUTES = 7;
 
-// Every MAX_RUNNING_CAPTURES places in line wait for one more capture to finish.
+// Its own capture, plus, from place 1, one capture already running per MAX_RUNNING_CAPTURES places:
+// a submission only waits in line while every slot is busy.
 export const estimatedWaitMinutes = (position: number) =>
-  Math.ceil(position / MAX_RUNNING_CAPTURES) * TYPICAL_CAPTURE_MINUTES;
+  (Math.ceil(position / MAX_RUNNING_CAPTURES) + 1) * TYPICAL_CAPTURE_MINUTES;
 
 export const MAX_COVER_BYTES = 10 * 1024 * 1024;

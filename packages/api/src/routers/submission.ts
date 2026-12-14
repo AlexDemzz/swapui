@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { nextQueuePosition, queuePositions, startCaptures } from "../capture";
 import { MAX_IN_REVIEW_PER_USER } from "../capture-limits";
+import type { RateLimiter } from "../context";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
 import { listingFields, slugField } from "../listing-input";
@@ -50,20 +51,16 @@ const assertUnderCeiling = async (db: Database, userId: string) => {
   }
 };
 
-// Shared by inspect and create, per user, before anything reaches GitHub.
-const linkCheckProcedure = protectedProcedure.use(async ({ ctx, next }) => {
-  const { success } = await ctx.linkCheckLimiter.limit({
-    key: ctx.session.user.id,
-  });
+// Shared by inspect and create, per user, and spent only by a check that is about to reach GitHub.
+const assertLinkCheckAllowed = async (limiter: RateLimiter, userId: string) => {
+  const { success } = await limiter.limit({ key: userId });
   if (!success) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message:
-        "You're checking links faster than we can. Wait a minute, then try again.",
+      message: "Too many tries in a minute. Wait a minute, then try again.",
     });
   }
-  return next();
-});
+};
 
 const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
@@ -264,33 +261,34 @@ export const submissionRouter = router({
   byId: protectedProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {
-      const [[row], positions] = await Promise.all([
-        ctx.db
-          .select()
-          .from(submission)
-          .where(
-            and(
-              eq(submission.id, input.id),
-              eq(submission.userId, ctx.session.user.id)
-            )
-          ),
-        queuePositions(ctx.db),
-      ]);
+      const [row] = await ctx.db
+        .select()
+        .from(submission)
+        .where(
+          and(
+            eq(submission.id, input.id),
+            eq(submission.userId, ctx.session.user.id)
+          )
+        );
       if (!row) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "This submission doesn't exist.",
         });
       }
-      return { ...row, queuePosition: positions.get(row.id) ?? null };
+      const queued =
+        row.coverState === "pending" && row.captureStartedAt === null;
+      const positions = queued ? await queuePositions(ctx.db) : null;
+      return { ...row, queuePosition: positions?.get(row.id) ?? null };
     }),
 
   // The submit form's first step: what frontend.json says, to fill in the title and description.
-  inspect: linkCheckProcedure
+  inspect: protectedProcedure
     .input(linkInput)
     .mutation(async ({ ctx, input }) => {
       const link = linkFrom(input.url);
       await assertUnderCeiling(ctx.db, ctx.session.user.id);
+      await assertLinkCheckAllowed(ctx.linkCheckLimiter, ctx.session.user.id);
       const { check } = await inspectSource(ctx.db, ctx.github.token, link);
       return {
         title: check.manifest?.title ?? "",
@@ -299,13 +297,14 @@ export const submissionRouter = router({
       };
     }),
 
-  create: linkCheckProcedure
+  create: protectedProcedure
     .input(submitInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       linkFrom(input.url);
       await assertUnderCeiling(ctx.db, userId);
       await assertSlugFree(ctx.db, input.slug);
+      await assertLinkCheckAllowed(ctx.linkCheckLimiter, userId);
       const created = await createSubmission(
         ctx.db,
         ctx.github.token,
