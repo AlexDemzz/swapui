@@ -16,7 +16,7 @@ test("a signed-out visitor is asked to sign in before submitting", async ({
   await expect(
     screen.getByRole("heading", "Submit your frontend", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByRole("button", "Share frontend")).toBeHidden();
+  await expect(screen.getByRole("button", "Send")).toBeHidden();
   await screen.getByRole("link", "Log in to continue").tap();
   await expect(browser).toHaveURL("/login?redirect=%2Fsubmit");
 });
@@ -115,13 +115,13 @@ test("submit asks for the details a branch without frontend.json lacks, and a fr
   await expect(title).toHaveValue("", { timeout: 30_000 });
   await expect(screen.getByLabel("Description")).toHaveValue("");
 
-  await screen.getByRole("button", "Share frontend").tap();
+  await screen.getByRole("button", "Send").tap();
   await expect(title).toHaveAttribute("aria-invalid", "true");
   await expect(screen.getByText("Give it a title.")).toBeVisible();
   await expect(title).toBeFocused();
 
   await title.fill("Right-hand sidebar");
-  await screen.getByRole("button", "Share frontend").tap();
+  await screen.getByRole("button", "Send").tap();
   const description = screen.getByLabel("Description");
   await expect(description).toHaveAttribute("aria-invalid", "true");
 
@@ -130,7 +130,7 @@ test("submit asks for the details a branch without frontend.json lacks, and a fr
   const slug = screen.getByLabel("Slug");
   await expect(slug).toHaveValue("right-hand-sidebar");
   await slug.fill("quiet");
-  await screen.getByRole("button", "Share frontend").tap();
+  await screen.getByRole("button", "Send").tap();
   await expect(slug).toHaveAttribute("aria-invalid", "true");
   await expect(slug).toBeFocused();
   await expect(browser).toHaveURL("/submit");

@@ -464,7 +464,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
             <form.Subscribe selector={(state) => state.isSubmitting}>
               {(isSubmitting) => {
                 const pending = isSubmitting || inspect.isPending;
-                const idleLabel = onDetails ? "Share frontend" : "Check link";
+                const idleLabel = onDetails ? "Send" : "Check link";
                 return (
                   <Button
                     shape="pill"
