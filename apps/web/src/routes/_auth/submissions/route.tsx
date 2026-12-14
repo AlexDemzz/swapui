@@ -1,4 +1,4 @@
-import { ArrowRight01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   submissionStatuses,
@@ -29,11 +29,10 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
 import { z } from "zod";
 
 import { CoverFrame } from "@/components/cover-frame";
-import { LinkGithub, ManageListingDialog } from "@/components/manage-listing";
+import { LinkGithub } from "@/components/manage-listing";
 import {
   SubmissionStatusLabel,
   capturePhase,
@@ -44,20 +43,14 @@ import { SITE_NAME, timeAgo } from "@/lib/frontends";
 import type { Listing, Submission } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
-const tabs = ["all", ...submissionStatuses, "removed"] as const;
+const tabs = ["all", ...submissionStatuses] as const;
 type Tab = (typeof tabs)[number];
 type State = Exclude<Tab, "all">;
-
-const tabLabels: Record<State, string> = {
-  ...statusLabels,
-  removed: "Removed",
-};
 
 const emptyTitles: Record<State, string> = {
   "in-review": "Nothing in progress",
   selected: "Nothing listed yet",
   "not-selected": "Nothing failed",
-  removed: "Nothing removed",
 };
 
 type Entry =
@@ -67,14 +60,11 @@ type Entry =
 const isVisible = (item: Listing) =>
   (visibleCoverStates as readonly string[]).includes(item.coverState);
 
-const listingState = (item: Listing): State => {
-  if (item.removedAt !== null) {
-    return "removed";
-  }
-  return isVisible(item) ? "selected" : "in-review";
-};
+const listingState = (item: Listing): State =>
+  isVisible(item) ? "selected" : "in-review";
 
-// A listed submission shows as its listing when the user owns it, so it can be managed there.
+// A listed submission shows as its listing when the user owns it, so it links to that page.
+// Removed listings leave the list, and so do their submissions.
 const mergeEntries = (submissions: Submission[], listings: Listing[]) => {
   const owned = new Set(listings.map((item) => item.slug));
   const entries: Entry[] = [
@@ -88,12 +78,14 @@ const mergeEntries = (submissions: Submission[], listings: Listing[]) => {
         at: item.createdAt,
         item,
       })),
-    ...listings.map((item) => ({
-      kind: "listing" as const,
-      state: listingState(item),
-      at: item.addedAt,
-      item,
-    })),
+    ...listings
+      .filter((item) => item.removedAt === null)
+      .map((item) => ({
+        kind: "listing" as const,
+        state: listingState(item),
+        at: item.addedAt,
+        item,
+      })),
   ];
   return entries.toSorted((a, b) => b.at.getTime() - a.at.getTime());
 };
@@ -185,43 +177,39 @@ const SubmissionRow = ({ item }: { item: Submission }) => (
 );
 
 const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
-  const [open, setOpen] = useState(false);
-  const icon =
-    state === "removed"
-      ? Delete02Icon
-      : statusIcons[state === "in-review" ? "in-review" : "selected"];
-  return (
+  const content = (
     <>
-      <Item
-        render={
-          <button
-            type="button"
-            aria-label={`Manage ${item.title}`}
-            onClick={() => setOpen(true)}
-          />
-        }
-      >
-        <RowCover>
-          <CoverFrame state={item.coverState} src={item.coverUrl} />
-        </RowCover>
-        <ItemContent className="min-w-0">
-          <ItemTitle>{item.title}</ItemTitle>
-          <ItemDescription>
-            <span className="inline-flex items-center gap-1.5">
-              <HugeiconsIcon icon={icon} strokeWidth={2} className="size-3.5" />
-              {state === "in-review" ? "Not listed yet" : tabLabels[state]}
-            </span>
-          </ItemDescription>
-          <p className="text-muted-foreground text-xs/relaxed">
-            {item.slug}
-            {"\u00A0· "}
-            <span className="inline-block">Added {timeAgo(item.addedAt)}</span>
-          </p>
-        </ItemContent>
-        <RowArrow />
-      </Item>
-      <ManageListingDialog item={item} open={open} onOpenChange={setOpen} />
+      <RowCover>
+        <CoverFrame state={item.coverState} src={item.coverUrl} />
+      </RowCover>
+      <ItemContent className="min-w-0">
+        <ItemTitle>{item.title}</ItemTitle>
+        <ItemDescription>
+          <span className="inline-flex items-center gap-1.5">
+            <HugeiconsIcon
+              icon={statusIcons[state]}
+              strokeWidth={2}
+              className="size-3.5"
+            />
+            {state === "in-review" ? "Not listed yet" : statusLabels[state]}
+          </span>
+        </ItemDescription>
+        <p className="text-muted-foreground text-xs/relaxed">
+          {item.slug}
+          {"\u00A0· "}
+          <span className="inline-block">Added {timeAgo(item.addedAt)}</span>
+        </p>
+      </ItemContent>
     </>
+  );
+  // A listing without a visible cover has no public page yet.
+  return state === "selected" ? (
+    <Item render={<Link to="/f/$slug" params={{ slug: item.slug }} />}>
+      {content}
+      <RowArrow />
+    </Item>
+  ) : (
+    <Item>{content}</Item>
   );
 };
 
@@ -271,7 +259,7 @@ const SubmissionsPage = () => {
           <TabsList>
             {tabs.map((option) => (
               <TabsTrigger key={option} value={option}>
-                {option === "all" ? "All" : tabLabels[option]}
+                {option === "all" ? "All" : statusLabels[option]}
               </TabsTrigger>
             ))}
           </TabsList>

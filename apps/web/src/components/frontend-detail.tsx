@@ -46,6 +46,7 @@ import {
 import { DetailPage, DetailPageBody, DetailPageMedia } from "./detail-page";
 import { AuthorAvatar, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
+import { OwnerEdit } from "./manage-listing";
 import { CheckBadge } from "./security-checks";
 
 const Crumbs = ({ item }: { item: Frontend }) => (
@@ -88,6 +89,7 @@ const Identity = ({ item }: { item: Frontend }) => (
     <p className="text-muted-foreground pt-1 text-sm/relaxed text-pretty">
       {item.description}
     </p>
+    <OwnerEdit item={item} />
   </div>
 );
 

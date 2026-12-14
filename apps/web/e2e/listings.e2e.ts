@@ -3,40 +3,39 @@ import { expect } from "e2e";
 import { listingRemovedAt, restoreListing } from "./support/db";
 import { test } from "./support/fixtures";
 
-test("the GitHub owner manages their listings from Submissions", async ({
+test("the GitHub owner's listings link to their pages, which they can edit", async ({
   app,
   screen,
   browser,
   catalogOwner,
 }) => {
+  const row = (title: string) =>
+    browser.locator('[data-slot="item"]').filter({ hasText: title });
   expect(catalogOwner.githubId).toBe("63107308");
   await app.open("/listings");
   await expect(browser).toHaveURL("/submissions?status=selected");
   await expect(
     screen.getByRole("heading", "Submissions", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByRole("button", "Manage Quiet")).toBeVisible();
-  await expect(screen.getByRole("button", "Manage Exact")).toBeVisible();
+  await expect(row("Exact")).toHaveAttribute("href", "/f/exact");
+  await expect(row("Quiet")).toHaveAttribute("href", "/f/quiet");
 
-  await screen.getByRole("button", "Manage Quiet").tap();
-  const dialog = screen.getByRole("dialog", "Quiet");
+  await row("Quiet").tap();
+  await expect(browser).toHaveURL("/f/quiet");
+  await screen.getByRole("button", "Edit").tap();
+  const dialog = screen.getByRole("dialog", "Edit details");
   await expect(dialog.getByLabel("Title")).toHaveValue("Quiet");
-  await expect(dialog.getByRole("link", "View listing")).toHaveAttribute(
-    "href",
-    "/f/quiet"
-  );
   await expect(dialog.getByRole("button", "Remove listing")).toBeVisible();
 });
 
-test("an owner edits a listing's title", async ({
+test("an owner edits a listing's title from its page", async ({
   app,
   screen,
-  browser,
   ownedListing,
 }) => {
   const renamed = `${ownedListing.title} renamed`;
-  await app.open("/submissions");
-  await screen.getByRole("button", `Manage ${ownedListing.title}`).tap();
+  await app.open(`/f/${ownedListing.slug}`);
+  await screen.getByRole("button", "Edit").tap();
   const title = screen.getByLabel("Title");
   await expect(title).toHaveValue(ownedListing.title);
   const save = screen.getByRole("button", "Save changes");
@@ -47,21 +46,14 @@ test("an owner edits a listing's title", async ({
   await title.fill(renamed);
   await save.tap();
   await expect(screen.getByText("Listing updated")).toBeVisible();
-  await expect(save).toBeDisabled();
-
-  await screen.getByRole("link", "View listing").tap();
-  await expect(browser).toHaveURL(`/f/${ownedListing.slug}`);
   await expect(
     screen.getByRole("heading", renamed, { level: 1 })
   ).toBeVisible();
 
-  // Restore the title through the same form.
-  await app.open("/submissions");
-  await screen.getByRole("button", `Manage ${renamed}`).tap();
+  // Restore the title through the same dialog.
+  await screen.getByRole("button", "Edit").tap();
   await screen.getByLabel("Title").fill(ownedListing.title);
   await screen.getByRole("button", "Save changes").tap();
-  await expect(screen.getByText("Listing updated")).toBeVisible();
-  await app.open(`/f/${ownedListing.slug}`);
   await expect(
     screen.getByRole("heading", ownedListing.title, { level: 1 })
   ).toBeVisible();
@@ -74,24 +66,25 @@ test("an owner removes a listing and it leaves the catalog", async ({
   request,
   ownedListing,
 }) => {
+  const row = (title: string) =>
+    browser.locator('[data-slot="item"]').filter({ hasText: title });
   const { slug, title } = ownedListing;
   expect(await request.get(`/api/install/${slug}`)).toBeOK();
   await app.open("/");
   await expect(screen.getByRole("link", title)).toBeVisible();
 
-  await app.open("/submissions");
-  await screen.getByRole("button", `Manage ${title}`).tap();
+  await app.open(`/f/${slug}`);
+  await screen.getByRole("button", "Edit").tap();
   await screen.getByRole("button", "Remove listing").tap();
   const confirm = screen.getByRole("dialog", `Remove ${title}?`);
   await expect(confirm).toContainText(`npx swapui use ${slug}`);
   await confirm.getByRole("button", "Remove listing").tap();
   await expect(screen.getByText(`${title} is no longer listed`)).toBeVisible();
-  await expect(screen.getByRole("link", "View listing")).toHaveCount(0);
-  await browser.keyboard.press("Escape");
-  await screen.getByRole("tab", "Removed").tap();
-  await expect(screen.getByRole("button", `Manage ${title}`)).toContainText(
-    "Removed"
-  );
+  await expect(browser).toHaveURL("/submissions");
+  await expect(
+    screen.getByRole("heading", "Submissions", { level: 1 })
+  ).toBeVisible();
+  await expect(row(title)).toHaveCount(0);
   expect(listingRemovedAt(slug)).not.toBeNull();
 
   await app.open("/");

@@ -1,6 +1,5 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { listingFields } from "@swapui/api/listing-input";
 import { Button } from "@swapui/ui/components/button";
 import {
   Dialog,
@@ -12,25 +11,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@swapui/ui/components/dialog";
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@swapui/ui/components/field";
-import { Input } from "@swapui/ui/components/input";
+import { FieldError } from "@swapui/ui/components/field";
 import { Spinner } from "@swapui/ui/components/spinner";
-import { Textarea } from "@swapui/ui/components/textarea";
 import { toast } from "@swapui/ui/components/toast";
-import { useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { CoverFrame } from "@/components/cover-frame";
+import { EditDetails } from "@/components/edit-details";
 import { authClient } from "@/lib/auth-client";
-import { CLI, SITE_NAME, timeAgo } from "@/lib/frontends";
-import type { Listing } from "@/lib/frontends";
+import { CLI, SITE_NAME } from "@/lib/frontends";
+import type { Frontend } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
 const linkErrors: Record<string, string> = {
@@ -112,16 +103,21 @@ export const LinkGithub = ({ callbackError }: { callbackError?: string }) => {
   );
 };
 
-const RemoveListing = ({ item }: { item: Listing }) => {
+type OwnedListing = Pick<Frontend, "slug" | "title" | "description">;
+
+const RemoveListing = ({ item }: { item: OwnedListing }) => {
   const trpc = useTRPC();
   const refresh = useRefreshListings();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const remove = useMutation(
     trpc.listing.remove.mutationOptions({
       onSuccess: async () => {
         setOpen(false);
-        await refresh();
         toast.success(`${item.title} is no longer listed`);
+        // Its page leaves the catalog with it.
+        await navigate({ to: "/submissions" });
+        await refresh();
       },
     })
   );
@@ -175,167 +171,33 @@ const RemoveListing = ({ item }: { item: Listing }) => {
   );
 };
 
-const listingFieldNames = ["title", "description"] as const;
-
-const fieldId = (item: Listing, name: (typeof listingFieldNames)[number]) =>
-  `${item.slug}-${name}`;
-
-const ListingForm = ({ item }: { item: Listing }) => {
+const EditListing = ({ item }: { item: OwnedListing }) => {
   const trpc = useTRPC();
   const refresh = useRefreshListings();
   const update = useMutation(trpc.listing.update.mutationOptions());
-
-  const form = useForm({
-    defaultValues: { title: item.title, description: item.description },
-    validators: { onChange: listingFields, onSubmit: listingFields },
-    onSubmitInvalid: ({ formApi }) => {
-      const firstInvalid = listingFieldNames.find(
-        (name) => (formApi.getFieldMeta(name)?.errors.length ?? 0) > 0
-      );
-      if (firstInvalid) {
-        document
-          .querySelector<HTMLElement>(
-            `#${CSS.escape(fieldId(item, firstInvalid))}`
-          )
-          ?.focus();
-      }
-    },
-    onSubmit: async ({ value, formApi }) => {
-      const saved = await update
-        .mutateAsync({ slug: item.slug, ...value })
-        .catch(() => null);
-      if (!saved) {
-        return;
-      }
-      formApi.reset({ title: saved.title, description: saved.description });
-      await refresh();
-      toast.success("Listing updated");
-    },
-  });
-
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        form.handleSubmit();
+    <EditDetails
+      details={{ title: item.title, description: item.description }}
+      idPrefix={item.slug}
+      save={async (value) => {
+        await update.mutateAsync({ slug: item.slug, ...value });
+        await refresh();
+        toast.success("Listing updated");
       }}
-      className="flex flex-col gap-4"
-    >
-      <FieldGroup>
-        <form.Field name="title">
-          {(field) => {
-            const invalid =
-              field.state.meta.isTouched && field.state.meta.errors.length > 0;
-            const id = fieldId(item, "title");
-            const errorId = `${id}-error`;
-            return (
-              <Field data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor={id}>Title</FieldLabel>
-                <Input
-                  id={id}
-                  name={field.name}
-                  autoComplete="off"
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={invalid ? errorId : undefined}
-                />
-                {invalid ? (
-                  <FieldError id={errorId} errors={field.state.meta.errors} />
-                ) : null}
-              </Field>
-            );
-          }}
-        </form.Field>
-        <form.Field name="description">
-          {(field) => {
-            const invalid =
-              field.state.meta.isTouched && field.state.meta.errors.length > 0;
-            const id = fieldId(item, "description");
-            const errorId = `${id}-error`;
-            return (
-              <Field data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor={id}>Description</FieldLabel>
-                <Textarea
-                  id={id}
-                  name={field.name}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={invalid ? errorId : undefined}
-                />
-                {invalid ? (
-                  <FieldError id={errorId} errors={field.state.meta.errors} />
-                ) : null}
-              </Field>
-            );
-          }}
-        </form.Field>
-      </FieldGroup>
-      {update.error ? <FieldError>{update.error.message}</FieldError> : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <RemoveListing item={item} />
-        <form.Subscribe
-          selector={(state) => [state.isSubmitting, state.isDefaultValue]}
-        >
-          {([isSubmitting, isDefaultValue]) => (
-            <Button
-              shape="pill"
-              type="submit"
-              disabled={isSubmitting || isDefaultValue}
-            >
-              {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
-              Save changes
-            </Button>
-          )}
-        </form.Subscribe>
-      </div>
-    </form>
+      footerStart={<RemoveListing item={item} />}
+    />
   );
 };
 
-export const ManageListingDialog = ({
-  item,
-  open,
-  onOpenChange,
-}: {
-  item: Listing;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>{item.title}</DialogTitle>
-        <DialogDescription>
-          {item.removedAt === null
-            ? `Listed ${timeAgo(item.addedAt)} as ${item.slug}.`
-            : `You removed it ${timeAgo(item.removedAt)}. It's out of the catalog and can't be installed.`}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="overflow-hidden rounded-lg">
-        <CoverFrame
-          state={item.coverState}
-          src={item.coverUrl}
-          alt={`Preview of ${item.title}`}
-        />
-      </div>
-      {item.removedAt === null ? (
-        <>
-          <Button
-            shape="pill"
-            variant="secondary"
-            className="self-start"
-            render={<Link to="/f/$slug" params={{ slug: item.slug }} />}
-          >
-            View listing
-          </Button>
-          <ListingForm item={item} />
-        </>
-      ) : null}
-    </DialogContent>
-  </Dialog>
-);
+// Only the GitHub account that owns the listing's repository may edit it.
+export const OwnerEdit = ({ item }: { item: OwnedListing }) => {
+  const trpc = useTRPC();
+  const { data: session } = authClient.useSession();
+  const { data } = useQuery(
+    trpc.listing.mine.queryOptions(undefined, { enabled: Boolean(session) })
+  );
+  const owned = data?.listings.some(
+    (listing) => listing.slug === item.slug && listing.removedAt === null
+  );
+  return session && owned ? <EditListing item={item} /> : null;
+};

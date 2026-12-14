@@ -91,6 +91,7 @@ test("a published submission links to its listing", async ({
     page.getByRole("img", `Preview of ${published.title}`)
   ).toHaveAttribute("src", "/generated/quiet.png");
 
+  await expect(page.getByRole("button", "Edit")).toHaveCount(0);
   const listing = page.getByRole("link", "See your listing");
   await expect(listing).toHaveAttribute("href", "/f/quiet");
   await listing.tap();
@@ -151,14 +152,19 @@ test("the author edits a submission's title and description before it's listed",
     screen.getByRole("heading", queued.title, { level: 1 })
   ).toBeVisible();
 
-  const save = screen.getByRole("button", "Save details");
+  await screen.getByRole("button", "Edit").tap();
+  const dialog = screen.getByRole("dialog", "Edit details");
+  const save = dialog.getByRole("button", "Save changes");
   await expect(save).toBeDisabled();
-  await screen.getByLabel("Title").fill("Renamed frontend");
-  await screen.getByLabel("Description").fill("Says what it changes.");
+  await dialog.getByLabel("Title").fill("Renamed frontend");
+  await dialog.getByLabel("Description").fill("Says what it changes.");
   await save.tap();
 
+  await expect(screen.getByText("Details saved")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  const page = screen.getByRole("main");
   await expect(
-    screen.getByRole("heading", "Renamed frontend", { level: 1 })
+    page.getByRole("heading", "Renamed frontend", { level: 1 })
   ).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(page).toContainText("Says what it changes.");
 });
