@@ -93,6 +93,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@hugeicons/core-free-icons':
         specifier: ^4.5.0
         version: 4.5.0

@@ -1,3 +1,4 @@
+import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import type { AppRouter } from "@swapui/api/routers/index";
 import { Toaster } from "@swapui/ui/components/toast";
 import type { QueryClient } from "@tanstack/react-query";
@@ -74,6 +75,14 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      // Inter arrives before the first paint, so text doesn't rewrap when it swaps in.
+      {
+        rel: "preload",
+        href: interLatin,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
       { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml" },
     ],
   }),

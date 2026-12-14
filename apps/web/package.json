@@ -11,6 +11,7 @@
     "test:e2e": "E2E_TELEMETRY_DISABLED=1 e2e run --config e2e/e2e.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
     "@hugeicons/core-free-icons": "^4.5.0",
     "@hugeicons/react": "^1.1.11",
     "@libsql/client": "catalog:",
