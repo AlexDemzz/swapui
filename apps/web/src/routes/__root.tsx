@@ -65,7 +65,10 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           "Browse, install and share custom frontends for the T3 Code desktop app. Unofficial, not affiliated with T3 Tools.",
       },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+    ],
   }),
   component: RootDocument,
 });

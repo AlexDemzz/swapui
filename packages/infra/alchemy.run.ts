@@ -35,7 +35,7 @@ export const web = Cloudflare.Website.Vite("web", {
     TWITTER_CLIENT_ID: optionalString("TWITTER_CLIENT_ID"),
     TWITTER_CLIENT_SECRET: optionalSecret("TWITTER_CLIENT_SECRET"),
     CAPTURE_TOKEN: optionalSecret("CAPTURE_TOKEN"),
-    CAPTURE_DISPATCH_TOKEN: optionalSecret("CAPTURE_DISPATCH_TOKEN"),
+    SWAPUI_GITHUB_TOKEN: optionalSecret("SWAPUI_GITHUB_TOKEN"),
     CAPTURE_REPO: Config.String("CAPTURE_REPO").pipe(
       Config.withDefault("AlexDemzz/swapui")
     ),

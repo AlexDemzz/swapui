@@ -39,6 +39,8 @@ export const frontend = sqliteTable(
       .default("placeholder")
       .notNull(),
     sourceUrl: text("source_url"),
+    // owner/repo/path, owner and repo lowercased: one listing per source, whatever ref it was sent from.
+    sourceKey: text("source_key"),
     commitSha: text("commit_sha"),
     builtFor: text("built_for"),
     changedFiles: text("changed_files", { mode: "json" }).$type<string[]>(),
@@ -53,6 +55,7 @@ export const frontend = sqliteTable(
   (table) => [
     index("frontend_added_at_idx").on(table.addedAt),
     index("frontend_author_github_id_idx").on(table.authorGithubId),
+    index("frontend_source_key_idx").on(table.sourceKey),
   ]
 );
 

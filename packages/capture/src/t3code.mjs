@@ -27,6 +27,7 @@ import { github } from "./source.mjs";
 const DEPENDENCY_FILES =
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u;
 const WEB_APP = "apps/web/";
+const FORBIDDEN_PREFIXES = ["apps/server/", "apps/desktop/"];
 const INSTALL_ARGS = [
   "--",
   `--child-concurrency=${WORKERS}`,
@@ -163,6 +164,30 @@ const patchesOf = async (dir, source) =>
         }))
       );
 
+// Every path the patch touches, both sides of renames and copies included, as git itself reads them.
+const touchedPaths = (dir, file) =>
+  git(dir, ["apply", "--numstat", "-z", file])
+    .split("\0")
+    .map((entry) =>
+      entry.includes("\t") ? entry.split("\t").slice(2).join("\t") : entry
+    )
+    .filter(Boolean);
+
+// Swapui checks this on submission; it's checked again here, before any submitted code runs.
+// The lowercase compare matters on macOS, whose file system ignores case.
+const assertFrontendOnly = (dir, file, name) => {
+  const forbidden = touchedPaths(dir, file).find((touched) =>
+    FORBIDDEN_PREFIXES.some((prefix) =>
+      touched.toLowerCase().startsWith(prefix)
+    )
+  );
+  if (forbidden) {
+    throw new Error(
+      `a custom frontend can't change the server or the desktop app: ${name} changes ${forbidden}`
+    );
+  }
+};
+
 const applyPatch = (dir, file) =>
   run("git", ["apply", "--3way", file], { cwd: dir }).status === 0 ||
   run("git", ["apply", "--whitespace=nowarn", file], { cwd: dir }).status === 0;
@@ -176,6 +201,7 @@ export const buildListing = async (dir, source, runDir, dest) => {
     for (const [index, patch] of patches.entries()) {
       const file = path.join(runDir, `listing-${index}.patch`);
       writeFileSync(file, patch.text);
+      assertFrontendOnly(dir, file, patch.name);
       if (!applyPatch(dir, file)) {
         throw new Error(
           `patch doesn't apply to T3 Code ${T3CODE_TAG}: ${patch.name}`

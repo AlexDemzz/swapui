@@ -120,3 +120,13 @@ test("a new account has no submissions", async ({ app, screen, xUser }) => {
     "/submit"
   );
 });
+
+test("an unknown submission shows the not-found page", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  await app.open(`/submissions/no-such-submission-${githubUser.id}`);
+  await expect(screen.getByText("This page doesn't exist")).toBeVisible();
+  await expect(screen.getByRole("dialog")).toHaveCount(0);
+});

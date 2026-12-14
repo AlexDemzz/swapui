@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 import { z } from "zod";
 
-import { catalogListings } from "./support/db";
+import { catalogListings, installCount } from "./support/db";
 import { test } from "./support/fixtures";
 
 const PlanItem = z.object({
@@ -88,6 +88,27 @@ test("the install API refuses a removed frontend", async ({
   expect(await removed.json()).toEqual({
     error: `Not in the catalog: ${removedListing.slug}.`,
   });
+});
+
+test("only the swapui CLI counts an install", async ({
+  request,
+  ownedListing,
+}) => {
+  const path = `/api/install/${ownedListing.slug}`;
+  const before = installCount(ownedListing.slug) ?? 0;
+
+  const anonymous = await request.post(path);
+  expect(anonymous.status).toBe(403);
+  expect(await anonymous.json()).toEqual({
+    error: "Installs are counted by the swapui CLI.",
+  });
+  expect(installCount(ownedListing.slug)).toBe(before);
+
+  const cli = await request.post(path, {
+    headers: { "user-agent": "swapui-cli/1" },
+  });
+  expect(cli).toBeOK();
+  expect(installCount(ownedListing.slug)).toBe(before + 1);
 });
 
 test("the capture runner API requires its bearer token", async ({

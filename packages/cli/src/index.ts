@@ -27,6 +27,7 @@ const WEB_PACKAGE = "@t3tools/web";
 const SLUG = /^[a-z0-9][a-z0-9-]*$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const VERSION = /^\d+\.\d+\.\d+[\w.-]*$/u;
+const CATALOG_HEADERS = { "user-agent": "swapui-cli/1" };
 
 interface PlanItem {
   slug: string;
@@ -140,20 +141,58 @@ const detectVersion = (override: string | undefined) => {
   return version;
 };
 
-// The plan comes over the network, so anything that reaches a path or git gets checked first.
-const isSafe = (item: PlanItem) =>
-  SLUG.test(item.slug) &&
-  (item.commit === null || COMMIT.test(item.commit)) &&
-  Array.isArray(item.patches) &&
-  item.patches.every((url) => url.startsWith("https://"));
+const PATCH_HOSTS = new Set(["github.com", "raw.githubusercontent.com"]);
+
+const isPatchUrl = (value: unknown) => {
+  if (typeof value !== "string" || !URL.canParse(value)) {
+    return false;
+  }
+  const url = new URL(value);
+  return (
+    url.protocol === "https:" &&
+    PATCH_HOSTS.has(url.hostname) &&
+    url.port === "" &&
+    url.username === "" &&
+    url.password === ""
+  );
+};
+
+const isOptionalString = (value: unknown) =>
+  value === null || typeof value === "string";
+
+// The plan comes over the network, so anything that reaches a path, git or fetch gets checked first.
+const isSafe = (item: unknown): item is PlanItem => {
+  if (typeof item !== "object" || item === null) {
+    return false;
+  }
+  const { slug, title, sourceUrl, commit, testedOn, patches } = item as Record<
+    keyof PlanItem,
+    unknown
+  >;
+  return (
+    typeof slug === "string" &&
+    SLUG.test(slug) &&
+    typeof title === "string" &&
+    typeof sourceUrl === "string" &&
+    isOptionalString(testedOn) &&
+    (commit === null || (typeof commit === "string" && COMMIT.test(commit))) &&
+    Array.isArray(patches) &&
+    patches.every(isPatchUrl)
+  );
+};
+
+const slugsOf = (spec: string) => [...new Set(spec.split("+"))];
+
+const matchesSpec = (plan: PlanItem[], spec: string) =>
+  plan.map((item) => item.slug).join("+") === slugsOf(spec).join("+");
 
 const fetchPlan = async (spec: string) => {
   const url = `${SITE}/api/install/${spec}`;
-  const body = await fetch(url)
+  const body = await fetch(url, { headers: CATALOG_HEADERS })
     .then((response) => response.json())
     .catch(() => null);
   const { plan, error } = (body ?? {}) as {
-    plan?: PlanItem[];
+    plan?: unknown[];
     error?: string;
   };
   if (!Array.isArray(plan)) {
@@ -161,7 +200,7 @@ const fetchPlan = async (spec: string) => {
       error ?? `Couldn't read ${url}. Set SWAPUI_URL to the catalog.`
     );
   }
-  if (!plan.every(isSafe)) {
+  if (!(plan.every(isSafe) && matchesSpec(plan, spec))) {
     throw new StopError(`The catalog at ${SITE} sent a plan swapui won't run.`);
   }
   return plan;
@@ -348,7 +387,11 @@ const publish = (output: string) => {
 
 const finish = async (spec: string) => {
   // The build outlasts the plan request's connection, so a first try can hit a closed socket.
-  const report = () => fetch(`${SITE}/api/install/${spec}`, { method: "POST" });
+  const report = () =>
+    fetch(`${SITE}/api/install/${spec}`, {
+      method: "POST",
+      headers: CATALOG_HEADERS,
+    });
   await report()
     .catch(report)
     .catch(() => null);

@@ -29,11 +29,13 @@ Needs Node 26.14.0 (T3 Code's own engine), git and curl, on macOS (arm64 or x64)
 
 - `https://github.com/<owner>/<repo>/blob/<ref>/<file>.patch` (or `.diff`): one patch.
 - `https://github.com/<owner>/<repo>/tree/<ref>/<folder>`: every `.patch`/`.diff` in the folder or its `patches/` subfolder, applied in name order.
-- `https://github.com/<owner>/<repo>[/tree/<ref>]`: the same at the repository root. If the repository is a fork of `pingdotgg/t3code`, the branch is used instead: its own commits since it left T3 Code's history are applied onto the release with a three-way merge.
+- `https://github.com/<owner>/<repo>[/tree/<ref>]`: the same at the repository root. If the repository is a fork of `pingdotgg/t3code`, the branch is used instead: its own commits since it left T3 Code's history are applied onto the release with a three-way merge. A link inside the fork's `apps/web` stands for the same branch.
 
 `<ref>` may be a branch (slashes included), a tag or a commit. Pass the commit to capture exactly what was reviewed.
 
-V1 only takes classic frontends: the change has to touch `apps/web`.
+V1 only takes classic frontends: the change has to touch `apps/web`, and a patch that touches `apps/server` or `apps/desktop` (either side of a rename or copy, in any letter case) is refused before anything is installed or built. Swapui checks the same on submission; this is the second line.
+
+The capture builds submitted code, so run it where no secret is reachable: in `.github/workflows/capture.yml` it runs in its own job, without tokens.
 
 ## How it works
 

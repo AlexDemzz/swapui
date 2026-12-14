@@ -16,7 +16,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { buildActions } from "@/lib/build";
-import { THEME_STEP } from "@/lib/build-steps";
+import { THEME_STEP, buildSteps } from "@/lib/build-steps";
 import type { BuildStep } from "@/lib/build-steps";
 import type { Frontend } from "@/lib/frontends";
 import { buildCommand, isTheme } from "@/lib/mix";
@@ -281,5 +281,34 @@ export const PickStep = ({
         })}
       </div>
     </div>
+  );
+};
+
+export const BuildStudio = ({
+  build,
+  step,
+  onSelectStep,
+}: {
+  build: CurrentBuild;
+  step?: string;
+  onSelectStep: (id: BuildStep["id"]) => void;
+}) => {
+  const steps = buildSteps(build.items);
+  const current = steps.find((entry) => entry.id === step) ?? steps[0];
+  if (!current) {
+    return null;
+  }
+  return (
+    <main className="max-w-page pb-build-dock mx-auto flex w-full flex-1 gap-5 px-4 pt-4 sm:px-5 lg:pb-10">
+      <StepRail
+        steps={steps}
+        current={current.id}
+        build={build}
+        onSelect={onSelectStep}
+      />
+      <section className="min-w-0 flex-1">
+        <PickStep step={current} build={build} />
+      </section>
+    </main>
   );
 };

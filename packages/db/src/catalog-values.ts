@@ -44,6 +44,8 @@ export interface FrontendManifest {
 export interface SubmissionCheck {
   source: SubmissionSource;
   commit: string;
+  // GitHub's numeric id of the repository owner, who owns the listing.
+  ownerId: string;
   forkOf: string | null;
   patches: string[];
   files: string[];

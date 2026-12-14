@@ -1,11 +1,17 @@
 const MINUTE_MS = 60_000;
 
-// Mirrors `timeout-minutes` in .github/workflows/capture.yml.
-export const CAPTURE_JOB_TIMEOUT_MINUTES = 25;
-// Covers the wait for a macOS runner and the failure report sent after a timeout.
-export const CAPTURE_REPORT_GRACE_MINUTES = 5;
+// Mirror the `timeout-minutes` of the jobs in .github/workflows/capture.yml.
+const PREPARE_JOB_TIMEOUT_MINUTES = 3;
+const CAPTURE_JOB_TIMEOUT_MINUTES = 25;
+const PUBLISH_JOB_TIMEOUT_MINUTES = 3;
+// A macOS runner isn't always free at once.
+const RUNNER_WAIT_MINUTES = 5;
 export const CAPTURE_STALE_AFTER_MS =
-  (CAPTURE_JOB_TIMEOUT_MINUTES + CAPTURE_REPORT_GRACE_MINUTES) * MINUTE_MS;
+  (PREPARE_JOB_TIMEOUT_MINUTES +
+    CAPTURE_JOB_TIMEOUT_MINUTES +
+    PUBLISH_JOB_TIMEOUT_MINUTES +
+    RUNNER_WAIT_MINUTES) *
+  MINUTE_MS;
 
 export const MAX_RUNNING_CAPTURES = 2;
 export const CAPTURES_PER_USER_PER_DAY = 3;

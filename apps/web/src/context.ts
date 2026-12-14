@@ -1,6 +1,6 @@
 import type { Context as ApiContext } from "@swapui/api/context";
 
-import { captureDispatch, createAuth, getDb } from "./services";
+import { createAuth, getDb, githubAccess } from "./services";
 
 export const createContext = async ({
   req,
@@ -13,7 +13,7 @@ export const createContext = async ({
   return {
     db,
     session,
-    capture: captureDispatch(),
+    github: githubAccess(),
   };
 };
 

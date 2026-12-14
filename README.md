@@ -1,156 +1,98 @@
-# swapui
+# Swapui
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines React, TanStack Start, Self, TRPC, and more.
+Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pingdotgg/t3code) desktop app, served at [swapui.com](https://swapui.com). People browse themes and components, combine them in the builder, and install them with one command. Swapui is unofficial and not affiliated with T3 Tools.
 
-## Features
+## Catalog
 
-- **TypeScript** - For type safety and improved developer experience
-- **TanStack Start** - SSR framework with TanStack Router
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
-- **tRPC** - End-to-end type-safe APIs
-- **Drizzle** - TypeScript-first ORM
-- **Cloudflare D1** - Database engine
-- **Authentication** - Better-Auth
-- **Oxlint** - Oxlint + Oxfmt (linting & formatting)
+The catalog launches with 6 listings, seeded by `packages/db/src/migrations`:
 
-## Getting Started
+| Slug              | Kind      | Author         |
+| ----------------- | --------- | -------------- |
+| `quiet`           | Theme     | @HiteshRohira  |
+| `exact`           | Theme     | @HiteshRohira  |
+| `recent-models`   | Component | @nihar5hah     |
+| `speed-and-cache` | Component | @nihar5hah     |
+| `usage-rings`     | Component | @juliobsz      |
+| `workspace-shell` | Component | @thelaggingway |
 
-First, install the dependencies:
+V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are refused.
+
+## From submission to listing
+
+1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them, with an optional `frontend.json` for the title and description.
+2. **Validate.** The server reads the change from GitHub and accepts it only if it touches `apps/web` and leaves `apps/server` and `apps/desktop` alone.
+3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions macOS runner: it builds the frontend on T3 Code and screenshots it with demo data. Authors never supply images. The caps live in `packages/api/src/capture-limits.ts`: 2 captures running at once, 3 per user and 20 in total per UTC day, 25 minutes per job, 10 MB per cover.
+4. **Store.** The runner posts the PNG back to `/api/capture/<id>`, authenticated with `CAPTURE_TOKEN`. The server stores it in the `COVERS` R2 bucket and serves it at `/covers/<id>.png`.
+5. **Publish.** A successful capture publishes the listing right away. A failure or a timeout marks the submission failed with its reason, shown at `/submissions`.
+
+Authors edit or remove their listings at `/listings`, signed in with the GitHub account that owns the repository.
+
+## CLI
+
+`packages/cli` is the `swapui` npm package and the only install path the site shows. It needs Node 22.18 or newer, git and npx. It reads the installed T3 Code version on macOS; elsewhere, pass `--t3 <version>`.
+
+| Command | What it does |
+| --- | --- |
+| `npx swapui use <slug>[+<slug>…]` | Reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches, builds `apps/web` and copies it to `~/.swapui/active`. |
+| `npx swapui check` | Tells whether T3 Code or an installed frontend changed since the last build. |
+| `npx swapui update` | Rebuilds the installed frontends for the T3 Code version installed now. |
+| `npx swapui where` | Prints the folder to pick once in T3 Code's View → Use Custom Frontend…. |
+
+The CLI only downloads patches from `github.com` and `raw.githubusercontent.com`, and refuses a plan whose slugs differ from the ones asked. When a patch doesn't apply, it stops and prints a prompt the user's agent can finish with. Point it at another catalog with `SWAPUI_URL`, for example `SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts use quiet`.
+
+## Local development
 
 ```bash
 pnpm install
+pnpm dev:local
 ```
 
-## Database Setup
+`dev:local` runs the Worker under Alchemy with local state and a local D1 database, so it needs no Cloudflare account. The app is at [http://localhost:3001](http://localhost:3001). The first run applies the migrations, including the launch catalog. Sign-in needs the GitHub or X OAuth values in `apps/web/.env`; `apps/web/.env.schema` lists every variable.
 
-This project uses Cloudflare D1 (SQLite) with Drizzle ORM.
+## Tests
 
-Runtime database access uses the Cloudflare `DB` binding from `packages/infra/alchemy.run.ts`. If a local `DATABASE_URL` is present, it is only for database tooling.
-
-Alchemy provisions the D1 database and applies migrations during `deploy`.
-
-1. Generate migration files:
+With `pnpm dev:local` running:
 
 ```bash
-pnpm run db:generate
+pnpm --filter web test:e2e
 ```
 
-Then, run the development server:
+The end-to-end suite in `apps/web/e2e` drives Chromium against the dev server and writes fixtures straight into the local D1 database. Lint and format with `pnpm check`, typecheck with `pnpm check-types`.
+
+## Deploy
 
 ```bash
-pnpm run dev
+pnpm deploy
 ```
 
-Open [http://localhost:3001](http://localhost:3001) in your browser to see the fullstack application.
+This runs `packages/infra/alchemy.run.ts`, which provisions the D1 database (and applies its migrations), the `COVERS` R2 bucket and the Worker on `swapui.com`. Pick the Cloudflare account once with `cd packages/infra && pnpm exec alchemy profile edit`.
 
-To run without a Cloudflare account, use local state and a local D1 database:
+The deploy reads these variables (see `packages/infra/.env.schema` and `apps/web/.env.schema`):
 
-```bash
-pnpm run dev:local
-```
+| Variable | Purpose |
+| --- | --- |
+| `ALCHEMY_PASSWORD` | Encrypts secrets in the Alchemy state. |
+| `BETTER_AUTH_SECRET` | Signs sessions; at least 32 characters. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. |
+| `TWITTER_CLIENT_ID`, `TWITTER_CLIENT_SECRET` | X sign-in. |
+| `SWAPUI_GITHUB_TOKEN` | Dispatches the capture workflow and authenticates every GitHub API read. |
+| `CAPTURE_TOKEN` | Shared with the capture runner; store the same value as the repo secret `CAPTURE_TOKEN`. |
+| `CAPTURE_REPO` | Repository that runs `capture.yml`. |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | Optional extra sign-in origins. |
 
-The first run applies the migrations in `packages/db/src/migrations`, including the seed of 19 frontends with public code on GitHub, collected on 2026-12-13 from T3 Swap (MIT) and t3f. The screenshots in `apps/web/public/seed` come from T3 Swap and t3f: replace them before a public launch.
+The capture workflow also needs the repo secret `SWAPUI_URL`.
 
-Feed images are generated, never supplied by authors, and a listing without one never shows. Each submission queues a capture: the server dispatches `.github/workflows/capture.yml` (a macOS GitHub Actions job running `packages/capture`) with `CAPTURE_DISPATCH_TOKEN`, at most 2 at a time. The job reads its source from `/api/capture/<id>` and posts the PNG back with `CAPTURE_TOKEN`; the server stores it in the `COVERS` R2 bucket, serves it at `/covers/<id>.png` and publishes the listing. A failure or a timeout marks the submission failed with the reason. Captures are capped at 3 per user and 20 in total per UTC day (`packages/api/src/capture-limits.ts`). The workflow needs the repo secrets `CAPTURE_TOKEN` and `SWAPUI_URL`. Every image is shown through `CoverFrame` (fixed 4:3 frame, gradient by area, rounded window).
+Deploy state lives in `packages/infra/.alchemy` on the machine that deploys. Keep it: it is the only record of the deployed resources. `pnpm destroy` removes them.
 
-Submissions only take GitHub links: a branch of a pingdotgg/t3code fork, a `.patch` or `.diff` file, or a folder that holds one (with an optional `frontend.json` and `preview.png`). Zod checks that the change touches `apps/web` and never `apps/server` or `apps/desktop`. The GitHub check runs without a token, so it shares the 60 requests per hour GitHub allows each IP.
-
-## Installing frontends: the swapui CLI
-
-`packages/cli` is the only install path the site shows. It needs Node 22.18 or newer, git and npx.
-
-```bash
-SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts use quiet+recent-models
-```
-
-1. It reads the install plan from `GET /api/install/<slug>+<slug>` (pinned patches or the author's installer, from `packages/api/src/install-plan.ts`), checks its slugs, commits and URLs, and reads the installed T3 Code version from its `Info.plist`.
-2. It shows what will run, including each requirement's check command, and asks before building. `--yes` accepts everything.
-3. It installs missing npm packages a frontend needs, after asking.
-4. It clones T3 Code at the matching `v<version>` tag into `~/.swapui` (or the author's full copy of T3 Code, for glide-and-graphite and owo-ui), applies the patches with `git apply`, runs overlay installers, and builds `apps/web` with T3 Code's own pnpm and Vite+.
-5. It copies the build into `~/.swapui/active`: new files, then `index.html`, then it removes the old ones. The user picks that folder once in View → Use Custom Frontend… and chooses Trust and Use. Later installs reload T3 Code by themselves, as the desktop app watches the folder. swapui never writes T3 Code's settings: T3 Code's SECURITY.md only trusts a frontend chosen in its own dialog.
-6. It reports the install with `POST /api/install/<spec>`, which is what the install counts show.
-
-Whatever swapui doesn't handle ends with a prompt for the user's agent: a missing tool that isn't an npm package, a patch that doesn't apply on the installed version, or a frontend whose setup is the author's own (t3plus, dio-mode).
-
-## UI Customization
-
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
-
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
-
-### Add more shared components
-
-Run this from the project root to add more primitives to the shared UI package:
-
-```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
-```
-
-Import shared components like this:
-
-```tsx
-import { Button } from "@swapui/ui/components/button";
-```
-
-### Add app-specific blocks
-
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
-
-## Environment Configuration
-
-Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation; run `pnpm run env:generate` after changing a schema. Commit schemas, and keep secrets in ignored env files or your deployment platform.
-
-Import the generated `ENV` accessor in application code. Shared database and auth packages receive configuration or initialized clients from the application. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
-
-For Cloudflare, Alchemy loads and validates deployment inputs with `varlock/auto-load` in its Node/Bun deployment process. Worker code reads native bindings; web clients use the framework's public env API through `src/env.public.ts` where needed. Alchemy supplies resource URLs and managed database credentials. In-Worker Varlock protections are deferred until an official Alchemy integration is available; see [the non-Wrangler deployment guidance](https://varlock.dev/integrations/cloudflare/#non-wrangler-deploy-tools-alchemy-sst-pulumi).
-
-Bun's automatic env loading is disabled in `bunfig.toml`; the framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
-
-Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
-
-## Deployment
-
-### Alchemy
-
-- Target: web on Cloudflare
-- Configure provider accounts: `cd packages/infra && pnpm exec alchemy profile edit`
-- Dev: pnpm run dev
-- Deploy: pnpm run deploy
-- Destroy: pnpm run destroy
-
-`alchemy profile edit` stores the selected Axiom, Cloudflare, Neon, PlanetScale, and/or Prisma provider profiles under `~/.alchemy`; no provider-specific setup command is required by this scaffold.
-
-Deploys are staged and default to a personal `dev_<username>` stage. For production, run the deploy with an explicit stage from `packages/infra`:
-
-```bash
-cd packages/infra && pnpm exec alchemy deploy --stage production
-```
-
-## Git Hooks and Formatting
-
-- Run checks: `pnpm run check`
-
-## Project Structure
+## Layout
 
 ```
-swapui/
-├── apps/
-│   └── web/         # Fullstack application (React + TanStack Start)
-├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
-│   ├── api/         # API layer / business logic
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
+apps/web          TanStack Start app on a Cloudflare Worker: pages, tRPC, install and capture APIs
+packages/api      tRPC routers, submission checks, install plans, capture limits
+packages/auth     Better Auth with GitHub and X
+packages/db       Drizzle schema and D1 migrations, including the launch catalog
+packages/capture  Builds a submission and captures its cover on the macOS runner
+packages/cli      The swapui CLI
+packages/infra    Alchemy stack
+packages/ui       Shared shadcn/ui components and styles
 ```
-
-## Available Scripts
-
-- `pnpm run dev`: Start all applications in development mode
-- `pnpm run build`: Build all applications
-- `pnpm run dev:web`: Start only the web application
-- `pnpm run check-types`: Check TypeScript types across all apps
-- `pnpm run db:generate`: Generate database client/types
-- `pnpm run check`: Run Oxlint and Oxfmt

@@ -5,10 +5,12 @@ import { T3CODE_REPO } from "./config.mjs";
 //                                                               folder or its patches/ folder
 //   https://github.com/<owner>/<repo>[/tree/<ref>]              the same at the repository root,
 //                                                               else the branch of a T3 Code fork
+//   https://github.com/<owner>/<repo>/tree/<ref>/apps/web/...  on a T3 Code fork: that branch
 // <ref> may be a branch (slashes included), a tag or a commit.
 import { run } from "./processes.mjs";
 
 const PATCH_FILE = /\.(?:patch|diff)$/iu;
+const WEB_APP = "apps/web/";
 const GITHUB_URL =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>.+?))?\/?$/u;
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
@@ -81,13 +83,15 @@ const commitOf = async (owner, repo, ref, refs) => {
   return commit.sha;
 };
 
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+
 const rawUrl = (owner, repo, sha, path) =>
-  `https://raw.githubusercontent.com/${owner}/${repo}/${sha}/${path}`;
+  `https://raw.githubusercontent.com/${owner}/${repo}/${sha}/${encodePath(path)}`;
 
 const patchFilesIn = async (owner, repo, sha, path) => {
   const list = async (folder) => {
     const entries = await github(
-      `/repos/${owner}/${repo}/contents/${folder}?ref=${sha}`
+      `/repos/${owner}/${repo}/contents/${encodePath(folder)}?ref=${sha}`
     );
     return Array.isArray(entries) ? entries : [];
   };
@@ -104,9 +108,20 @@ const patchFilesIn = async (owner, repo, sha, path) => {
 
 const isT3CodeFork = async (owner, repo) => {
   const info = await github(`/repos/${owner}/${repo}`);
-  return (
-    info.full_name === T3CODE_REPO || info.source?.full_name === T3CODE_REPO
-  );
+  const forkOf = info.source?.full_name ?? info.parent?.full_name ?? "";
+  return forkOf.toLowerCase() === T3CODE_REPO;
+};
+
+// Links name paths percent-encoded; refs and paths are compared and rebuilt decoded.
+const decodeRest = (rest) => {
+  try {
+    const segments = rest.split("/").filter(Boolean).map(decodeURIComponent);
+    return segments.some((segment) => segment === "." || segment === "..")
+      ? null
+      : segments.join("/");
+  } catch {
+    return null;
+  }
 };
 
 // { kind: "patches", urls } or { kind: "fork", owner, repo, sha }
@@ -115,7 +130,11 @@ export const resolveSource = async (url) => {
   if (!link) {
     throw new Error(`not a GitHub repository, tree or blob link: ${url}`);
   }
-  const { owner, repo, view, rest } = link;
+  const { owner, repo, view } = link;
+  const rest = link.rest === undefined ? undefined : decodeRest(link.rest);
+  if (rest === null) {
+    throw new Error(`the link has an invalid path: ${url}`);
+  }
   const { refs, defaultBranch } = remoteRefs(owner, repo);
   const { ref, path } = rest
     ? splitRef(rest, refs)
@@ -134,7 +153,9 @@ export const resolveSource = async (url) => {
     return { kind: "patches", urls: [rawUrl(owner, repo, sha, path)] };
   }
   // A fork's root has T3 Code's own patches/ folder (dependency patches): it's never a patch set.
-  if (path === "" && (await isT3CodeFork(owner, repo))) {
+  // Like swapui's submission check, a link inside a fork's apps/web stands for the whole branch.
+  const forkLink = path === "" || `${path}/`.startsWith(WEB_APP);
+  if (forkLink && (await isT3CodeFork(owner, repo))) {
     return { kind: "fork", owner, repo, sha };
   }
   const files = await patchFilesIn(owner, repo, sha, path);

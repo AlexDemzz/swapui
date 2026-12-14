@@ -1,4 +1,6 @@
 # Builds a submission and captures its cover. Swapui dispatches it and caps how many run at once.
+# The capture job builds submitted code, so it gets no secret: prepare reads the job and publish
+# reports the result, each on its own runner with CAPTURE_TOKEN, and neither runs submitted code.
 name: Capture
 
 on:
@@ -15,79 +17,123 @@ permissions:
 concurrency:
   group: capture-${{ inputs.submission_id }}
 
-env:
-  CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
-  SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
-  SUBMISSION_ID: ${{ inputs.submission_id }}
-
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    # Mirrors PREPARE_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
+    timeout-minutes: 3
+    outputs:
+      source: ${{ steps.job.outputs.source }}
+    steps:
+      - name: Read the job
+        id: job
+        env:
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+          SUBMISSION_ID: ${{ inputs.submission_id }}
+        run: |
+          [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
+          umask 077
+          printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          source_url=$(curl -fsS --retry 3 --retry-all-errors -H @"$RUNNER_TEMP/auth-header" \
+            "$SWAPUI_URL/api/capture/$SUBMISSION_ID" | jq -er .sourceUrl)
+          [[ "$source_url" =~ ^https://github\.com/[^[:space:]]+$ ]] || { echo "Unexpected source" >&2; exit 1; }
+          echo "source=$source_url" >> "$GITHUB_OUTPUT"
+
   capture:
+    needs: prepare
     runs-on: macos-15
     # Mirrors CAPTURE_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
     timeout-minutes: 25
-    outputs:
-      reason: ${{ steps.run.outputs.reason }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
+      # No dependency cache: submitted code runs on this runner and could poison a saved cache.
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: pnpm
       - run: pnpm install --frozen-lockfile --filter ./packages/capture
 
-      - name: Read the job
-        id: job
-        run: |
-          [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
-          echo "api=$SWAPUI_URL/api/capture/$SUBMISSION_ID" >> "$GITHUB_OUTPUT"
-          source_url=$(curl -fsS -H "Authorization: Bearer $CAPTURE_TOKEN" "$SWAPUI_URL/api/capture/$SUBMISSION_ID" | jq -er .sourceUrl)
-          echo "source=$source_url" >> "$GITHUB_OUTPUT"
-
       - name: Capture
-        id: run
         env:
-          SOURCE_URL: ${{ steps.job.outputs.source }}
+          SOURCE_URL: ${{ needs.prepare.outputs.source }}
+          OUT: ${{ runner.temp }}/capture
         run: |
+          mkdir -p "$OUT"
           set +e
           # Streams stderr to the log and keeps a copy: its last line is the reason a capture failed.
-          { node packages/capture/src/cli.mjs --source "$SOURCE_URL" --out "$RUNNER_TEMP/capture" 2>&1 >&3 | tee "$RUNNER_TEMP/stderr.log" >&2; } 3>&1
+          { node packages/capture/src/cli.mjs --source "$SOURCE_URL" --out "$OUT" 2>&1 >&3 | tee "$RUNNER_TEMP/stderr.log" >&2; } 3>&1
           code=$?
           if [ "$code" -ne 0 ]; then
-            echo "reason=$(tail -n 1 "$RUNNER_TEMP/stderr.log" | tr -d '\r')" >> "$GITHUB_OUTPUT"
+            rm -f "$OUT/cover.png" "$OUT/result.json"
+            tail -n 1 "$RUNNER_TEMP/stderr.log" | tr -d '\r' > "$OUT/error.txt"
           fi
           exit "$code"
 
-      - name: Send the cover
-        env:
-          API: ${{ steps.job.outputs.api }}
-        run: |
-          curl -fsS -X POST "$API" \
-            -H "Authorization: Bearer $CAPTURE_TOKEN" \
-            -H "content-type: image/png" \
-            -H "x-capture-result: $(jq -c . "$RUNNER_TEMP/capture/result.json")" \
-            --data-binary "@$RUNNER_TEMP/capture/cover.png"
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture
+          path: ${{ runner.temp }}/capture/
+          if-no-files-found: ignore
+          retention-days: 1
 
-  # A separate job, so a crash, a cancel or the timeout still reports.
-  report-failure:
-    needs: capture
-    if: always() && needs.capture.result != 'success'
+  # Runs whatever happened before it, so a failure, a cancel or the timeout still reports.
+  publish:
+    needs: [prepare, capture]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # Mirrors PUBLISH_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
+    timeout-minutes: 3
     steps:
-      - env:
-          REASON: ${{ needs.capture.outputs.reason }}
-          RESULT: ${{ needs.capture.result }}
+      - name: Fetch the result
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: capture
+          path: capture
+
+      - name: Report to swapui
+        env:
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+          SUBMISSION_ID: ${{ inputs.submission_id }}
+          PREPARE: ${{ needs.prepare.result }}
+          CAPTURE: ${{ needs.capture.result }}
         run: |
-          if [ -z "$REASON" ]; then
-            if [ "$RESULT" = "cancelled" ]; then
-              REASON="The capture took longer than 25 minutes or was cancelled."
+          [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
+          umask 077
+          printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          post() {
+            curl -fsS --retry 3 --retry-all-errors -X POST -H @"$RUNNER_TEMP/auth-header" \
+              "$SWAPUI_URL/api/capture/$SUBMISSION_ID" "$@"
+          }
+
+          reason=""
+          if [ "$CAPTURE" = success ] && [ -f capture/cover.png ] && result=$(jq -c . capture/result.json | head -n 1); then
+            printf 'x-capture-result: %s\n' "${result:0:2000}" > "$RUNNER_TEMP/result-header"
+            if post -H "content-type: image/png" -H @"$RUNNER_TEMP/result-header" \
+              --data-binary @capture/cover.png; then
+              exit 0
+            fi
+            reason="Swapui couldn't take the cover the capture made."
+          elif [ "$CAPTURE" = success ]; then
+            reason="The capture finished without a cover."
+          fi
+
+          if [ -z "$reason" ]; then
+            if [ -s capture/error.txt ]; then
+              reason=$(head -c 600 capture/error.txt)
+            elif [ "$PREPARE" != success ]; then
+              reason="The capture couldn't read its job. Submit the frontend again."
+            elif [ "$CAPTURE" = cancelled ]; then
+              reason="The capture took longer than 25 minutes or was cancelled."
             else
-              REASON="The capture stopped before it could report a result."
+              reason="The capture stopped before it could report a result."
             fi
           fi
-          jq -n --arg error "$REASON" '{ error: $error }' |
-            curl -fsS -X POST "$SWAPUI_URL/api/capture/$SUBMISSION_ID" \
-              -H "Authorization: Bearer $CAPTURE_TOKEN" \
-              -H "content-type: application/json" \
-              --data-binary @-
+          jq -n --arg error "$reason" '{ error: $error }' |
+            post -H "content-type: application/json" --data-binary @-

@@ -1,7 +1,7 @@
 import type { Database } from "@swapui/db";
 import { captureUsage, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, asc, count, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import {
   CAPTURES_PER_DAY,
@@ -9,12 +9,7 @@ import {
   CAPTURE_STALE_AFTER_MS,
   MAX_RUNNING_CAPTURES,
 } from "./capture-limits";
-
-export interface CaptureDispatch {
-  /** GitHub token allowed to dispatch workflows on `repo`. Empty leaves captures queued. */
-  token: string;
-  repo: string;
-}
+import type { GithubAccess } from "./github";
 
 const WORKFLOW = "capture.yml";
 const STALE_REASON =
@@ -23,6 +18,8 @@ const STALE_REASON =
 const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 
 const isPending = eq(submission.coverState, "pending");
+const isRunning = and(isPending, isNotNull(submission.captureStartedAt));
+const isQueued = and(isPending, isNull(submission.captureStartedAt));
 
 export const captureUsageToday = async (db: Database, userId: string) => {
   const [usage] = await db
@@ -35,40 +32,71 @@ export const captureUsageToday = async (db: Database, userId: string) => {
   return { total: usage?.total ?? 0, mine: usage?.mine ?? 0 };
 };
 
-export const assertCaptureBudget = async (db: Database, userId: string) => {
+export interface CaptureReservation {
+  day: string;
+  userId: string;
+}
+
+// Takes one capture from today's budgets in a single statement, so parallel submissions can't overshoot.
+export const reserveCapture = async (
+  db: Database,
+  userId: string
+): Promise<CaptureReservation> => {
+  const day = utcDay();
+  const [, reserved] = await db.batch([
+    db
+      .insert(captureUsage)
+      .values({ day, userId, captures: 0 })
+      .onConflictDoNothing(),
+    db
+      .update(captureUsage)
+      .set({ captures: sql`${captureUsage.captures} + 1` })
+      .where(
+        and(
+          eq(captureUsage.day, day),
+          eq(captureUsage.userId, userId),
+          lt(captureUsage.captures, CAPTURES_PER_USER_PER_DAY),
+          sql`(select coalesce(sum(${captureUsage.captures}), 0) from ${captureUsage} where ${captureUsage.day} = ${day}) < ${CAPTURES_PER_DAY}`
+        )
+      )
+      .returning({ captures: captureUsage.captures }),
+  ]);
+  if (reserved.length > 0) {
+    return { day, userId };
+  }
   const usage = await captureUsageToday(db, userId);
-  if (usage.mine >= CAPTURES_PER_USER_PER_DAY) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: `You can send ${CAPTURES_PER_USER_PER_DAY} frontends a day. Send this one tomorrow (UTC).`,
-    });
-  }
-  if (usage.total >= CAPTURES_PER_DAY) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message:
-        "We've built as many previews as we can for today. Send your frontend tomorrow (UTC).",
-    });
-  }
+  throw new TRPCError({
+    code: "TOO_MANY_REQUESTS",
+    message:
+      usage.mine >= CAPTURES_PER_USER_PER_DAY
+        ? `You can send ${CAPTURES_PER_USER_PER_DAY} frontends a day. Send this one tomorrow (UTC).`
+        : "We've built as many previews as we can for today. Send your frontend tomorrow (UTC).",
+  });
 };
 
-export const countCapture = (db: Database, userId: string) =>
+export const refundCapture = (
+  db: Database,
+  { day, userId }: CaptureReservation
+) =>
   db
-    .insert(captureUsage)
-    .values({ day: utcDay(), userId, captures: 1 })
-    .onConflictDoUpdate({
-      target: [captureUsage.day, captureUsage.userId],
-      set: { captures: sql`${captureUsage.captures} + 1` },
-    });
+    .update(captureUsage)
+    .set({ captures: sql`${captureUsage.captures} - 1` })
+    .where(
+      and(
+        eq(captureUsage.day, day),
+        eq(captureUsage.userId, userId),
+        gt(captureUsage.captures, 0)
+      )
+    );
 
-const dispatchCapture = async (dispatch: CaptureDispatch, id: string) => {
+const dispatchCapture = async (github: GithubAccess, id: string) => {
   const response = await fetch(
-    `https://api.github.com/repos/${dispatch.repo}/actions/workflows/${WORKFLOW}/dispatches`,
+    `https://api.github.com/repos/${github.captureRepo}/actions/workflows/${WORKFLOW}/dispatches`,
     {
       method: "POST",
       headers: {
         accept: "application/vnd.github+json",
-        authorization: `Bearer ${dispatch.token}`,
+        authorization: `Bearer ${github.token}`,
         "content-type": "application/json",
         "user-agent": "swapui-capture",
         "x-github-api-version": "2022-11-28",
@@ -101,71 +129,64 @@ const failStaleCaptures = (db: Database) =>
       )
     );
 
-const startCapture = async (
-  db: Database,
-  dispatch: CaptureDispatch,
-  id: string
-) => {
+// Claims the oldest queued job in one statement, only while fewer than MAX_RUNNING_CAPTURES run.
+const claimNextCapture = async (db: Database) => {
+  const oldestQueued = db
+    .select({ id: submission.id })
+    .from(submission)
+    .where(isQueued)
+    .orderBy(asc(submission.createdAt))
+    .limit(1);
   const [claimed] = await db
     .update(submission)
     .set({ captureStartedAt: new Date() })
-    .where(and(eq(submission.id, id), isNull(submission.captureStartedAt)))
+    .where(
+      and(
+        eq(submission.id, sql`(${oldestQueued})`),
+        sql`(select count(*) from ${submission} where ${isRunning}) < ${MAX_RUNNING_CAPTURES}`
+      )
+    )
     .returning({ id: submission.id });
-  if (!claimed) {
-    return;
-  }
+  return claimed?.id ?? null;
+};
+
+const startCapture = async (db: Database, github: GithubAccess, id: string) => {
   try {
-    await dispatchCapture(dispatch, id);
+    await dispatchCapture(github, id);
   } catch (error) {
     console.error(`[capture] couldn't start ${id}, it stays queued`, error);
     await db
       .update(submission)
       .set({ captureStartedAt: null })
-      .where(eq(submission.id, id));
+      .where(and(eq(submission.id, id), isPending));
   }
 };
 
-// Gives queued submissions, oldest first, the capture slots that are free.
-export const startCaptures = async (
-  db: Database,
-  dispatch: CaptureDispatch
-) => {
+// Fails the captures that never reported, then gives queued submissions, oldest first, the free slots.
+export const startCaptures = async (db: Database, github: GithubAccess) => {
   await failStaleCaptures(db);
-  if (!dispatch.token) {
+  if (!github.token) {
     console.warn(
-      "[capture] CAPTURE_DISPATCH_TOKEN isn't set: submissions stay queued."
+      "[capture] SWAPUI_GITHUB_TOKEN isn't set: submissions stay queued."
     );
     return;
   }
-  const [running] = await db
-    .select({ jobs: count() })
-    .from(submission)
-    .where(and(isPending, isNotNull(submission.captureStartedAt)));
-  const free = MAX_RUNNING_CAPTURES - (running?.jobs ?? 0);
-  if (free <= 0) {
-    return;
-  }
-  const queued = await db
-    .select({ id: submission.id })
-    .from(submission)
-    .where(and(isPending, isNull(submission.captureStartedAt)))
-    .orderBy(asc(submission.createdAt))
-    .limit(free);
-
-  await Promise.all(queued.map(({ id }) => startCapture(db, dispatch, id)));
+  // Each claim is one statement, so parallel claims take distinct jobs and stop at the limit.
+  const claimed = await Promise.all(
+    Array.from({ length: MAX_RUNNING_CAPTURES }, () => claimNextCapture(db))
+  );
+  await Promise.all(
+    claimed
+      .filter((id): id is string => id !== null)
+      .map((id) => startCapture(db, github, id))
+  );
 };
 
 export const runningCapture = async (db: Database, id: string) => {
   const [row] = await db
     .select()
     .from(submission)
-    .where(
-      and(
-        eq(submission.id, id),
-        isPending,
-        isNotNull(submission.captureStartedAt)
-      )
-    );
+    .where(and(eq(submission.id, id), isRunning));
   return row ?? null;
 };
 
@@ -173,4 +194,4 @@ export const failCapture = (db: Database, id: string, reason: string) =>
   db
     .update(submission)
     .set({ coverState: "failed", status: "not-selected", reviewerNote: reason })
-    .where(eq(submission.id, id));
+    .where(and(eq(submission.id, id), isRunning));

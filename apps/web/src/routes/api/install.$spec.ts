@@ -3,10 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 
-import { captureDispatch, getDb } from "@/services";
+import { getDb, githubAccess } from "@/services";
 
 // The swapui CLI reads the install plan with GET and reports a finished install with POST.
 const SPEC = /^[a-z0-9][a-z0-9-]*(?:\+[a-z0-9][a-z0-9-]*){0,7}$/u;
+// Only keeps casual scripts and browsers out of the counts: any client can send this header.
+const CLI_USER_AGENT = /^swapui-cli\//u;
 const headers = { "cache-control": "no-store" };
 
 const respond = async (
@@ -36,7 +38,7 @@ const caller = () =>
   appRouter.createCaller({
     db: getDb(),
     session: null,
-    capture: captureDispatch(),
+    github: githubAccess(),
   });
 
 export const Route = createFileRoute("/api/install/$spec")({
@@ -46,10 +48,17 @@ export const Route = createFileRoute("/api/install/$spec")({
         respond(params.spec, async (slugs) => ({
           plan: await caller().frontend.installPlan({ slugs }),
         })),
-      POST: ({ params }) =>
-        respond(params.spec, (slugs) =>
+      POST: ({ params, request }) => {
+        if (!CLI_USER_AGENT.test(request.headers.get("user-agent") ?? "")) {
+          return Response.json(
+            { error: "Installs are counted by the swapui CLI." },
+            { status: 403, headers }
+          );
+        }
+        return respond(params.spec, (slugs) =>
           caller().frontend.countInstall({ slugs })
-        ),
+        );
+      },
     },
   },
 });

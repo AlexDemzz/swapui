@@ -2,11 +2,12 @@ import type { Database } from "@swapui/db";
 import { frontendAreas } from "@swapui/db/catalog-values";
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
-import { eq, like } from "drizzle-orm";
+import { and, eq, isNotNull, like } from "drizzle-orm";
 import { z } from "zod";
 
-import { githubUserId, repoDescription } from "./github";
+import { repoDescription } from "./github";
 import { patchUrlsFor } from "./install-plan";
+import { sourceKey } from "./submission-input";
 
 export const captureResult = z.object({
   scene: z.string().min(1),
@@ -53,12 +54,12 @@ const areaFor = ({ scene, fullFrame }: CaptureResult): FrontendArea => {
   return frontendAreas.find((area) => scene.startsWith(area)) ?? "home";
 };
 
-const describe = async (item: Submission) => {
+const describe = async (token: string, item: Submission) => {
   const fromManifest = item.check.manifest?.description?.trim();
   if (fromManifest) {
     return fromManifest;
   }
-  const fromRepo = await repoDescription(item.owner, item.repo).catch(
+  const fromRepo = await repoDescription(token, item.owner, item.repo).catch(
     () => null
   );
   if (fromRepo && fromRepo !== item.title) {
@@ -67,19 +68,44 @@ const describe = async (item: Submission) => {
   return `A custom T3 Code frontend by @${item.owner}.`;
 };
 
+// Claims the submission before it inserts the listing, so a retried report can't publish twice.
+// Returns null when the submission was already published.
 export const publishListing = async (
   db: Database,
+  token: string,
   item: Submission,
   result: CaptureResult
 ) => {
-  const [slug, description, authorGithubId] = await Promise.all([
-    uniqueSlug(db, item),
-    describe(item),
-    githubUserId(item.owner).catch(() => null),
-  ]);
   const { check } = item;
-  await db.batch([
-    db.insert(frontend).values({
+  if (!check.ownerId) {
+    throw new Error(`Submission ${item.id} has no GitHub owner id.`);
+  }
+  const [slug, description] = await Promise.all([
+    uniqueSlug(db, item),
+    describe(token, item),
+  ]);
+  const coverUrl = `/covers/${item.id}.png`;
+  const [claimed] = await db
+    .update(submission)
+    .set({
+      coverState: "generated",
+      coverUrl,
+      status: "selected",
+      frontendSlug: slug,
+    })
+    .where(
+      and(
+        eq(submission.id, item.id),
+        eq(submission.coverState, "pending"),
+        isNotNull(submission.captureStartedAt)
+      )
+    )
+    .returning({ id: submission.id });
+  if (!claimed) {
+    return null;
+  }
+  try {
+    await db.insert(frontend).values({
       slug,
       title: item.title,
       description,
@@ -87,25 +113,28 @@ export const publishListing = async (
       area: areaFor(result),
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       authorHandle: item.owner,
-      authorGithubId,
-      coverUrl: `/covers/${item.id}.png`,
+      authorGithubId: check.ownerId,
+      coverUrl,
       coverState: "generated",
       sourceUrl: item.sourceUrl,
+      sourceKey: sourceKey(item.owner, item.repo, item.path),
       commitSha: check.commit,
       builtFor: result.builtFor,
       changedFiles: check.files,
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
       addedAt: new Date(),
-    }),
-    db
+    });
+  } catch (error) {
+    await db
       .update(submission)
       .set({
-        coverState: "generated",
-        coverUrl: `/covers/${item.id}.png`,
-        status: "selected",
-        frontendSlug: slug,
+        coverState: "pending",
+        coverUrl: null,
+        status: "in-review",
+        frontendSlug: null,
       })
-      .where(eq(submission.id, item.id)),
-  ]);
+      .where(eq(submission.id, item.id));
+    throw error;
+  }
   return slug;
 };

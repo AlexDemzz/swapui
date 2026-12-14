@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from "@swapui/ui/components/dialog";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound, rootRouteId } from "@tanstack/react-router";
+import { TRPCClientError } from "@trpc/client";
 import type { ReactNode } from "react";
 
 import { CoverFrame } from "@/components/cover-frame";
@@ -160,9 +161,21 @@ const SubmissionOverlay = () => {
 };
 
 export const Route = createFileRoute("/_auth/submissions/$id")({
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(
-      context.trpc.submission.byId.queryOptions({ id: params.id })
-    ),
+  loader: async ({ context, params }) => {
+    try {
+      await context.queryClient.ensureQueryData(
+        context.trpc.submission.byId.queryOptions({ id: params.id })
+      );
+    } catch (error) {
+      if (
+        error instanceof TRPCClientError &&
+        error.data?.code === "NOT_FOUND"
+      ) {
+        // The not-found page replaces the whole list, not just the dialog.
+        throw notFound({ routeId: rootRouteId });
+      }
+      throw error;
+    }
+  },
   component: SubmissionOverlay,
 });

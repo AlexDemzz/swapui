@@ -2,10 +2,10 @@ import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import type { frontend } from "@swapui/db/schema/catalog";
 
 import { UPSTREAM, checkSource } from "./github";
-import { parseGithubLink } from "./submission-input";
+import { encodePath, parseGithubLink } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
-  `https://raw.githubusercontent.com/${repo}/${sha}/${path}`;
+  `https://raw.githubusercontent.com/${repo}/${sha}/${encodePath(path)}`;
 
 export const patchUrlsFor = (
   owner: string,
@@ -31,7 +31,7 @@ export interface PlanItem {
   patches: string[];
 }
 
-const sourceFor = async (row: FrontendRow) => {
+const sourceFor = async (row: FrontendRow, token: string) => {
   if (row.patchUrls?.length && row.commitSha) {
     return { commit: row.commitSha, patches: row.patchUrls };
   }
@@ -39,7 +39,9 @@ const sourceFor = async (row: FrontendRow) => {
   if (!link) {
     return null;
   }
-  const { check } = await checkSource(link).catch(() => ({ check: null }));
+  const { check } = await checkSource(link, token).catch(() => ({
+    check: null,
+  }));
   if (!check) {
     return null;
   }
@@ -51,8 +53,11 @@ const sourceFor = async (row: FrontendRow) => {
 };
 
 // Without patches, swapui hands the frontend to the user's agent.
-export const planFor = async (row: FrontendRow): Promise<PlanItem> => {
-  const source = await sourceFor(row);
+export const planFor = async (
+  row: FrontendRow,
+  token: string
+): Promise<PlanItem> => {
+  const source = await sourceFor(row, token);
   return {
     slug: row.slug,
     title: row.title,

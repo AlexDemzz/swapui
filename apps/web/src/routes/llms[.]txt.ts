@@ -5,13 +5,13 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { CLI, SITE_NAME, labelFor } from "@/lib/frontends";
 import { PREVIEW_T3_VERSION } from "@/lib/submit-rules";
-import { captureDispatch, getDb } from "@/services";
+import { getDb, githubAccess } from "@/services";
 
 const handler = async ({ request }: { request: Request }) => {
   const caller = appRouter.createCaller({
     db: getDb(),
     session: null,
-    capture: captureDispatch(),
+    github: githubAccess(),
   });
   const items = await caller.frontend.list();
   const { origin } = new URL(request.url);

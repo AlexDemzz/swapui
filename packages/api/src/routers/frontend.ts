@@ -129,7 +129,9 @@ export const frontendRouter = router({
           message: `Not in the catalog: ${missing.join(", ")}.`,
         });
       }
-      const plan = await Promise.all(rows.map(planFor));
+      const plan = await Promise.all(
+        rows.map((row) => planFor(row, ctx.github.token))
+      );
       return plan.toSorted(
         (a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug)
       );

@@ -39,11 +39,12 @@ export const createAuth = (env: AuthConfig, database: Database) =>
       twitter: provider(env.TWITTER_CLIENT_ID, env.TWITTER_CLIENT_SECRET),
     },
     // Listings belong to GitHub accounts, so someone who signed in with X links GitHub to manage theirs.
-    // X and GitHub rarely share an email, and the OAuth round trip proves the GitHub account is theirs.
+    // Only from a signed-in session (linkSocial): a sign-in never joins an existing user by email,
+    // and X and GitHub rarely share an email.
     account: {
       accountLinking: {
         enabled: true,
-        trustedProviders: ["github"],
+        disableImplicitLinking: true,
         allowDifferentEmails: true,
       },
     },

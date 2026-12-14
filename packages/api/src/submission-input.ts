@@ -12,6 +12,16 @@ export interface GithubLink {
   segments: string[];
 }
 
+const isDotSegment = (segment: string) => segment === "." || segment === "..";
+
+const decodeSegment = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+};
+
 export const parseGithubLink = (url: string): GithubLink | null => {
   const groups = GITHUB_LINK.exec(url.trim())?.groups;
   if (!(groups?.owner && groups.repo)) {
@@ -19,15 +29,36 @@ export const parseGithubLink = (url: string): GithubLink | null => {
   }
   const view =
     groups.view === "tree" || groups.view === "blob" ? groups.view : "repo";
-  const segments = (groups.rest ?? "")
+  const decoded = (groups.rest ?? "")
     .split("/")
     .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment));
-  if (view !== "repo" && segments.length === 0) {
+    .map(decodeSegment);
+  const segments = decoded.filter(
+    (segment): segment is string =>
+      segment !== null && !segment.includes("/") && !isDotSegment(segment)
+  );
+  if (
+    segments.length !== decoded.length ||
+    isDotSegment(groups.owner) ||
+    isDotSegment(groups.repo) ||
+    (view !== "repo" && segments.length === 0)
+  ) {
     return null;
   }
-  return { owner: groups.owner, repo: groups.repo, view, segments };
+  return {
+    owner: groups.owner,
+    repo: groups.repo,
+    view,
+    segments,
+  };
 };
+
+export const encodePath = (path: string) =>
+  path.split("/").map(encodeURIComponent).join("/");
+
+// The same frontend whatever ref it was sent from: GitHub names ignore case, paths don't.
+export const sourceKey = (owner: string, repo: string, path: string) =>
+  `${owner}/${repo}`.toLowerCase() + (path ? `/${path}` : "");
 
 export const githubLink = z
   .string()

@@ -162,6 +162,14 @@ export const listingRemovedAt = (slug: string) =>
         | undefined
   )?.removed_at ?? null;
 
+export const installCount = (slug: string) =>
+  withDb(
+    (db) =>
+      db.prepare("select installs from frontend where slug = ?").get(slug) as
+        | { installs: number }
+        | undefined
+  )?.installs;
+
 /** Catalog listings the feed shows, leaving out the suite's own fixtures. */
 export const catalogListings = () =>
   withDb(

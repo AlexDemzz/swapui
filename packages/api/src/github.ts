@@ -7,6 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { GithubLink } from "./submission-input";
+import { encodePath } from "./submission-input";
 import {
   PATCH_FILE,
   describeIssues,
@@ -25,6 +26,7 @@ const NOT_A_FRONTEND =
   "This link doesn't hold a T3 Code frontend. Link a branch of your fork of pingdotgg/t3code, a .patch or .diff file, or a folder that contains one. Mods that ship their own installer or background service aren't supported yet.";
 
 const repoSchema = z.object({
+  owner: z.object({ id: z.number() }),
   default_branch: z.string(),
   description: z.string().nullable(),
   private: z.boolean(),
@@ -33,8 +35,6 @@ const repoSchema = z.object({
 });
 
 const commitSchema = z.object({ sha: z.string() });
-
-const userSchema = z.object({ id: z.number() });
 
 const compareSchema = z.object({
   ahead_by: z.number(),
@@ -53,10 +53,27 @@ const fail: (message: string) => never = (message) => {
   throw new TRPCError({ code: "BAD_REQUEST", message });
 };
 
-const request = async (url: string, accept: string) => {
-  const response = await fetch(url, {
-    headers: { accept, "user-agent": "swapui-checker" },
-  });
+export interface GithubAccess {
+  /** Sent on every GitHub call and used to dispatch captures. Empty: anonymous reads (60 an hour per IP) and captures stay queued. */
+  token: string;
+  /** The repository whose capture.yml workflow builds covers. */
+  captureRepo: string;
+}
+
+interface Github {
+  link: GithubLink;
+  token: string;
+}
+
+const request = async (url: string, accept: string, token: string) => {
+  const headers: Record<string, string> = {
+    accept,
+    "user-agent": "swapui-checker",
+  };
+  if (token) {
+    headers.authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(url, { headers });
   if (MISSING_STATUSES.has(response.status)) {
     return null;
   }
@@ -69,10 +86,15 @@ const request = async (url: string, accept: string) => {
   return response;
 };
 
-const api = async <T extends z.ZodType>(path: string, schema: T) => {
+const api = async <T extends z.ZodType>(
+  token: string,
+  path: string,
+  schema: T
+) => {
   const response = await request(
     `https://api.github.com${path}`,
-    "application/vnd.github+json"
+    "application/vnd.github+json",
+    token
   );
   if (!response) {
     return null;
@@ -87,17 +109,23 @@ const api = async <T extends z.ZodType>(path: string, schema: T) => {
   return parsed.data as z.infer<T>;
 };
 
-const rawFile = async (link: GithubLink, commit: string, path: string) => {
+const rawFile = async (
+  { link, token }: Github,
+  commit: string,
+  path: string
+) => {
   const response = await request(
-    `https://raw.githubusercontent.com/${link.owner}/${link.repo}/${commit}/${path}`,
-    "text/plain"
+    `https://raw.githubusercontent.com/${link.owner}/${link.repo}/${commit}/${encodePath(path)}`,
+    "text/plain",
+    token
   );
   return response ? response.text() : null;
 };
 
-const resolveRef = async (link: GithubLink, defaultBranch: string) => {
+const resolveRef = async ({ link, token }: Github, defaultBranch: string) => {
   if (link.view === "repo") {
     const head = await api(
+      token,
       `/repos/${link.owner}/${link.repo}/commits/${encodeURIComponent(defaultBranch)}`,
       commitSchema
     );
@@ -111,6 +139,7 @@ const resolveRef = async (link: GithubLink, defaultBranch: string) => {
   const heads = await Promise.all(
     sizes.map((size) =>
       api(
+        token,
         `/repos/${link.owner}/${link.repo}/commits/${encodeURIComponent(link.segments.slice(0, size).join("/"))}`,
         commitSchema
       )
@@ -134,8 +163,8 @@ const validateFiles = (files: string[]) => {
   return parsed.success ? parsed.data : fail(describeIssues(parsed.error));
 };
 
-const readPatch = async (link: GithubLink, commit: string, path: string) => {
-  const text = await rawFile(link, commit, path);
+const readPatch = async (github: Github, commit: string, path: string) => {
+  const text = await rawFile(github, commit, path);
   if (text === null) {
     fail(`${path} couldn't be read.`);
   }
@@ -146,11 +175,11 @@ const readPatch = async (link: GithubLink, commit: string, path: string) => {
 };
 
 const readManifest = async (
-  link: GithubLink,
+  github: Github,
   commit: string,
   path: string
 ): Promise<FrontendManifest> => {
-  const text = (await rawFile(link, commit, path)) ?? "";
+  const text = (await rawFile(github, commit, path)) ?? "";
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -163,14 +192,12 @@ const readManifest = async (
     : fail(`frontend.json: ${describeIssues(parsed.error)}`);
 };
 
-const folderFrontend = async (
-  link: GithubLink,
-  commit: string,
-  path: string
-) => {
+const folderFrontend = async (github: Github, commit: string, path: string) => {
+  const { link, token } = github;
   const list = async (folder: string) =>
     (await api(
-      `/repos/${link.owner}/${link.repo}/contents/${folder}?ref=${commit}`,
+      token,
+      `/repos/${link.owner}/${link.repo}/contents/${encodePath(folder)}?ref=${commit}`,
       contentsSchema
     )) ?? [];
   const entries = await list(path);
@@ -183,27 +210,32 @@ const folderFrontend = async (
   ];
   const patches = candidates
     .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
-    .map((entry) => entry.path)
-    .slice(0, MAX_PATCHES);
+    .map((entry) => entry.path);
   if (patches.length === 0) {
     fail(NOT_A_FRONTEND);
   }
+  if (patches.length > MAX_PATCHES) {
+    fail(
+      `That folder holds ${patches.length} patch files. A frontend can have up to ${MAX_PATCHES}: merge some of them.`
+    );
+  }
   const read = await Promise.all(
-    patches.map((patch) => readPatch(link, commit, patch))
+    patches.map((patch) => readPatch(github, commit, patch))
   );
   const files = new Set(read.flat());
   const manifestEntry = entries.find(
     (entry) => entry.type === "file" && entry.name === "frontend.json"
   );
   const manifest = manifestEntry
-    ? await readManifest(link, commit, manifestEntry.path)
+    ? await readManifest(github, commit, manifestEntry.path)
     : null;
   return { patches, files: [...files], manifest };
 };
 
-const forkBranchFrontend = async (link: GithubLink, ref: string) => {
+const forkBranchFrontend = async ({ link, token }: Github, ref: string) => {
   const head = `${link.owner}:${link.repo}:${encodeURIComponent(ref)}`;
   const compare = await api(
+    token,
     `/repos/${UPSTREAM}/compare/main...${head}`,
     compareSchema
   );
@@ -221,16 +253,16 @@ interface Found {
 }
 
 const findFrontend = async (
-  link: GithubLink,
+  github: Github,
   resolved: { ref: string; commit: string; path: string },
   isFork: boolean
 ): Promise<Found> => {
   const { ref, commit, path } = resolved;
-  if (link.view === "blob") {
+  if (github.link.view === "blob") {
     if (!PATCH_FILE.test(path)) {
       fail(NOT_A_FRONTEND);
     }
-    const files = await readPatch(link, commit, path);
+    const files = await readPatch(github, commit, path);
     return {
       source: "patch",
       patches: [path],
@@ -238,8 +270,8 @@ const findFrontend = async (
       manifest: null,
     };
   }
-  if (isFork && (path === "" || path.startsWith(WEB_PREFIX))) {
-    const files = await forkBranchFrontend(link, ref);
+  if (isFork && (path === "" || `${path}/`.startsWith(WEB_PREFIX))) {
+    const files = await forkBranchFrontend(github, ref);
     return {
       source: "fork-branch",
       patches: [],
@@ -247,31 +279,35 @@ const findFrontend = async (
       manifest: null,
     };
   }
-  return { source: "folder", ...(await folderFrontend(link, commit, path)) };
+  return { source: "folder", ...(await folderFrontend(github, commit, path)) };
 };
 
-export const repoDescription = async (owner: string, repo: string) => {
-  const found = await api(`/repos/${owner}/${repo}`, repoSchema);
+export const repoDescription = async (
+  token: string,
+  owner: string,
+  repo: string
+) => {
+  const found = await api(token, `/repos/${owner}/${repo}`, repoSchema);
   return found?.description?.trim() || null;
 };
 
-export const githubUserId = async (login: string) => {
-  const found = await api(`/users/${login}`, userSchema);
-  return found ? String(found.id) : null;
-};
-
-export const checkSource = async (link: GithubLink) => {
-  const repo = await api(`/repos/${link.owner}/${link.repo}`, repoSchema);
+export const checkSource = async (link: GithubLink, token: string) => {
+  const github = { link, token };
+  const repo = await api(
+    token,
+    `/repos/${link.owner}/${link.repo}`,
+    repoSchema
+  );
   if (!repo || repo.private) {
     fail("That repository doesn't exist or isn't public.");
   }
-  const resolved = await resolveRef(link, repo.default_branch);
+  const resolved = await resolveRef(github, repo.default_branch);
   if (!resolved) {
     fail("That branch, tag or commit wasn't found in the repository.");
   }
   const forkOf = repo.source?.full_name ?? repo.parent?.full_name ?? null;
   const found = await findFrontend(
-    link,
+    github,
     resolved,
     forkOf?.toLowerCase() === UPSTREAM
   );
@@ -280,6 +316,7 @@ export const checkSource = async (link: GithubLink) => {
   const check: SubmissionCheck = {
     source: found.source,
     commit,
+    ownerId: String(repo.owner.id),
     forkOf,
     patches: found.patches,
     files: found.files,

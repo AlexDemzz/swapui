@@ -1,48 +1,125 @@
-import { submission } from "@swapui/db/schema/catalog";
+import type { Database } from "@swapui/db";
+import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
-  assertCaptureBudget,
   captureUsageToday,
-  countCapture,
+  refundCapture,
+  reserveCapture,
   startCaptures,
 } from "../capture";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
+import type { GithubLink } from "../submission-input";
 import {
   MAX_IN_REVIEW,
+  encodePath,
   parseGithubLink,
+  sourceKey,
   submitInput,
 } from "../submission-input";
 
+const inReviewCount = async (db: Database, userId: string) => {
+  const [pending] = await db
+    .select({ inReview: count() })
+    .from(submission)
+    .where(
+      and(eq(submission.userId, userId), eq(submission.status, "in-review"))
+    );
+  return pending?.inReview ?? 0;
+};
+
+const conflict = (message: string) =>
+  new TRPCError({ code: "CONFLICT", message });
+
+// One listing per source: a removed listing stays taken, so its author can't relist it under a new slug.
+const assertNewSource = async (
+  db: Database,
+  owner: string,
+  repo: string,
+  path: string
+) => {
+  const key = sourceKey(owner, repo, path);
+  const [[listed], [inReview]] = await Promise.all([
+    db
+      .select({ slug: frontend.slug })
+      .from(frontend)
+      .where(eq(frontend.sourceKey, key))
+      .limit(1),
+    db
+      .select({ id: submission.id })
+      .from(submission)
+      .where(
+        and(
+          eq(submission.status, "in-review"),
+          eq(sql`lower(${submission.owner})`, owner.toLowerCase()),
+          eq(sql`lower(${submission.repo})`, repo.toLowerCase()),
+          eq(submission.path, path)
+        )
+      )
+      .limit(1),
+  ]);
+  if (listed) {
+    throw conflict("This frontend is already on swapui.");
+  }
+  if (inReview) {
+    throw conflict("This frontend already has a preview in progress.");
+  }
+};
+
+const createSubmission = async (
+  db: Database,
+  token: string,
+  userId: string,
+  link: GithubLink
+) => {
+  const { check, ref, path, title } = await checkSource(link, token);
+  await assertNewSource(db, link.owner, link.repo, path);
+  const view = link.view === "blob" ? "blob" : "tree";
+  const location = encodePath(path ? `${ref}/${path}` : ref);
+  const [created] = await db
+    .insert(submission)
+    .values({
+      id: crypto.randomUUID(),
+      userId,
+      owner: link.owner,
+      repo: link.repo,
+      ref,
+      path,
+      sourceUrl: `https://github.com/${link.owner}/${link.repo}/${view}/${location}`,
+      title,
+      check,
+    })
+    .returning();
+  return created;
+};
+
 export const submissionRouter = router({
-  mine: protectedProcedure.query(({ ctx }) =>
-    ctx.db
+  mine: protectedProcedure.query(async ({ ctx }) => {
+    await startCaptures(ctx.db, ctx.github);
+    return ctx.db
       .select()
       .from(submission)
       .where(eq(submission.userId, ctx.session.user.id))
-      .orderBy(desc(submission.createdAt))
-  ),
+      .orderBy(desc(submission.createdAt));
+  }),
 
   allowance: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const [[pending], usage] = await Promise.all([
-      ctx.db
-        .select({ inReview: count() })
-        .from(submission)
-        .where(
-          and(eq(submission.userId, userId), eq(submission.status, "in-review"))
-        ),
+    await startCaptures(ctx.db, ctx.github);
+    const [inProgress, usage] = await Promise.all([
+      inReviewCount(ctx.db, userId),
       captureUsageToday(ctx.db, userId),
     ]);
-    return { sentToday: usage.mine, inProgress: pending?.inReview ?? 0 };
+    return { sentToday: usage.mine, inProgress };
   }),
 
   byId: protectedProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {
+      await startCaptures(ctx.db, ctx.github);
       const [row] = await ctx.db
         .select()
         .from(submission)
@@ -65,21 +142,6 @@ export const submissionRouter = router({
     .input(submitInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const [pending] = await ctx.db
-        .select({ inReview: count() })
-        .from(submission)
-        .where(
-          and(eq(submission.userId, userId), eq(submission.status, "in-review"))
-        );
-      if ((pending?.inReview ?? 0) >= MAX_IN_REVIEW) {
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`,
-        });
-      }
-
-      await assertCaptureBudget(ctx.db, userId);
-
       const link = parseGithubLink(input.url);
       if (!link) {
         throw new TRPCError({
@@ -87,44 +149,25 @@ export const submissionRouter = router({
           message: "That isn't a GitHub link.",
         });
       }
-      const { check, ref, path, title } = await checkSource(link);
-      const sourceUrl = `https://github.com/${link.owner}/${link.repo}/tree/${ref}${path ? `/${path}` : ""}`;
-
-      const [duplicate] = await ctx.db
-        .select({ id: submission.id })
-        .from(submission)
-        .where(
-          and(
-            eq(submission.userId, userId),
-            eq(submission.sourceUrl, sourceUrl),
-            eq(submission.status, "in-review")
-          )
-        );
-      if (duplicate) {
+      await startCaptures(ctx.db, ctx.github);
+      if ((await inReviewCount(ctx.db, userId)) >= MAX_IN_REVIEW) {
         throw new TRPCError({
-          code: "CONFLICT",
-          message: "This frontend already has a preview in progress.",
+          code: "TOO_MANY_REQUESTS",
+          message: `You have ${MAX_IN_REVIEW} previews in progress. Send another once one of them is ready.`,
         });
       }
 
-      const [[created]] = await ctx.db.batch([
-        ctx.db
-          .insert(submission)
-          .values({
-            id: crypto.randomUUID(),
-            userId,
-            owner: link.owner,
-            repo: link.repo,
-            ref,
-            path,
-            sourceUrl,
-            title,
-            check,
-          })
-          .returning(),
-        countCapture(ctx.db, userId),
-      ]);
-      await startCaptures(ctx.db, ctx.capture);
+      const reservation = await reserveCapture(ctx.db, userId);
+      const created = await createSubmission(
+        ctx.db,
+        ctx.github.token,
+        userId,
+        link
+      ).catch(async (error: unknown) => {
+        await refundCapture(ctx.db, reservation);
+        throw error;
+      });
+      await startCaptures(ctx.db, ctx.github);
       return created;
     }),
 });

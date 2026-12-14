@@ -2,23 +2,30 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import Loader from "@/components/loader";
-import { buildActions, parseSpec } from "@/lib/build";
+import { BuildStudio } from "@/components/build-studio";
+import { buildActions, parseSpec, resolveBuild } from "@/lib/build";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
+// The server renders the shared build, so the command is in the first paint; the browser then keeps it and moves to /build.
 const SharedBuild = () => {
   const { spec } = Route.useParams();
   const navigate = Route.useNavigate();
   const trpc = useTRPC();
   const { data: items } = useSuspenseQuery(trpc.frontend.list.queryOptions());
+  const shared = parseSpec(spec, items);
 
   useEffect(() => {
     buildActions.replace(parseSpec(spec, items));
     navigate({ to: "/build", replace: true });
   }, [spec, items, navigate]);
 
-  return <Loader />;
+  return (
+    <BuildStudio
+      build={{ items, ...resolveBuild(shared, items) }}
+      onSelectStep={(step) => navigate({ to: "/build", search: { step } })}
+    />
+  );
 };
 
 export const Route = createFileRoute("/build/$spec")({
