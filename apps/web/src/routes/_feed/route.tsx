@@ -1,5 +1,14 @@
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { Button } from "@swapui/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@swapui/ui/components/dropdown-menu";
 import {
   Empty,
   EmptyContent,
@@ -22,10 +31,12 @@ import {
   areasIn,
   feedKindOf,
   feedSearchSchema,
+  feedSorts,
   filterFrontends,
   labelFor,
+  sortFrontends,
 } from "@/lib/frontends";
-import type { FeedKind } from "@/lib/frontends";
+import type { FeedKind, FeedSort } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
 const ALL = "all";
@@ -35,6 +46,45 @@ const kindOptions: { value: FeedKind | typeof ALL; label: string }[] = [
   { value: "theme", label: "Themes" },
   { value: "component", label: "Components" },
 ];
+
+const sortLabels: Record<FeedSort, string> = {
+  popular: "Popular",
+  newest: "Newest",
+};
+
+const SortMenu = ({
+  sort,
+  onSortChange,
+}: {
+  sort: FeedSort;
+  onSortChange: (sort: FeedSort) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      render={<Button variant="outline" shape="pill" size="header" />}
+    >
+      <span className="sr-only">Sort by </span>
+      {sortLabels[sort]}
+      <HugeiconsIcon
+        icon={ArrowDown01Icon}
+        strokeWidth={2}
+        data-icon="inline-end"
+      />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuRadioGroup
+        value={sort}
+        onValueChange={(next) => onSortChange(next as FeedSort)}
+      >
+        {feedSorts.map((option) => (
+          <DropdownMenuRadioItem key={option} value={option}>
+            {sortLabels[option]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
 
 const FeedLayout = () => {
   const trpc = useTRPC();
@@ -53,7 +103,7 @@ const FeedLayout = () => {
     }
   }
 
-  const visible = filterFrontends(items, search);
+  const visible = sortFrontends(filterFrontends(items, search), search.sort);
   const counts = {
     all: items.length,
     theme: items.filter((item) => feedKindOf(item) === "theme").length,
@@ -119,11 +169,25 @@ const FeedLayout = () => {
             </TabsList>
           </Tabs>
         </div>
-        <FeedSearch
-          query={query}
-          onQueryChange={setQuery}
-          className="w-full sm:ms-auto sm:w-64"
-        />
+        <div className="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
+          <FeedSearch
+            query={query}
+            onQueryChange={setQuery}
+            className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+          />
+          <SortMenu
+            sort={search.sort ?? "popular"}
+            onSortChange={(sort) => {
+              navigate({
+                search: (prev) => ({
+                  ...prev,
+                  sort: sort === "popular" ? undefined : sort,
+                }),
+                resetScroll: false,
+              });
+            }}
+          />
+        </div>
       </div>
       <div className="flex flex-col gap-3 pt-3 pb-6">
         {/* Areas only describe components, so they sit as a second tier under "Components". */}

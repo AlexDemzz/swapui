@@ -16,8 +16,13 @@ export const SITE_TAGLINE = "Custom frontends for T3 Code";
 export const feedKinds = ["theme", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
 
+// Popular comes first and is the default, so it stays out of the URL.
+export const feedSorts = ["popular", "newest"] as const;
+export type FeedSort = (typeof feedSorts)[number];
+
 export const feedSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
+  sort: z.enum(feedSorts).optional().catch(undefined),
   kind: z.enum(feedKinds).optional().catch(undefined),
   area: z.enum(frontendAreas).optional().catch(undefined),
 });
@@ -68,6 +73,10 @@ export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
       (!search.kind || feedKindOf(item) === search.kind) &&
       (!search.area || item.area === search.area)
   );
+
+// The list arrives newest first, and a stable sort keeps that order between equal counts.
+export const sortFrontends = (items: Frontend[], sort: FeedSort | undefined) =>
+  sort === "newest" ? items : items.toSorted((a, b) => b.installs - a.installs);
 
 export const areasIn = (items: Frontend[]) =>
   frontendAreas.filter((area) => items.some((item) => item.area === area));
