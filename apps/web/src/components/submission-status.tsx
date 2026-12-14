@@ -128,7 +128,11 @@ const previewText = (item: SubmissionState, phase: CapturePhase) => {
   if (phase === "queued") {
     return `${QUEUED_CAPTION}. It starts as soon as one frees up.`;
   }
-  return "We build your frontend, open it on a demo workspace and capture the screens it changes.";
+  if (phase === "done") {
+    return "Ready.";
+  }
+  // Successful captures take 5 to 7 minutes, rarely more.
+  return "Usually ready in about 7 minutes.";
 };
 
 const ListingText = ({ item }: { item: SubmissionState }) => {
