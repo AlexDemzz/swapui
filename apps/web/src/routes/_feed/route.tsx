@@ -28,6 +28,7 @@ import { useEffect, useState } from "react";
 import { FeedSearch } from "@/components/feed-search";
 import { FrontendCard } from "@/components/frontend-card";
 import {
+  SITE_TAGLINE,
   areasIn,
   feedKindOf,
   feedSearchSchema,
@@ -146,7 +147,7 @@ const FeedLayout = () => {
         data-sticky-filters
         className="header-glass sticky top-(--header-height) z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:-mx-5 sm:px-5"
       >
-        <h1 className="sr-only">Explore</h1>
+        <h1 className="sr-only">{SITE_TAGLINE}</h1>
         {/* On a phone the tabs get their own row; past its width they scroll instead of clipping. */}
         <div className="scrollbar-none max-sm:-mx-4 max-sm:-my-1 max-sm:max-w-[calc(100%+2rem)] max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1">
           <Tabs
@@ -225,9 +226,12 @@ const FeedLayout = () => {
       </div>
       {visible.length > 0 ? (
         <section
-          aria-label="Themes and components"
+          aria-labelledby="catalog-heading"
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
         >
+          <h2 id="catalog-heading" className="sr-only">
+            Themes and components
+          </h2>
           {visible.map((item, index) => (
             <FrontendCard key={item.slug} item={item} eager={index < 6} />
           ))}

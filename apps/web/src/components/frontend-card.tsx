@@ -12,7 +12,6 @@ import {
 } from "@/lib/cover-transition";
 import { avatarUrl } from "@/lib/frontends";
 import type { Frontend } from "@/lib/frontends";
-import { isTheme } from "@/lib/mix";
 
 import { CoverFrame } from "./cover-frame";
 
@@ -66,22 +65,24 @@ export const FrontendCard = ({
       >
         <FrontendCover item={item} eager={eager} />
       </div>
-      <div className="flex items-center gap-2.5 px-2 py-2.5">
+      <div className="flex items-start gap-2.5 px-2 py-2.5">
         <AuthorAvatar item={item} size="sm" />
-        <h3 className="min-w-0 flex-1 truncate text-sm font-normal">
-          <Link
-            to="/f/$slug"
-            params={{ slug: item.slug }}
-            viewTransition
-            onClick={() => markCoverTransition(item.slug)}
-            className="outline-none after:absolute after:inset-0"
-          >
-            {item.title}
-          </Link>
-        </h3>
-        <span className="text-muted-foreground shrink-0 text-xs">
-          {isTheme(item) ? "Theme" : "Component"}
-        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h3 className="truncate text-sm font-normal">
+            <Link
+              to="/f/$slug"
+              params={{ slug: item.slug }}
+              viewTransition
+              onClick={() => markCoverTransition(item.slug)}
+              className="outline-none after:absolute after:inset-0"
+            >
+              {item.title}
+            </Link>
+          </h3>
+          <p className="text-muted-foreground line-clamp-1 text-xs/relaxed">
+            {item.description}
+          </p>
+        </div>
       </div>
     </article>
   );

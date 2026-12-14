@@ -37,7 +37,7 @@ test("the feed shows the catalog with generated covers", async ({
       browser.evaluate(() => {
         const covers = [
           ...document.querySelectorAll<HTMLImageElement>(
-            'section[aria-label="Themes and components"] img[alt^="Preview of"]'
+            'section[aria-labelledby="catalog-heading"] img[alt^="Preview of"]'
           ),
         ];
         return covers
@@ -67,7 +67,6 @@ test("the kind tabs filter the feed and drive ?kind=", async ({
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeHidden();
-  await expect(feed.getByText("Component", { exact: true })).toHaveCount(0);
 
   await screen.getByRole("tab", /^Components/u).tap();
   await expect(browser).toHaveURL("/?kind=component");
@@ -75,7 +74,6 @@ test("the kind tabs filter the feed and drive ?kind=", async ({
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeVisible();
-  await expect(feed.getByText("Theme", { exact: true })).toHaveCount(0);
 
   await screen.getByRole("tab", /^All/u).tap();
   await expect(browser).toHaveURL("/");
@@ -215,7 +213,7 @@ const cardTitles = (browser: { evaluate: <T>(run: () => T) => Promise<T> }) =>
   browser.evaluate(() =>
     [
       ...document.querySelectorAll(
-        'section[aria-label="Themes and components"] article h3'
+        'section[aria-labelledby="catalog-heading"] article h3'
       ),
     ].map((title) => title.textContent)
   );

@@ -187,9 +187,9 @@ const OptionCard = ({
         eager={eager}
       />
     </span>
-    <span className="flex items-center gap-3 px-2 py-2.5">
+    <span className="flex items-start gap-3 px-2 py-2.5">
       {avatar}
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{title}</span>
         {note}
       </span>
@@ -233,7 +233,7 @@ export const PickStep = ({
   if (!theme && shown.length === 0) {
     return available ? (
       <Empty className="min-h-[50vh]">
-        <h1 className="sr-only">{step.label}</h1>
+        <h2 className="sr-only">{step.label}</h2>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
@@ -248,7 +248,7 @@ export const PickStep = ({
   }
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="sr-only">{step.label}</h1>
+      <h2 className="sr-only">{step.label}</h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {theme ? (
           <OptionCard
@@ -273,8 +273,8 @@ export const PickStep = ({
               selected={selected}
               avatar={<AuthorAvatar item={item} size="sm" />}
               note={
-                <span className="text-muted-foreground truncate text-xs">
-                  @{item.authorHandle}
+                <span className="text-muted-foreground line-clamp-1 text-xs/relaxed">
+                  {item.description}
                 </span>
               }
               onToggle={() =>
@@ -313,6 +313,7 @@ export const BuildStudio = ({
         onSelect={onSelectStep}
       />
       <section className="min-w-0 flex-1">
+        <h1 className="sr-only">Build your T3 Code</h1>
         <PickStep step={current} build={build} />
       </section>
     </main>

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { BuildStudio } from "@/components/build-studio";
 import { buildActions, parseSpec, resolveBuild } from "@/lib/build";
+import { buildSteps } from "@/lib/build-steps";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
@@ -29,10 +30,21 @@ const SharedBuild = () => {
 };
 
 export const Route = createFileRoute("/build/$spec")({
-  loader: ({ context }) =>
-    context.queryClient.ensureQueryData(
+  loader: async ({ context, params }) => {
+    const items = await context.queryClient.ensureQueryData(
       context.trpc.frontend.list.queryOptions()
-    ),
+    );
+    const [first] = buildSteps(items);
+    if (first) {
+      const { all } = resolveBuild(parseSpec(params.spec, items), items);
+      await context.queryClient.ensureQueryData(
+        context.trpc.frontend.available.queryOptions({
+          step: first.id,
+          picks: all.map((item) => item.slug),
+        })
+      );
+    }
+  },
   head: () => ({ meta: [{ title: `Shared build · ${SITE_NAME}` }] }),
   component: SharedBuild,
 });

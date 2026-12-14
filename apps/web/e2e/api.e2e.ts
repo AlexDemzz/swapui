@@ -187,6 +187,33 @@ test("unknown pages and listings answer 404", async ({ request }) => {
   expect(responses.map((response) => response.status)).toEqual([404, 404, 404]);
 });
 
+const MARKDOWN = { headers: { accept: "text/markdown" } };
+
+test("agents that ask for Markdown get it, and browsers keep HTML", async ({
+  request,
+}) => {
+  const home = await request.get("/", MARKDOWN);
+  expect(home).toBeOK();
+  expect(home.headers["content-type"]).toBe("text/markdown; charset=utf-8");
+  expect(home.headers.vary).toContain("Accept");
+  expect(await home.text()).toContain("## When to use swapUI");
+
+  const listing = await request.get("/f/quiet", MARKDOWN);
+  expect(listing).toBeOK();
+  expect(await listing.text()).toContain("npx swapui add quiet");
+
+  const missing = await request.get("/no-such-page", MARKDOWN);
+  expect(missing.status).toBe(404);
+  expect(missing.headers["content-type"]).toBe("text/markdown; charset=utf-8");
+  expect(await missing.text()).toContain("/llms.txt");
+
+  const browser = await request.get("/", {
+    headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+  });
+  expect(browser.headers["content-type"]).toBe("text/html; charset=utf-8");
+  expect(browser.headers.vary).toContain("Accept");
+});
+
 // The smallest valid PNG: one transparent pixel.
 const PNG_PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
