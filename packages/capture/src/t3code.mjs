@@ -171,7 +171,7 @@ const touchedPaths = (dir, file) => [
 ];
 
 // Swapui checks this on submission; it's checked again here, before any submitted code runs.
-// The lowercase compare matters on macOS, whose file system ignores case.
+// The lowercase compare matters on macOS, where frontends install and file names ignore case.
 const assertFrontendOnly = (dir, file, name) => {
   const forbidden = touchedPaths(dir, file).find((touched) =>
     FORBIDDEN_PREFIXES.some((prefix) =>

@@ -73,7 +73,9 @@ jobs:
   capture:
     needs: prepare
     if: needs.prepare.outputs.plan != ''
-    runs-on: macos-15
+    # Linux: GitHub's hosted Macs are often unavailable, and stock and listing are captured
+    # side by side on the same machine, so the OS doesn't bias the diff.
+    runs-on: ubuntu-latest
     # Mirrors CAPTURE_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
     timeout-minutes: 25
     steps:

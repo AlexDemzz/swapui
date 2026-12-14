@@ -4,7 +4,7 @@ const MINUTE_MS = 60_000;
 const PREPARE_JOB_TIMEOUT_MINUTES = 3;
 const CAPTURE_JOB_TIMEOUT_MINUTES = 25;
 const PUBLISH_JOB_TIMEOUT_MINUTES = 3;
-// A macOS runner isn't always free at once.
+// A runner isn't always free at once.
 const RUNNER_WAIT_MINUTES = 5;
 export const CAPTURE_STALE_AFTER_MS =
   (PREPARE_JOB_TIMEOUT_MINUTES +

@@ -43,7 +43,7 @@ export const t3FrontendFiles = z
       });
       return;
     }
-    // Captures run on macOS, whose file system ignores case.
+    // Frontends install on macOS, whose file system ignores case.
     const forbidden = files.filter((file) =>
       FORBIDDEN_PREFIXES.some((prefix) => file.toLowerCase().startsWith(prefix))
     );

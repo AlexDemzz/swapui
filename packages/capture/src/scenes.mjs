@@ -42,8 +42,8 @@ const REGIONS = [
   ["composer", '[data-slot="composer-shell"]'],
   ["sidebar", '[data-slot="sidebar"]'],
 ];
-// T3 Code's shortcuts use Cmd on a Mac and Ctrl elsewhere.
-const MOD = process.platform === "darwin" ? "Meta" : "Control";
+// The page always believes it runs on a Mac (see start), so its shortcuts take Cmd.
+const MOD = "Meta";
 const PAIRING_WAIT_MS = "6000";
 const OPEN_WAIT_MS = "4500";
 const SETTLE_WAIT_MS = "2000";
@@ -56,7 +56,8 @@ export const sceneDriver = (ab) => {
     JSON.parse(lastLine(ab("--json", "eval", script))).data.result;
 
   // Every capture sees the same clock (relative times like "1h" stay put), no blinking caret and
-  // no motion.
+  // no motion. The page is told it runs on a Mac, where T3 Code is used, so covers show Mac
+  // shortcuts whatever machine captures them.
   const start = ({ base, token, stableScript, frozenAt }) => {
     writeFileSync(
       stableScript,
@@ -68,6 +69,7 @@ export const sceneDriver = (ab) => {
     static now() { return frozen; }
   }
   globalThis.Date = FrozenDate;
+  Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" });
   const style = document.createElement("style");
   style.textContent = "*,*::before,*::after{caret-color:transparent!important}";
   document.documentElement.append(style);

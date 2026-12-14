@@ -21,7 +21,7 @@ V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are 
 
 1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. Once the server has read the link, the form asks for the listing's title and description, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit both until the submission is listed.
 2. **Validate.** The server reads the change from GitHub and accepts it only if it touches `apps/web` and leaves `apps/server` and `apps/desktop` alone.
-3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions macOS runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images. The caps live in `packages/api/src/capture-limits.ts`: 2 captures running at once, 3 per user and 20 in total per UTC day, 25 minutes per job, 10 MB per cover.
+3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions Linux runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images. The caps live in `packages/api/src/capture-limits.ts`: 2 captures running at once, 3 per user and 20 in total per UTC day, 25 minutes per job, 10 MB per cover.
 4. **Store.** The runner posts the PNG back to `/api/capture/<id>`, authenticated with `CAPTURE_TOKEN`. The server stores it in the `COVERS` R2 bucket and serves it at `/covers/<id>.png`.
 5. **Publish.** A successful capture publishes the listing right away. A failure or a timeout marks the submission failed with its reason, shown at `/submissions`.
 6. **Follow the source.** A listing tracks its branch or patches. Installs and an hourly workflow (`.github/workflows/refresh.yml` → `/api/refresh`) ask GitHub for the source's head commit at most every 10 minutes; only a new head runs the submission checks again, and a passing one that changes what installs becomes the listing's commit. Anything else keeps the last good one. The refresh then recaptures listings whose cover shows an older commit, one at a time per listing, once per commit, up to 6 a day.
@@ -103,7 +103,7 @@ apps/web          TanStack Start app on a Cloudflare Worker: pages, tRPC, instal
 packages/api      tRPC routers, submission checks, install plans, capture limits
 packages/auth     Better Auth with GitHub and X
 packages/db       Drizzle schema and D1 migrations, including the launch catalog
-packages/capture  Builds a submission and captures its cover on the macOS runner
+packages/capture  Builds a submission and captures its cover on the Linux runner
 packages/cli      The swapui CLI
 packages/infra    Alchemy stack
 packages/ui       Shared shadcn/ui components and styles
