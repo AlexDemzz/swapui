@@ -43,6 +43,7 @@ import {
   securityChecks,
 } from "@/lib/security";
 
+import { DetailPage, DetailPageBody, DetailPageMedia } from "./detail-page";
 import { AuthorAvatar, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
 import { CheckBadge } from "./security-checks";
@@ -247,8 +248,8 @@ const Facts = ({ item }: { item: Frontend }) => (
 );
 
 export const FrontendPage = ({ item }: { item: Frontend }) => (
-  <main className="max-w-page mx-auto grid w-full flex-1 gap-8 px-4 pt-6 pb-28 sm:px-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
-    <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-22 lg:self-start">
+  <DetailPage>
+    <DetailPageMedia>
       <Crumbs item={item} />
       <div
         data-vt-cover=""
@@ -257,11 +258,11 @@ export const FrontendPage = ({ item }: { item: Frontend }) => (
       >
         <FrontendCover item={item} eager />
       </div>
-    </div>
-    <div className="flex flex-col gap-8 lg:pt-11">
+    </DetailPageMedia>
+    <DetailPageBody>
       <Identity item={item} />
       <Install item={item} />
       <Facts item={item} />
-    </div>
-  </main>
+    </DetailPageBody>
+  </DetailPage>
 );

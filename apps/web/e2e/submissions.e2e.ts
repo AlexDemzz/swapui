@@ -43,7 +43,9 @@ test("the submissions list shows each state", async ({
   await expect(browser).toHaveURL(
     `/submissions/${seeded.queued.id}?status=in-review`
   );
-  await expect(screen.getByRole("dialog", seeded.queued.title)).toBeVisible();
+  await expect(
+    screen.getByRole("heading", seeded.queued.title, { level: 1 })
+  ).toBeVisible();
 });
 
 test("a queued submission says it waits for a preview slot", async ({
@@ -53,17 +55,19 @@ test("a queued submission says it waits for a preview slot", async ({
 }) => {
   const { queued } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${queued.id}`);
-  const dialog = screen.getByRole("dialog", queued.title);
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Waiting for a preview slot");
-  await expect(dialog).toContainText(
+  await expect(
+    screen.getByRole("heading", queued.title, { level: 1 })
+  ).toBeVisible();
+  const page = screen.getByRole("main");
+  await expect(page).toContainText("Waiting for a preview slot");
+  await expect(page).toContainText(
     "Waiting for a preview slot. It starts as soon as one frees up."
   );
-  await expect(dialog).toContainText(
+  await expect(page).toContainText(
     "It goes live as soon as the preview is ready."
   );
-  await expect(dialog.getByRole("link", "See your listing")).toHaveCount(0);
-  await expect(dialog.getByRole("link", "Open on GitHub")).toHaveAttribute(
+  await expect(page.getByRole("link", "See your listing")).toHaveCount(0);
+  await expect(page.getByRole("link", "Open on GitHub")).toHaveAttribute(
     "href",
     "https://github.com/e2e-bot/t3code/tree/my-frontend"
   );
@@ -77,14 +81,17 @@ test("a published submission links to its listing", async ({
 }) => {
   const { published } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${published.id}`);
-  const dialog = screen.getByRole("dialog", published.title);
-  await expect(dialog).toContainText("Listed");
-  await expect(dialog).toContainText("It's live.");
   await expect(
-    dialog.getByRole("img", `Preview of ${published.title}`)
+    screen.getByRole("heading", published.title, { level: 1 })
+  ).toBeVisible();
+  const page = screen.getByRole("main");
+  await expect(page).toContainText("Listed");
+  await expect(page).toContainText("It's live.");
+  await expect(
+    page.getByRole("img", `Preview of ${published.title}`)
   ).toHaveAttribute("src", "/generated/quiet.png");
 
-  const listing = dialog.getByRole("link", "See your listing");
+  const listing = page.getByRole("link", "See your listing");
   await expect(listing).toHaveAttribute("href", "/f/quiet");
   await listing.tap();
   await expect(browser).toHaveURL("/f/quiet");
@@ -100,15 +107,18 @@ test("a failed submission shows the reviewer's note", async ({
 }) => {
   const { failed } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${failed.id}`);
-  const dialog = screen.getByRole("dialog", failed.title);
-  await expect(dialog).toContainText("Preview failed");
-  await expect(dialog).toContainText(
+  await expect(
+    screen.getByRole("heading", failed.title, { level: 1 })
+  ).toBeVisible();
+  const page = screen.getByRole("main");
+  await expect(page).toContainText("Preview failed");
+  await expect(page).toContainText(
     "The build failed: apps/web didn't compile (e2e note)."
   );
-  await expect(dialog).toContainText(
+  await expect(page).toContainText(
     "Fix what stopped the preview, then submit it again."
   );
-  await expect(dialog.getByRole("link", "See your listing")).toHaveCount(0);
+  await expect(page.getByRole("link", "See your listing")).toHaveCount(0);
 });
 
 test("a new account has no submissions", async ({ app, screen, xUser }) => {
@@ -128,7 +138,6 @@ test("an unknown submission shows the not-found page", async ({
 }) => {
   await app.open(`/submissions/no-such-submission-${githubUser.id}`);
   await expect(screen.getByText("This page doesn't exist")).toBeVisible();
-  await expect(screen.getByRole("dialog")).toHaveCount(0);
 });
 
 test("the author edits a submission's title and description before it's listed", async ({
@@ -138,8 +147,9 @@ test("the author edits a submission's title and description before it's listed",
 }) => {
   const { queued } = seedSubmissions(githubUser.id);
   await app.open(`/submissions/${queued.id}`);
-  const dialog = screen.getByRole("dialog", queued.title);
-  await expect(dialog).toBeVisible();
+  await expect(
+    screen.getByRole("heading", queued.title, { level: 1 })
+  ).toBeVisible();
 
   const save = screen.getByRole("button", "Save details");
   await expect(save).toBeDisabled();
@@ -147,6 +157,8 @@ test("the author edits a submission's title and description before it's listed",
   await screen.getByLabel("Description").fill("Says what it changes.");
   await save.tap();
 
-  await expect(screen.getByRole("dialog", "Renamed frontend")).toBeVisible();
+  await expect(
+    screen.getByRole("heading", "Renamed frontend", { level: 1 })
+  ).toBeVisible();
   await expect(save).toBeDisabled();
 });

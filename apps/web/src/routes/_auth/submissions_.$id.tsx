@@ -7,13 +7,15 @@ import {
 } from "@swapui/api/listing-input";
 import type { SubmissionSource } from "@swapui/db/catalog-values";
 import { Badge } from "@swapui/ui/components/badge";
-import { Button } from "@swapui/ui/components/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@swapui/ui/components/dialog";
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@swapui/ui/components/breadcrumb";
+import { Button } from "@swapui/ui/components/button";
 import {
   Field,
   FieldError,
@@ -30,18 +32,28 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, notFound, rootRouteId } from "@tanstack/react-router";
+import {
+  Link,
+  createFileRoute,
+  notFound,
+  rootRouteId,
+} from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
 import type { ReactNode } from "react";
 
 import { CoverFrame } from "@/components/cover-frame";
+import {
+  DetailPage,
+  DetailPageBody,
+  DetailPageMedia,
+} from "@/components/detail-page";
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import {
   SubmissionProgress,
   SubmissionStatusLabel,
   capturePhase,
 } from "@/components/submission-status";
-import { formatDay } from "@/lib/frontends";
+import { SITE_NAME, formatDay } from "@/lib/frontends";
 import type { Submission } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
@@ -198,9 +210,8 @@ const EditDetails = ({ item }: { item: Submission }) => {
   );
 };
 
-const SubmissionOverlay = () => {
+const SubmissionPage = () => {
   const { id } = Route.useParams();
-  const navigate = Route.useNavigate();
   const trpc = useTRPC();
   const { data: item } = useSuspenseQuery(
     trpc.submission.byId.queryOptions(
@@ -216,109 +227,111 @@ const SubmissionOverlay = () => {
   const { check } = item;
 
   return (
-    <Dialog
-      defaultOpen
-      onOpenChange={(open) => {
-        if (!open) {
-          navigate({
-            to: "/submissions",
-            search: (prev) => prev,
-            resetScroll: false,
-          });
-        }
-      }}
-    >
-      <DialogContent variant="media" initialFocus="content">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_20rem] md:items-center md:gap-10">
-          <div className="overflow-hidden rounded-3xl">
-            <CoverFrame
-              state={item.coverState}
-              src={item.coverUrl}
-              alt={`Preview of ${item.title}`}
-              queued={capturePhase(item) === "queued"}
-            />
-          </div>
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Badge variant="secondary" className="w-fit">
-                <SubmissionStatusLabel item={item} />
-              </Badge>
-              <DialogTitle size="lg">{item.title}</DialogTitle>
-              <DialogDescription>
-                {item.owner}/{item.repo} · {item.ref}
-                {item.path ? ` · ${item.path}` : ""} · sent{" "}
-                {formatDay(item.createdAt)}
-              </DialogDescription>
-            </div>
-            <SubmissionProgress item={item} />
-            {item.frontendSlug === null ? <EditDetails item={item} /> : null}
-            <section
-              aria-labelledby="check-title"
-              className="flex flex-col gap-3"
-            >
-              <SectionLabel id="check-title">Security checks</SectionLabel>
-              <ul className="flex flex-col gap-3">
-                <CheckRow name="T3 Code frontend" ok>
-                  {sourceLabels[check.source]}, {check.files.length}{" "}
-                  {check.files.length === 1 ? "file" : "files"} changed at
-                  commit {check.commit.slice(0, 10)}.
-                </CheckRow>
-                <CheckRow name="Server and desktop untouched" ok>
-                  Nothing under apps/server or apps/desktop changes.
-                </CheckRow>
-                <CheckRow
-                  name="Only apps/web"
-                  ok={check.outsideWeb.length === 0}
-                >
-                  {check.outsideWeb.length === 0
-                    ? "Every change sits under apps/web."
-                    : `Also changes ${listFiles(check.outsideWeb)}.`}
-                </CheckRow>
-              </ul>
-            </section>
-            <Button
-              variant="secondary"
-              size="xl"
-              shape="pill"
-              render={
-                <a
-                  href={item.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open on GitHub"
-                />
-              }
-            >
-              <HugeiconsIcon
-                icon={GithubIcon}
-                strokeWidth={2}
-                data-icon="inline-start"
-              />
-              Open on GitHub
-            </Button>
-          </div>
+    <DetailPage>
+      <DetailPageMedia>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link to="/submissions" />}>
+                Submissions
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>{item.title}</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+        <div className="overflow-hidden rounded-3xl">
+          <CoverFrame
+            state={item.coverState}
+            src={item.coverUrl}
+            alt={`Preview of ${item.title}`}
+            eager
+            queued={capturePhase(item) === "queued"}
+          />
         </div>
-      </DialogContent>
-    </Dialog>
+      </DetailPageMedia>
+      <DetailPageBody>
+        <div className="flex flex-col gap-2">
+          <Badge variant="secondary" className="w-fit">
+            <SubmissionStatusLabel item={item} />
+          </Badge>
+          <h1 className="text-2xl font-medium tracking-tight text-balance">
+            {item.title}
+          </h1>
+          <p className="text-muted-foreground text-sm/relaxed break-words">
+            {item.owner}/{item.repo} · {item.ref}
+            {item.path ? ` · ${item.path}` : ""} · sent{" "}
+            {formatDay(item.createdAt)}
+          </p>
+        </div>
+        <SubmissionProgress item={item} />
+        {item.frontendSlug === null ? <EditDetails item={item} /> : null}
+        <section aria-labelledby="check-title" className="flex flex-col gap-3">
+          <SectionLabel id="check-title">Security checks</SectionLabel>
+          <ul className="flex flex-col gap-3">
+            <CheckRow name="T3 Code frontend" ok>
+              {sourceLabels[check.source]}, {check.files.length}{" "}
+              {check.files.length === 1 ? "file" : "files"} changed at commit{" "}
+              {check.commit.slice(0, 10)}.
+            </CheckRow>
+            <CheckRow name="Server and desktop untouched" ok>
+              Nothing under apps/server or apps/desktop changes.
+            </CheckRow>
+            <CheckRow name="Only apps/web" ok={check.outsideWeb.length === 0}>
+              {check.outsideWeb.length === 0
+                ? "Every change sits under apps/web."
+                : `Also changes ${listFiles(check.outsideWeb)}.`}
+            </CheckRow>
+          </ul>
+        </section>
+        <Button
+          variant="secondary"
+          size="xl"
+          shape="pill"
+          render={
+            <a
+              href={item.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open on GitHub"
+            />
+          }
+        >
+          <HugeiconsIcon
+            icon={GithubIcon}
+            strokeWidth={2}
+            data-icon="inline-start"
+          />
+          Open on GitHub
+        </Button>
+      </DetailPageBody>
+    </DetailPage>
   );
 };
 
-export const Route = createFileRoute("/_auth/submissions/$id")({
+export const Route = createFileRoute("/_auth/submissions_/$id")({
   loader: async ({ context, params }) => {
     try {
-      await context.queryClient.ensureQueryData(
+      const item = await context.queryClient.ensureQueryData(
         context.trpc.submission.byId.queryOptions({ id: params.id })
       );
+      return { title: item.title };
     } catch (error) {
       if (
         error instanceof TRPCClientError &&
         error.data?.code === "NOT_FOUND"
       ) {
-        // The not-found page replaces the whole list, not just the dialog.
         throw notFound({ routeId: rootRouteId });
       }
       throw error;
     }
   },
-  component: SubmissionOverlay,
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? [{ title: `${loaderData.title} · Submissions · ${SITE_NAME}` }]
+      : [],
+  }),
+  component: SubmissionPage,
 });
