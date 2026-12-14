@@ -62,11 +62,12 @@ export default Alchemy.Stack(
   "swapui",
   {
     providers: Cloudflare.providers(),
-    // Deploy state lives in the account's state store, shared by CI and every machine that deploys.
-    // Local dev keeps its own state on disk.
+    // Deploy state lives in swapui's own state store Worker, shared by CI and every machine that
+    // deploys. Not the account's default store: Named Answer and Your Brand Deals use that one on an
+    // older Alchemy whose store API differs. Local dev keeps its own state on disk.
     state: process.env.ALCHEMY_LOCAL
       ? Alchemy.localState()
-      : Cloudflare.state(),
+      : Cloudflare.state({ workerName: "alchemy-state-store-swapui" }),
   },
   Effect.gen(function* stack() {
     const webWorker = yield* web;
