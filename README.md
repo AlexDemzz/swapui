@@ -2,21 +2,6 @@
 
 Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pingdotgg/t3code) desktop app, served at [swapui.com](https://swapui.com). People browse themes and components, combine them in the builder, and install them with one command. Swapui is unofficial and not affiliated with T3 Tools.
 
-## Catalog
-
-The catalog launches with 6 listings, seeded by `packages/db/src/migrations`:
-
-| Slug              | Kind      | Author         |
-| ----------------- | --------- | -------------- |
-| `quiet`           | Theme     | @HiteshRohira  |
-| `exact`           | Theme     | @HiteshRohira  |
-| `recent-models`   | Component | @nihar5hah     |
-| `speed-and-cache` | Component | @nihar5hah     |
-| `usage-rings`     | Component | @juliobsz      |
-| `workspace-shell` | Component | @thelaggingway |
-
-V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are refused.
-
 ## From submission to listing
 
 1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. Once the server has read the link, the form asks for the listing's title, description and slug, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit them until the submission is listed.
