@@ -25,7 +25,7 @@ import { useRef } from "react";
 import { FrontendCover } from "@/components/frontend-card";
 import { authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
-import { PREVIEW_T3_VERSION, submitAllowance } from "@/lib/submit-rules";
+import { submitAllowance } from "@/lib/submit-rules";
 import type { SubmitAllowance } from "@/lib/submit-rules";
 import { useTRPC } from "@/utils/trpc";
 
@@ -224,9 +224,8 @@ const SubmitPage = () => {
             Share your frontend
           </h1>
           <p className="text-muted-foreground max-w-[46ch] text-sm/relaxed text-pretty">
-            Paste a GitHub link. We build it on T3 Code {PREVIEW_T3_VERSION},
-            capture the preview for you and list your frontend as soon as
-            it&apos;s ready.
+            Paste a GitHub link. We build it on the latest T3 Code, capture the
+            preview for you and list your frontend as soon as it&apos;s ready.
           </p>
         </div>
         {isPending ? <Spinner /> : <SubmitForm signedIn={Boolean(session)} />}

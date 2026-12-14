@@ -1,4 +1,4 @@
-// The T3 Code release every listing is built on: one shallow checkout in the work dir, its
+// The newest T3 Code release, which every listing is built on: one shallow checkout in the work dir, its
 // dependencies installed once, the stock build cached, and each listing applied, built and
 // rolled back.
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ import {
   cleanEnv,
   lowResourceEnv,
   T3CODE_REPO,
-  T3CODE_TAG,
+  t3codeTag,
   WORKERS,
 } from "./config.mjs";
 import { run, runChecked, runOwnedChecked } from "./processes.mjs";
@@ -83,7 +83,7 @@ export const ensureClone = (work) => {
       "--quiet",
       "--depth=1",
       "--single-branch",
-      `--branch=${T3CODE_TAG}`,
+      `--branch=${t3codeTag()}`,
       `https://github.com/${T3CODE_REPO}.git`,
       partial,
     ]);
@@ -111,7 +111,7 @@ const buildWeb = async (dir, dest) => {
 };
 
 export const ensureStockBuild = async (dir, work) => {
-  const dest = path.join(work, `stock-${T3CODE_TAG}`);
+  const dest = path.join(work, `stock-${t3codeTag()}`);
   if (!existsSync(path.join(dest, "index.html"))) {
     resetCheckout(dir);
     const partial = `${dest}.partial`;
@@ -211,7 +211,7 @@ export const buildListing = async (dir, source, runDir, dest) => {
       assertFrontendOnly(dir, file, patch.name);
       if (!applyPatch(dir, file)) {
         throw new Error(
-          `patch doesn't apply to T3 Code ${T3CODE_TAG}: ${patch.name}`
+          `patch doesn't apply to T3 Code ${t3codeTag()}: ${patch.name}`
         );
       }
     }

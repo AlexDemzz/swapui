@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { T3CODE_TAG, workDir } from "./config.mjs";
+import { t3codeTag, workDir } from "./config.mjs";
 import { run } from "./processes.mjs";
 import { ensureClone } from "./t3code.mjs";
 
@@ -120,7 +120,7 @@ const main = async () => {
     }
 
     const result = {
-      t3Version: T3CODE_TAG,
+      t3Version: t3codeTag(),
       checkedAt: new Date().toISOString(),
       tested,
       broken,

@@ -84,7 +84,7 @@ jobs:
       # No dependency cache: submitted code runs on this runner and could poison a saved cache.
       - uses: actions/setup-node@v5
         with:
-          # T3 Code v0.1.16's engine, pinned in packages/capture/package.json.
+          # T3 Code's engine, pinned in packages/capture/package.json.
           node-version: 26.14.0
       - run: pnpm install --frozen-lockfile --filter ./packages/capture
 

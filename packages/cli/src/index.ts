@@ -209,7 +209,7 @@ const installedVersion = () => {
   const app = findApp();
   if (!app) {
     throw new StopError(
-      "T3 Code wasn't found. Pass its version from About T3 Code: --t3 0.1.16"
+      "T3 Code wasn't found. Pass the version shown in About T3 Code: --t3 <version>"
     );
   }
   const version = plistValue(app.path, "CFBundleShortVersionString");

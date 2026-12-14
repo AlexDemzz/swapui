@@ -18,9 +18,9 @@ node packages/capture/src/cli.mjs --plan <plan.json> --out <dir>
 On success it exits 0 and writes:
 
 - `<dir>/cover.png`: the cover, 16:10, captured at 2x.
-- `<dir>/result.json`: `{ "scene": string, "fullFrame": boolean, "changedFiles": number, "builtFor": "0.1.16" }`.
+- `<dir>/result.json`: `{ "scene": string, "fullFrame": boolean, "changedFiles": number, "builtFor": string }`, where `builtFor` is the T3 Code release it was built on.
 
-On failure it exits non-zero, and the last line of stderr is the reason in one line, such as `patch doesn't apply to T3 Code v0.1.16: …` or `nothing visible changed in any demo scene`. Progress goes to stdout.
+On failure it exits non-zero, and the last line of stderr is the reason in one line, such as `patch doesn't apply to T3 Code v1.2.3: …` or `nothing visible changed in any demo scene`. Progress goes to stdout.
 
 Options:
 
@@ -46,7 +46,7 @@ The capture builds submitted code, so run it where no secret is reachable: in `.
 ## How it works
 
 1. **Source.** The link, or the plan, becomes a list of patches or a fork commit and its base (`src/source.mjs`).
-2. **Build.** The patches are applied to T3 Code v0.1.16 and `apps/web` is built (`src/t3code.mjs`). The checkout is shallow and lives in the work dir; dependencies are installed once, and again only for a listing that changes them. The checkout is reset after every build.
+2. **Build.** The patches are applied to the newest stable T3 Code release (its newest `vX.Y.Z` tag, nightlies skipped) and `apps/web` is built (`src/t3code.mjs`). The checkout is shallow and lives in the work dir; dependencies are installed once, and again only for a listing that changes them. The checkout is reset after every build.
 3. **Demo environment.** An isolated T3 Code server is seeded with the demo world (`src/demo-server.mjs`, `src/demo-world.mjs`, `src/environment.mjs`). It runs with a clean environment and its own HOME: the real Claude Code and Codex CLIs talk to a local fake LLM backend that also serves a fake quota hub (`src/fake-llm.mjs`), and fake usage logs give the usage views months of history (`src/fake-usage.mjs`). A local proxy serves the web build from a symlink, so stock and listing run against the same server and the same threads.
 4. **Capture.** agent-browser drives a pinned Chrome for Testing, so a cover renders the same on a Mac and on a CI runner (`src/browser.mjs`). The clock is frozen, the page is dark with reduced motion, and the same scenes are captured for stock and for the listing (`src/scenes.mjs`): the hero thread, one thread per other provider, the new-thread page, the model picker (and its Favorites tab) and the thread details panel.
 5. **Crop.** Every scene is pixel-diffed against stock in 32px cells, and the scene that changed most becomes the cover (`src/crop.mjs`). A change inside an open popover or a floating panel shows that whole element, centred on the page background. Anything else is cropped to 16:10 around the change and the element that holds it. A change across most of the page (a reskin) keeps the full frame.

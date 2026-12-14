@@ -127,7 +127,7 @@ export const createListing = ({
         `insert into frontend (slug, title, description, kind, area, scope, author_handle, author_github_id,
           cover_url, cover_state, source_url, commit_sha, built_for, patch_urls, added_at, removed_at)
          values (?, ?, ?, 'component', 'home', 'web-only', 'e2e-bot', ?, '/generated/usage-rings.png', 'generated',
-          ?, ?, '0.1.16', ?, ?, ?)`
+          ?, ?, '1.0.0', ?, ?, ?)`
       )
       .run(
         slug,

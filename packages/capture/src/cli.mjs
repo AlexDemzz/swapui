@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { PNG } from "pngjs";
 
 import { ensureChrome, openBrowser } from "./browser.mjs";
-import { T3CODE_VERSION, checkoutDir, workDir } from "./config.mjs";
+import { checkoutDir, t3codeVersion, workDir } from "./config.mjs";
 import { changeBox, frameCover } from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
@@ -153,7 +153,7 @@ const capture = async ({ source, out, work, runDir }) => {
     scene: best.scene,
     fullFrame,
     changedFiles,
-    builtFor: T3CODE_VERSION,
+    builtFor: t3codeVersion(),
   };
   writeFileSync(
     path.join(out, "result.json"),
