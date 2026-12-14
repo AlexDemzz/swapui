@@ -17,6 +17,8 @@ const UNIQUE_FAILURE = /UNIQUE constraint failed: frontend\.(?<column>\w+)/u;
 export const captureResult = z.object({
   scene: z.string().min(1),
   fullFrame: z.boolean(),
+  // Older captures only sent fullFrame, which a tall change could also reach.
+  reskin: z.boolean().optional(),
   changedFiles: z.number().int().nonnegative(),
   // Where in T3 Code the change sits; older captures don't report it.
   region: z.enum(frontendAreas).nullish(),
@@ -61,13 +63,11 @@ const nextFreeSlug = async (db: Database, item: Submission) => {
   return slug;
 };
 
-const areaFor = ({
-  scene,
-  fullFrame,
-  region,
-  sceneArea,
-}: CaptureResult): FrontendArea => {
-  if (fullFrame) {
+const isReskin = (result: CaptureResult) => result.reskin ?? result.fullFrame;
+
+const areaFor = (result: CaptureResult): FrontendArea => {
+  const { scene, region, sceneArea } = result;
+  if (isReskin(result)) {
     return "reskin";
   }
   // Captures from before scenes named their area only had the scene's name to go on.
@@ -212,7 +212,7 @@ export const publishListing = async (
       slug,
       title: item.title,
       description,
-      kind: result.fullFrame ? "whole-ui" : "component",
+      kind: isReskin(result) ? "whole-ui" : "component",
       area: areaFor(result),
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       authorHandle: item.owner,

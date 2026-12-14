@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
 //   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
-// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, region, changedFiles, builtFor }).
+// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor }).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
   existsSync,
@@ -19,7 +19,7 @@ import { PNG } from "pngjs";
 
 import { ensureChrome, openBrowser } from "./browser.mjs";
 import { checkoutDir, t3codeVersion, workDir } from "./config.mjs";
-import { changeBox, frameCover } from "./crop.mjs";
+import { changeBox, frameCover, spansPage } from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
 import { sceneDriver } from "./scenes.mjs";
@@ -152,6 +152,7 @@ const capture = async ({ source, out, work, runDir }) => {
   const result = {
     scene: best.scene,
     fullFrame,
+    reskin: spansPage(best.box, best.after),
     changedFiles,
     region: layout.region ?? null,
     sceneArea: scenes[best.scene].area,

@@ -17,6 +17,11 @@ const PAD = 24 * SCALE;
 // A change across most of the page (a reskin) keeps the whole frame rather than a near-full crop.
 const FULL_FRAME_SHARE = 0.85;
 
+// A change across most of the page's width (sidebar and main column) is a reskin. Decided on the
+// change itself: a crop grown to 16:10 around a tall change can reach full width too.
+export const spansPage = (box, image) =>
+  box.right - box.left >= image.width * FULL_FRAME_SHARE;
+
 export const changeBox = (before, after) => {
   const { width, height } = after;
   const diff = new PNG({ width, height });
@@ -178,8 +183,8 @@ export const isolate = (image, subject, outPath) => {
 // that whole element; anything else is cropped around the change and the element holding it.
 export const frameCover = (best, layout, outPath) => {
   const { overlays, container, surface } = layout;
-  // A change across most of the page is a reskin, even in a scene with a popover open.
-  if (best.box.right - best.box.left >= best.after.width * FULL_FRAME_SHARE) {
+  // A reskin is framed whole, even in a scene with a popover open.
+  if (spansPage(best.box, best.after)) {
     return crop(best.after, best.box, outPath);
   }
   const popovers = overlays
