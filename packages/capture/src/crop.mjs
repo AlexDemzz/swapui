@@ -22,6 +22,19 @@ const FULL_FRAME_SHARE = 0.85;
 export const spansPage = (box, image) =>
   box.right - box.left >= image.width * FULL_FRAME_SHARE;
 
+// A change across half the page or more is a layout change (a docked composer, a taller header):
+// cropped close, it loses the app around it that shows where it sits, so it keeps the whole frame.
+const WIDE_CHANGE_SHARE = 0.5;
+const isWideChange = (box, image) =>
+  box.right - box.left >= image.width * WIDE_CHANGE_SHARE;
+
+const wholeFrame = (image) => ({
+  left: 0,
+  top: 0,
+  right: image.width,
+  bottom: image.height,
+});
+
 const SAMPLE_STEP = 7;
 
 // The colour most of the page is painted in: the background a theme recolours, which a pixel
@@ -274,6 +287,9 @@ export const frameCover = (best, layout, outPath) => {
       covers(subject, best.box) ? subject : union(subject, [best.box]),
       outPath
     );
+  }
+  if (isWideChange(best.box, best.after)) {
+    return crop(best.after, wholeFrame(best.after), outPath);
   }
   const around = container
     ? [toPixels(container, best.after)].filter((rect) =>
