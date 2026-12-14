@@ -37,7 +37,7 @@ const handler = async ({ request }: { request: Request }) => {
     `- Share it at ${origin}/submit, logged in with GitHub or X. Paste one GitHub link: a branch of a fork of pingdotgg/t3code, a .patch or .diff file, or a folder holding them (directly or in a patches/ subfolder).`,
     "- It must change apps/web and leave apps/server and apps/desktop alone. Only frontends for stock T3 Code are accepted, not for mods such as t3+.",
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
-    `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters) and a description (up to ${DESCRIPTION_MAX}). Type them in the submit form, or put them in a frontend.json at the root of the fork's branch or in the folder: \`{ "title": "…", "description": "…" }\`. What the form says wins; without either, the submission is refused.`,
+    `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters) and a description (up to ${DESCRIPTION_MAX}). Once the link is checked, the submit form asks for both, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…" }\`. The author can change them there.`,
     `- Each person can send ${CAPTURES_PER_USER_PER_DAY} frontends a day (UTC), with at most ${MAX_IN_REVIEW} previews in progress at once.`,
     `- Until it's listed, the author edits the title and description of a submission at ${origin}/submissions. After that, they edit or remove the listing there, logged in with the GitHub account that owns the repository.`,
     "",

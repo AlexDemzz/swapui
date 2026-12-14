@@ -18,12 +18,6 @@ const description = z
     `Keep the description under ${DESCRIPTION_MAX} characters.`
   );
 
-// Left empty on the submit form, a field falls back to frontend.json.
-export const optionalListingFields = z.object({
-  title: z.union([z.literal(""), title]),
-  description,
-});
-
 export const listingFields = z.object({
   title,
   description: description.min(1, "Describe what it changes."),

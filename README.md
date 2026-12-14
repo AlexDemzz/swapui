@@ -19,13 +19,13 @@ V1 only takes frontends for classic T3 Code. Frontends for mods such as t3+ are 
 
 ## From submission to listing
 
-1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. The listing's title and description come from the form, or else from a `frontend.json` at the branch root or in the folder; without either, the submission is refused. The author can edit both until the submission is listed.
+1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, a `.patch` or `.diff` file, or a folder holding them. Once the server has read the link, the form asks for the listing's title and description, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit both until the submission is listed.
 2. **Validate.** The server reads the change from GitHub and accepts it only if it touches `apps/web` and leaves `apps/server` and `apps/desktop` alone.
 3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions macOS runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images. The caps live in `packages/api/src/capture-limits.ts`: 2 captures running at once, 3 per user and 20 in total per UTC day, 25 minutes per job, 10 MB per cover.
 4. **Store.** The runner posts the PNG back to `/api/capture/<id>`, authenticated with `CAPTURE_TOKEN`. The server stores it in the `COVERS` R2 bucket and serves it at `/covers/<id>.png`.
 5. **Publish.** A successful capture publishes the listing right away. A failure or a timeout marks the submission failed with its reason, shown at `/submissions`.
 
-A `frontend.json` holds the same two fields as the form: a title of 2 to 80 characters and a description of up to 280. What the form says wins.
+A `frontend.json` holds the same two fields as the form: a title of 2 to 80 characters and a description of up to 280.
 
 ```json
 {

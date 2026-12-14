@@ -18,9 +18,8 @@ import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
   MAX_IN_REVIEW,
-  NEEDS_DESCRIPTION,
-  NEEDS_TITLE,
   encodePath,
+  linkInput,
   parseGithubLink,
   sourceKey,
   submitInput,
@@ -106,23 +105,9 @@ const assertNewSource = async (db: Database, candidate: Candidate) => {
 const badRequest = (message: string) =>
   new TRPCError({ code: "BAD_REQUEST", message });
 
-const createSubmission = async (
-  db: Database,
-  token: string,
-  userId: string,
-  link: GithubLink,
-  typed: Pick<SubmitInput, "title" | "description">
-) => {
+// Reads the link on GitHub and refuses what can't be submitted; nothing is stored.
+const inspectSource = async (db: Database, token: string, link: GithubLink) => {
   const { check, ref, path } = await checkSource(link, token);
-  // What the author typed wins over frontend.json.
-  const title = typed.title || check.manifest?.title;
-  const description = typed.description || check.manifest?.description;
-  if (!title) {
-    throw badRequest(NEEDS_TITLE);
-  }
-  if (!description) {
-    throw badRequest(NEEDS_DESCRIPTION);
-  }
   // A branch may be named like a hex string; only a link to the commit itself is refused.
   const linksCommit =
     COMMIT_REF.test(ref) &&
@@ -132,6 +117,25 @@ const createSubmission = async (
   }
   const key = sourceKey({ ...link, ref, path, source: check.source });
   await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
+  return { check, ref, path, key };
+};
+
+const linkFrom = (url: string) => {
+  const link = parseGithubLink(url);
+  if (!link) {
+    throw badRequest("That isn't a GitHub link.");
+  }
+  return link;
+};
+
+const createSubmission = async (
+  db: Database,
+  token: string,
+  userId: string,
+  input: SubmitInput
+) => {
+  const link = linkFrom(input.url);
+  const { check, ref, path, key } = await inspectSource(db, token, link);
   const view = link.view === "blob" ? "blob" : "tree";
   const location = encodePath(path ? `${ref}/${path}` : ref);
   const [created] = await db
@@ -145,8 +149,8 @@ const createSubmission = async (
       path,
       sourceUrl: `https://github.com/${link.owner}/${link.repo}/${view}/${location}`,
       sourceKey: key,
-      title,
-      description,
+      title: input.title,
+      description: input.description,
       check,
     })
     .returning();
@@ -195,17 +199,26 @@ export const submissionRouter = router({
       return row;
     }),
 
+  // The submit form's first step: what frontend.json says, to fill in the title and description.
+  inspect: protectedProcedure
+    .input(linkInput)
+    .mutation(async ({ ctx, input }) => {
+      const { check } = await inspectSource(
+        ctx.db,
+        ctx.github.token,
+        linkFrom(input.url)
+      );
+      return {
+        title: check.manifest?.title ?? "",
+        description: check.manifest?.description ?? "",
+      };
+    }),
+
   create: protectedProcedure
     .input(submitInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const link = parseGithubLink(input.url);
-      if (!link) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "That isn't a GitHub link.",
-        });
-      }
+      linkFrom(input.url);
       await startCaptures(ctx.db, ctx.github);
       if ((await inReviewCount(ctx.db, userId)) >= MAX_IN_REVIEW) {
         throw new TRPCError({
@@ -219,7 +232,6 @@ export const submissionRouter = router({
         ctx.db,
         ctx.github.token,
         userId,
-        link,
         input
       ).catch(async (error: unknown) => {
         await refundCapture(ctx.db, reservation);
