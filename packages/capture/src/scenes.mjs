@@ -38,7 +38,7 @@ const REGIONS = [
   ],
   ["thread-details", '[data-workspace-area="details"]'],
   ["right-panel", '[data-workspace-area="panel"]'],
-  ["settings", '[data-workspace-area="settings-nav"]'],
+  ["settings", '[data-app-modal]:has([data-workspace-area="settings-nav"])'],
   ["composer", '[data-slot="composer-shell"]'],
   ["sidebar", '[data-slot="sidebar"]'],
 ];

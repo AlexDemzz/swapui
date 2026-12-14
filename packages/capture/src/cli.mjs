@@ -19,7 +19,15 @@ import { PNG } from "pngjs";
 
 import { ensureChrome, openBrowser } from "./browser.mjs";
 import { checkoutDir, t3codeVersion, workDir } from "./config.mjs";
-import { changeBox, frameCover, spansPage } from "./crop.mjs";
+import {
+  changeBox,
+  covers,
+  crop,
+  dominantColor,
+  frameCover,
+  spansPage,
+  toPixels,
+} from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
 import { sceneDriver } from "./scenes.mjs";
@@ -80,19 +88,22 @@ const pointTo = (link, target) => {
 
 const readPng = (file) => PNG.sync.read(readFileSync(file));
 
+// Also counts the scenes whose background colour changed: a theme repaints most of them.
 const mostChangedScene = (scenes, stockDir, listingDir) => {
   let best = null;
+  let recolored = 0;
   for (const scene of scenes) {
+    const before = readPng(path.join(stockDir, `${scene}.png`));
     const after = readPng(path.join(listingDir, `${scene}.png`));
-    const change = changeBox(
-      readPng(path.join(stockDir, `${scene}.png`)),
-      after
-    );
+    const change = changeBox(before, after);
+    if (dominantColor(before) !== dominantColor(after)) {
+      recolored += 1;
+    }
     if (change.box && (!best || change.share > best.share)) {
       best = { scene, after, ...change };
     }
   }
-  return best;
+  return { best, recolored: recolored * 2 > scenes.length };
 };
 
 const resolve = (values) => {
@@ -140,22 +151,48 @@ const capture = async ({ source, out, work, runDir }) => {
     browser.close();
   }
 
-  const best = mostChangedScene(Object.keys(scenes), stockDir, listingDir);
-  if (!best) {
+  const { best, recolored } = mostChangedScene(
+    Object.keys(scenes),
+    stockDir,
+    listingDir
+  );
+  if (!(best || recolored)) {
     throw new Error("nothing visible changed in any demo scene");
   }
-  const layout = JSON.parse(
-    readFileSync(path.join(listingDir, `${best.scene}.json`), "utf-8")
-  );
   mkdirSync(out, { recursive: true });
-  const { fullFrame } = frameCover(best, layout, path.join(out, "cover.png"));
+  const coverPath = path.join(out, "cover.png");
+  const layoutOf = (scene) =>
+    JSON.parse(readFileSync(path.join(listingDir, `${scene}.json`), "utf-8"));
+  // A wide change inside one dialog, such as Settings, restyles that dialog, not the page.
+  const inOverlay = (change) =>
+    layoutOf(change.scene).overlays.some((rect) =>
+      covers(toPixels(rect, change.after), change.box)
+    );
+  const spans = best
+    ? spansPage(best.box, best.after) && !inOverlay(best)
+    : false;
+  // A theme that only shifts dark tones can peak in a popover: its cover is the whole hero thread.
+  const recolor = recolored && !spans;
+  const scene = recolor ? "thread" : best.scene;
+  const layout = layoutOf(scene);
+  let fullFrame = true;
+  if (recolor) {
+    const after = readPng(path.join(listingDir, "thread.png"));
+    crop(
+      after,
+      { left: 0, top: 0, right: after.width, bottom: after.height },
+      coverPath
+    );
+  } else {
+    ({ fullFrame } = frameCover(best, layout, coverPath));
+  }
   const result = {
-    scene: best.scene,
+    scene,
     fullFrame,
-    reskin: spansPage(best.box, best.after),
+    reskin: recolored || spans,
     changedFiles,
     region: layout.region ?? null,
-    sceneArea: scenes[best.scene].area,
+    sceneArea: scenes[scene].area,
     builtFor: t3codeVersion(),
   };
   writeFileSync(

@@ -22,6 +22,27 @@ const FULL_FRAME_SHARE = 0.85;
 export const spansPage = (box, image) =>
   box.right - box.left >= image.width * FULL_FRAME_SHARE;
 
+const SAMPLE_STEP = 7;
+
+// The colour most of the page is painted in: the background a theme recolours, which a pixel
+// diff can miss when it moves from one dark tone to another.
+export const dominantColor = (image) => {
+  const counts = new Map();
+  for (let at = 0; at < image.data.length; at += 4 * SAMPLE_STEP) {
+    const rgb = image.data.readUIntBE(at, 3);
+    counts.set(rgb, (counts.get(rgb) ?? 0) + 1);
+  }
+  let best = 0;
+  let color = 0;
+  for (const [rgb, count] of counts) {
+    if (count > best) {
+      best = count;
+      color = rgb;
+    }
+  }
+  return color;
+};
+
 export const changeBox = (before, after) => {
   const { width, height } = after;
   const diff = new PNG({ width, height });
