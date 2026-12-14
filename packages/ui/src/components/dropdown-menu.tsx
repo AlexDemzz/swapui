@@ -243,7 +243,7 @@ function DropdownMenuShortcut({
     <span
       data-slot="dropdown-menu-shortcut"
       className={cn(
-        "text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto shrink-0 text-xs tracking-widest whitespace-nowrap",
+        "text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto shrink-0 text-xs whitespace-nowrap",
         className
       )}
       {...props}
