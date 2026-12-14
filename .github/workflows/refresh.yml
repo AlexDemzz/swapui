@@ -24,5 +24,6 @@ jobs:
         run: |
           umask 077
           printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
-          curl --fail-with-body --silent --show-error --retry 3 --max-time 60 \
+          # No retry: a run that timed out may still be queueing recaptures.
+          curl --fail-with-body --silent --show-error --max-time 120 \
             -X POST -H @"$RUNNER_TEMP/auth-header" "$SWAPUI_URL/api/refresh"

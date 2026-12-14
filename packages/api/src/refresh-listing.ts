@@ -1,47 +1,56 @@
 import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
+import { TRPCError } from "@trpc/server";
 import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
-import { reserveCapture, startCaptures } from "./capture";
+import { refundCapture, reserveCapture, startCaptures } from "./capture";
 import { REFRESH_CAPTURES_PER_DAY } from "./capture-limits";
-import { checkSource, filesChanged } from "./github";
+import { checkSource, filesChanged, headCommit } from "./github";
 import type { GithubAccess } from "./github";
 import { patchUrlsFor } from "./install-plan";
 import { parseGithubLink, sourceKey } from "./submission-input";
+import type { GithubLink } from "./submission-input";
 
 // Recaptures belong to this user, seeded by a migration: nobody can sign in as it.
 export const REFRESH_USER_ID = "swapui-refresh";
 
 const MINUTE_MS = 60_000;
-// Installs recheck a listing's source at most this often.
-const INSTALL_RECHECK_MS = 10 * MINUTE_MS;
+// A listing's source is checked at most this often, by an install or the scheduled refresh.
+const RECHECK_AFTER_MS = 10 * MINUTE_MS;
 // Each scheduled run checks the listings checked longest ago, a few at a time.
 const LISTINGS_PER_RUN = 6;
 
 type Listing = typeof frontend.$inferSelect;
 
-interface Checked {
-  check: SubmissionCheck;
-  ref: string;
-  path: string;
-}
+// The branch or tag a listing follows: in its source key for a fork, in its link otherwise, and
+// the default branch (HEAD) for a link to the repository itself.
+const refOf = (listing: Listing, link: GithubLink) => {
+  const key = listing.sourceKey ?? "";
+  const at = key.indexOf("@");
+  if (at !== -1) {
+    return key.slice(at + 1);
+  }
+  if (link.view === "repo") {
+    return "HEAD";
+  }
+  const name = `${link.owner}/${link.repo}`.toLowerCase();
+  const path = key.slice(name.length + 1);
+  const pathLength = path ? path.split("/").length : 0;
+  const ref = link.segments.slice(0, link.segments.length - pathLength);
+  return ref.length > 0 ? ref.join("/") : null;
+};
 
 // A fork's whole branch is the frontend; patches are only their own files, so a commit elsewhere
 // in their repository leaves the listing, and its cover, where they are.
-const patchesMoved = async (
+const patchesChanged = async (
   token: string,
   listing: Listing,
+  link: GithubLink,
   check: SubmissionCheck
 ) => {
-  const link = parseGithubLink(listing.sourceUrl ?? "");
   const from = listing.commitSha;
-  if (
-    !link ||
-    !from ||
-    check.source === "fork-branch" ||
-    check.commit === from
-  ) {
+  if (!from || check.source === "fork-branch") {
     return true;
   }
   const samePatches =
@@ -58,42 +67,36 @@ const patchesMoved = async (
   );
 };
 
-// The source's newest commit, if it still passes the submission checks and still belongs to the
-// listing's author. Anything else keeps the listing on the commit it has.
+// The newest commit, if it passes the submission checks and still belongs to the listing's
+// author, and changes what installs. Anything else leaves the listing where it is.
 const checkNewest = async (
   token: string,
-  listing: Listing
-): Promise<Checked | null> => {
-  const link = listing.sourceUrl ? parseGithubLink(listing.sourceUrl) : null;
-  if (!(link && listing.sourceKey && listing.authorGithubId)) {
+  listing: Listing,
+  link: GithubLink
+): Promise<SubmissionCheck | null> => {
+  const { check, ref, path } = await checkSource(link, token);
+  const sameSource =
+    sourceKey({ ...link, ref, path, source: check.source }) ===
+    listing.sourceKey;
+  const pinnable = check.source !== "fork-branch" || Boolean(check.base);
+  if (
+    !sameSource ||
+    !pinnable ||
+    check.ownerId !== listing.authorGithubId ||
+    check.commit === listing.commitSha
+  ) {
     return null;
   }
-  try {
-    const { check, ref, path } = await checkSource(link, token);
-    const sameSource =
-      sourceKey({ ...link, ref, path, source: check.source }) ===
-      listing.sourceKey;
-    const pinnable = check.source !== "fork-branch" || Boolean(check.base);
-    if (!sameSource || !pinnable || check.ownerId !== listing.authorGithubId) {
-      return null;
-    }
-    const moved = await patchesMoved(token, listing, check);
-    return moved ? { check, ref, path } : null;
-  } catch (error) {
-    console.warn(`[refresh] ${listing.slug} keeps its commit`, error);
-    return null;
-  }
+  return (await patchesChanged(token, listing, link, check)) ? check : null;
 };
 
+// Moves the listing to the checked commit, unless another check moved it first.
 const moveTo = async (
   db: Database,
   listing: Listing,
-  { check }: Checked
-): Promise<Listing> => {
-  const link = parseGithubLink(listing.sourceUrl ?? "");
-  if (!link || check.commit === listing.commitSha) {
-    return listing;
-  }
+  link: GithubLink,
+  check: SubmissionCheck
+) => {
   const [moved] = await db
     .update(frontend)
     .set({
@@ -101,20 +104,31 @@ const moveTo = async (
       patchUrls: patchUrlsFor(link.owner, link.repo, check, check.commit),
       changedFiles: check.files,
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
+      sourceCheck: check,
     })
-    .where(and(eq(frontend.slug, listing.slug), isNull(frontend.removedAt)))
+    .where(
+      and(
+        eq(frontend.slug, listing.slug),
+        isNull(frontend.removedAt),
+        listing.commitSha
+          ? eq(frontend.commitSha, listing.commitSha)
+          : isNull(frontend.commitSha)
+      )
+    )
     .returning();
   return moved ?? listing;
 };
 
-// Called before an install plan: the listing follows its source's newest commit that passes the
-// checks. One install every INSTALL_RECHECK_MS asks GitHub; the others get what it found.
-export const refreshForInstall = async (
+// Follows the listing's source: when its head moved, the head is checked like a submission and
+// the listing moves to it if it passes. One call answers while the head stays put; a check that
+// fails or times out keeps the commit the listing has.
+export const refreshSource = async (
   db: Database,
   token: string,
   listing: Listing
 ): Promise<Listing> => {
-  if (!token) {
+  const link = parseGithubLink(listing.sourceUrl ?? "");
+  if (!(token && link && listing.sourceKey && listing.authorGithubId)) {
     return listing;
   }
   const now = Date.now();
@@ -126,7 +140,7 @@ export const refreshForInstall = async (
         eq(frontend.slug, listing.slug),
         or(
           isNull(frontend.sourceCheckedAt),
-          lt(frontend.sourceCheckedAt, new Date(now - INSTALL_RECHECK_MS))
+          lt(frontend.sourceCheckedAt, new Date(now - RECHECK_AFTER_MS))
         )
       )
     )
@@ -134,115 +148,137 @@ export const refreshForInstall = async (
   if (!claimed) {
     return listing;
   }
-  const newest = await checkNewest(token, listing);
-  return newest ? moveTo(db, listing, newest) : listing;
+  let head: string | null = null;
+  try {
+    const ref = refOf(listing, link);
+    head = ref ? await headCommit(token, link, ref) : null;
+    if (head && head === listing.sourceHead) {
+      return listing;
+    }
+    const check = await checkNewest(token, listing, link);
+    await db
+      .update(frontend)
+      .set({ sourceHead: head })
+      .where(eq(frontend.slug, listing.slug));
+    return check ? await moveTo(db, listing, link, check) : listing;
+  } catch (error) {
+    console.warn(`[refresh] ${listing.slug} keeps its commit`, error);
+    // A head the checks refuse stays refused until the author pushes again; GitHub being slow
+    // or down is retried at the next check.
+    if (error instanceof TRPCError && error.code === "BAD_REQUEST") {
+      await db
+        .update(frontend)
+        .set({ sourceHead: head })
+        .where(eq(frontend.slug, listing.slug));
+    }
+    return listing;
+  }
 };
 
-// A commit is recaptured once: a failed recapture isn't retried until the source moves again.
-const alreadyRecaptured = async (
-  db: Database,
-  slug: string,
-  commit: string
-) => {
+// One recapture per listing at a time, and one per commit: a failed one isn't retried until the
+// listing moves again.
+const recaptureTaken = async (db: Database, slug: string, commit: string) => {
   const [found] = await db
     .select({ id: submission.id })
     .from(submission)
     .where(
       and(
         eq(submission.updatesSlug, slug),
-        sql`json_extract(${submission.check}, '$.commit') = ${commit}`
+        or(
+          eq(submission.status, "in-review"),
+          sql`json_extract(${submission.check}, '$.commit') = ${commit}`
+        )
       )
     )
     .limit(1);
   return Boolean(found);
 };
 
-const queueRecapture = async (
-  db: Database,
-  listing: Listing,
-  { check, ref, path }: Checked
-) => {
+const queueRecapture = async (db: Database, listing: Listing) => {
+  const check = listing.sourceCheck;
   const link = parseGithubLink(listing.sourceUrl ?? "");
   if (
-    !(link && listing.sourceKey) ||
-    (await alreadyRecaptured(db, listing.slug, check.commit))
+    !(check && link && listing.sourceKey) ||
+    check.commit !== listing.commitSha ||
+    (await recaptureTaken(db, listing.slug, check.commit))
   ) {
     return false;
   }
-  await reserveCapture(db, REFRESH_USER_ID, REFRESH_CAPTURES_PER_DAY);
-  await db.insert(submission).values({
-    id: crypto.randomUUID(),
-    userId: REFRESH_USER_ID,
-    owner: link.owner,
-    repo: link.repo,
-    ref,
-    path,
-    sourceUrl: listing.sourceUrl ?? "",
-    sourceKey: listing.sourceKey,
-    title: listing.title,
-    check,
-    updatesSlug: listing.slug,
-  });
+  const reservation = await reserveCapture(
+    db,
+    REFRESH_USER_ID,
+    REFRESH_CAPTURES_PER_DAY
+  );
+  try {
+    await db.insert(submission).values({
+      id: crypto.randomUUID(),
+      userId: REFRESH_USER_ID,
+      owner: link.owner,
+      repo: link.repo,
+      sourceUrl: listing.sourceUrl ?? "",
+      sourceKey: listing.sourceKey,
+      title: listing.title,
+      check,
+      updatesSlug: listing.slug,
+    });
+  } catch (error) {
+    await refundCapture(db, reservation);
+    throw error;
+  }
   return true;
 };
 
-const refreshOne = async (db: Database, token: string, listing: Listing) => {
-  await db
-    .update(frontend)
-    .set({ sourceCheckedAt: new Date() })
-    .where(eq(frontend.slug, listing.slug));
-  const newest = await checkNewest(token, listing);
-  if (!newest) {
-    return { moved: false, recaptured: false };
-  }
-  const current = await moveTo(db, listing, newest);
-  const moved = current.commitSha !== listing.commitSha;
-  if (current.coverCommit === current.commitSha) {
-    return { moved, recaptured: false };
-  }
-  const recaptured = await queueRecapture(db, current, newest).catch(
-    (error: unknown) => {
-      console.warn(`[refresh] no recapture for ${listing.slug}`, error);
-      return false;
-    }
-  );
-  return { moved, recaptured };
-};
+const listed = and(
+  isNull(frontend.removedAt),
+  isNotNull(frontend.sourceUrl),
+  isNotNull(frontend.commitSha),
+  eq(frontend.coverState, "generated")
+);
 
-// The scheduled refresh: moves listings to their source's newest passing commit and queues a
-// recapture where the cover shows an older one, within the refresh's own daily budget.
+// The scheduled refresh: follows the sources checked longest ago, then queues a recapture for
+// each listing whose cover shows an older commit than the one it installs, within the refresh's
+// own daily budget. Sequential recaptures: each one reserves from the same budget.
 export const refreshListings = async (db: Database, github: GithubAccess) => {
   if (!github.token) {
-    return { checked: 0, moved: 0, recaptures: 0 };
+    return { checked: 0, recaptures: 0 };
   }
-  const listings = await db
+  const due = await db
+    .select()
+    .from(frontend)
+    .where(listed)
+    .orderBy(asc(frontend.sourceCheckedAt), asc(frontend.slug))
+    .limit(LISTINGS_PER_RUN);
+  await Promise.all(
+    due.map((listing) => refreshSource(db, github.token, listing))
+  );
+  const stale = await db
     .select()
     .from(frontend)
     .where(
       and(
-        isNull(frontend.removedAt),
-        isNotNull(frontend.sourceUrl),
-        isNotNull(frontend.commitSha),
-        eq(frontend.coverState, "generated")
+        listed,
+        isNotNull(frontend.sourceCheck),
+        sql`${frontend.coverCommit} is not ${frontend.commitSha}`
       )
     )
-    .orderBy(asc(frontend.sourceCheckedAt), asc(frontend.slug))
-    .limit(LISTINGS_PER_RUN);
-  const results = await Promise.all(
-    listings.map((listing) => refreshOne(db, github.token, listing))
-  );
-  const report = {
-    checked: results.length,
-    moved: results.filter((result) => result.moved).length,
-    recaptures: results.filter((result) => result.recaptured).length,
-  };
-  if (report.recaptures > 0) {
-    await startCaptures(db, github);
+    .orderBy(asc(frontend.slug));
+  let recaptures = 0;
+  for (const listing of stale) {
+    // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
+    const queued = await queueRecapture(db, listing).catch((error: unknown) => {
+      console.warn(`[refresh] no recapture for ${listing.slug}`, error);
+      return false;
+    });
+    if (queued) {
+      recaptures += 1;
+    }
   }
-  return report;
+  await startCaptures(db, github);
+  return { checked: due.length, recaptures };
 };
 
-// A recapture's cover replaces the listing's, unless the author removed it meanwhile.
+// A recapture's cover replaces the listing's, unless the author removed it meanwhile. The
+// previous cover stays in storage: shared links and social previews may still show it.
 export const applyRecapture = (
   db: Database,
   slug: string,

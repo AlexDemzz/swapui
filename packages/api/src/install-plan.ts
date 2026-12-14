@@ -69,7 +69,8 @@ export const planFor = (row: FrontendRow): PlanItem => ({
   slug: row.slug,
   title: row.title,
   sourceUrl: row.sourceUrl ?? "",
-  testedOn: row.builtFor,
+  // The release the cover was captured on, which only vouches for the commit it shows.
+  testedOn: row.coverCommit === row.commitSha ? row.builtFor : null,
   commit: row.commitSha,
   patches: row.commitSha ? (row.patchUrls ?? []) : [],
 });

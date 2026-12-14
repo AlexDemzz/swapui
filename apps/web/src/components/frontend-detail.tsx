@@ -28,6 +28,7 @@ import { stepOf } from "@/lib/build-steps";
 import { copyText } from "@/lib/clipboard";
 import { markCoverTransition } from "@/lib/cover-transition";
 import {
+  builtFor,
   authorUrl,
   formatDay,
   installCommand,
@@ -240,7 +241,7 @@ const Facts = ({ item }: { item: Frontend }) => (
   <dl className="flex flex-col text-sm">
     <Trust item={item} />
     <Row term="Installs">{numberFormat.format(item.installs)}</Row>
-    <Row term="Built for">{item.builtFor ?? "Unknown"}</Row>
+    <Row term="Built for">{builtFor(item) ?? "Unknown"}</Row>
     <Row term="Added">{formatDay(item.addedAt)}</Row>
   </dl>
 );

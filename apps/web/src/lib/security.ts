@@ -142,10 +142,10 @@ export const securityChecks = (item: Frontend): SecurityCheck[] => {
   return [
     {
       id: "source",
-      name: "Pinned, readable code",
+      name: "Checked, readable code",
       status: codeUrl ? "pass" : "warn",
       finding: codeUrl
-        ? `It installs commit ${item.commitSha?.slice(0, 10)}, the one swapUI built. Later pushes to the branch don't change it.`
+        ? `It installs commit ${item.commitSha?.slice(0, 10)}, the newest one that passed swapUI's checks. A later push installs only once it passes them too.`
         : "swapUI can't point to the exact code this installs.",
       href: codeUrl ?? undefined,
     },

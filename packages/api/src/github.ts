@@ -24,6 +24,8 @@ const MAX_PATCHES = 5;
 const MAX_COMPARE_FILES = 300;
 // GitHub answers 422 instead of 404 when a ref doesn't exist.
 const MISSING_STATUSES = new Set([404, 422]);
+// A GitHub call that takes longer fails, so an install falls back to the commit it has.
+const GITHUB_TIMEOUT_MS = 5000;
 const NOT_A_FRONTEND =
   "This link doesn't hold a T3 Code frontend. Link a branch of your fork of pingdotgg/t3code, a .patch or .diff file, or a folder that contains one. Mods that ship their own installer or background service aren't supported yet.";
 
@@ -39,6 +41,7 @@ const repoSchema = z.object({
 const commitSchema = z.object({ sha: z.string() });
 
 const compareSchema = z.object({
+  status: z.string(),
   ahead_by: z.number(),
   merge_base_commit: commitSchema,
   files: z
@@ -83,11 +86,14 @@ const request = async (url: string, accept: string, token: string) => {
   if (token) {
     headers.authorization = `Bearer ${token}`;
   }
-  const response = await fetch(url, { headers });
-  if (MISSING_STATUSES.has(response.status)) {
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+  }).catch(() => null);
+  if (response && MISSING_STATUSES.has(response.status)) {
     return null;
   }
-  if (!response.ok) {
+  if (!response?.ok) {
     throw new TRPCError({
       code: "SERVICE_UNAVAILABLE",
       message: "GitHub didn't answer. Try again in a minute.",
@@ -313,6 +319,24 @@ const findFrontend = async (
   };
 };
 
+// The commit a branch or tag points to now, in one cheap call.
+export const headCommit = async (
+  token: string,
+  repo: { owner: string; repo: string },
+  ref: string
+) => {
+  const response = await request(
+    `https://api.github.com/repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(ref)}`,
+    "application/vnd.github.sha",
+    token
+  );
+  if (!response) {
+    return null;
+  }
+  const sha = await response.text();
+  return sha.trim();
+};
+
 // Whether a commit range touched any of these files; an answer GitHub can't give counts as yes.
 export const filesChanged = async (
   token: string,
@@ -325,7 +349,12 @@ export const filesChanged = async (
     `/repos/${repo.owner}/${repo.repo}/compare/${range.from}...${range.to}`,
     compareSchema
   );
-  if (!compare || compare.files.length >= MAX_COMPARE_FILES) {
+  // Behind or diverged after a force push: the files list misses what the rewrite undid.
+  if (
+    !compare ||
+    compare.status !== "ahead" ||
+    compare.files.length >= MAX_COMPARE_FILES
+  ) {
     return true;
   }
   const watched = new Set(paths);

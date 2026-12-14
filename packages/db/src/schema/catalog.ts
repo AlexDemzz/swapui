@@ -48,6 +48,12 @@ export const frontend = sqliteTable(
     coverCommit: text("cover_commit"),
     // When the source was last checked for a newer commit.
     sourceCheckedAt: integer("source_checked_at", { mode: "timestamp_ms" }),
+    // The source's head commit at that check: a check only runs again once it changes.
+    sourceHead: text("source_head"),
+    // The submission check of commitSha, which a recapture builds from.
+    sourceCheck: text("source_check", {
+      mode: "json",
+    }).$type<SubmissionCheck>(),
     builtFor: text("built_for"),
     changedFiles: text("changed_files", { mode: "json" }).$type<string[]>(),
     // Diff URLs resolved when the frontend was accepted, so installs don't call the GitHub API.
@@ -119,7 +125,10 @@ export const submission = sqliteTable(
     updatesSlug: text("updates_slug"),
     createdAt: createdAt(),
   },
-  (table) => [index("submission_user_id_idx").on(table.userId)]
+  (table) => [
+    index("submission_user_id_idx").on(table.userId),
+    index("submission_updates_slug_idx").on(table.updatesSlug),
+  ]
 );
 
 // Captures started per UTC day and user, for the daily quota and the global budget.

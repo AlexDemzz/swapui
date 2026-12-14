@@ -295,6 +295,8 @@ export const publishListing = async (
       changedFiles: check.files,
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
       coverCommit: check.commit,
+      sourceHead: check.commit,
+      sourceCheck: check,
       addedAt: new Date(),
     });
     if (published !== slug) {

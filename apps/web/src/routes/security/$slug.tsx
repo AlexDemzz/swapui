@@ -11,7 +11,7 @@ import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
-import { SITE_NAME, formatDay } from "@/lib/frontends";
+import { SITE_NAME, builtFor, formatDay } from "@/lib/frontends";
 import {
   installedCodeUrl,
   overallLabel,
@@ -85,7 +85,10 @@ const SecurityPage = () => {
           </h1>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <CheckBadge status={overall} label={overallLabel[overall]} />
-            <span>Checked automatically on {formatDay(item.addedAt)}</span>
+            <span>
+              Checked automatically on{" "}
+              {formatDay(item.sourceCheckedAt ?? item.addedAt)}
+            </span>
           </p>
         </div>
         <p className="max-w-[68ch] text-sm/relaxed text-pretty">
@@ -154,8 +157,8 @@ const SecurityPage = () => {
               )}
             </MetaRow>
           ) : null}
-          {item.builtFor ? (
-            <MetaRow label="Built for">{item.builtFor}</MetaRow>
+          {builtFor(item) ? (
+            <MetaRow label="Built for">{builtFor(item)}</MetaRow>
           ) : null}
           <MetaRow label="Listed">{formatDay(item.addedAt)}</MetaRow>
         </dl>

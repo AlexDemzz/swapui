@@ -22,7 +22,7 @@ import { z } from "zod";
 import { utcDay } from "../capture";
 import { publicProcedure, router } from "../index";
 import { planFor } from "../install-plan";
-import { refreshForInstall } from "../refresh-listing";
+import { refreshSource } from "../refresh-listing";
 
 const slug = z.string().min(1).max(120);
 const slugInput = z.object({ slug });
@@ -71,10 +71,17 @@ const recentInstalls = () => {
   );
 };
 
+// What the refresh keeps for itself stays out of the catalog.
+const {
+  sourceCheck: _sourceCheck,
+  sourceHead: _sourceHead,
+  ...catalogColumns
+} = getColumns(frontend);
+
 export const frontendRouter = router({
   list: publicProcedure.query(({ ctx }) =>
     ctx.db
-      .select({ ...getColumns(frontend), recentInstalls: recentInstalls() })
+      .select({ ...catalogColumns, recentInstalls: recentInstalls() })
       .from(frontend)
       .where(listed)
       .orderBy(desc(frontend.addedAt), frontend.slug)
@@ -175,7 +182,7 @@ export const frontendRouter = router({
         });
       }
       const current = await Promise.all(
-        rows.map((row) => refreshForInstall(ctx.db, ctx.github.token, row))
+        rows.map((row) => refreshSource(ctx.db, ctx.github.token, row))
       );
       return current
         .map(planFor)

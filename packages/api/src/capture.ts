@@ -70,7 +70,7 @@ export const reserveCapture = async (
     code: "TOO_MANY_REQUESTS",
     message:
       usage.mine >= perUser
-        ? `You can send ${CAPTURES_PER_USER_PER_DAY} frontends a day. Send this one tomorrow (UTC).`
+        ? `You can send ${perUser} frontends a day. Send this one tomorrow (UTC).`
         : "We've built as many previews as we can for today. Send your frontend tomorrow (UTC).",
   });
 };
@@ -136,7 +136,11 @@ const claimNextCapture = async (db: Database) => {
     .select({ id: submission.id })
     .from(submission)
     .where(isQueued)
-    .orderBy(asc(submission.createdAt))
+    // People's submissions go before recaptures of listed covers.
+    .orderBy(
+      sql`${submission.updatesSlug} is not null`,
+      asc(submission.createdAt)
+    )
     .limit(1);
   const [claimed] = await db
     .update(submission)

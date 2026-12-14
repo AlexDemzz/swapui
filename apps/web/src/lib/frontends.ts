@@ -13,6 +13,11 @@ export const SITE_NAME = "swapUI";
 export const SITE_URL = "https://swapui.com";
 export const SITE_TAGLINE = "Custom frontends for T3 Code";
 
+// The T3 Code release the cover was built on, which only vouches for the commit that installs
+// while the cover shows that commit.
+export const builtFor = (item: Frontend) =>
+  item.coverCommit === item.commitSha ? item.builtFor : null;
+
 export const feedKinds = ["theme", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
 
