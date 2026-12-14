@@ -193,16 +193,21 @@ export const frontendRouter = router({
           message: `Not in the catalog: ${missing.join(", ")}.`,
         });
       }
-      // Past the deadline the install takes the commit each listing has.
+      // Past the deadline, or if the check fails, the install takes the commit each listing has.
       const budget = checkBudget();
+      const deadline = new AbortController();
       const current = await Promise.all(
         rows.map((row) =>
           Promise.race([
-            refreshSource(ctx.db, ctx.github.token, row, budget),
-            wait(INSTALL_REFRESH_DEADLINE_MS, row),
+            refreshSource(ctx.db, ctx.github.token, row, budget).catch(
+              () => row
+            ),
+            wait(INSTALL_REFRESH_DEADLINE_MS, row, {
+              signal: deadline.signal,
+            }).catch(() => row),
           ])
         )
-      );
+      ).finally(() => deadline.abort());
       return current
         .map(planFor)
         .toSorted((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));

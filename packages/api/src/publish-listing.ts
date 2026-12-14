@@ -247,7 +247,19 @@ const publishRecapture = async (
       .where(eq(submission.id, item.id));
     return { error: LISTING_GONE, coverInUse: false };
   } catch (error) {
-    await releaseClaim(db, item);
+    // Back in the queue, unless a newer recapture of the listing is already waiting there.
+    await releaseClaim(db, item).catch(() =>
+      db
+        .update(submission)
+        .set({
+          coverState: "failed",
+          coverUrl: null,
+          status: "not-selected",
+          frontendSlug: null,
+          reviewerNote: "A newer preview of this listing replaced this one.",
+        })
+        .where(eq(submission.id, item.id))
+    );
     throw error;
   }
 };
