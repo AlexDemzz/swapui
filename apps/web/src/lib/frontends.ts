@@ -10,6 +10,8 @@ export type Listing = RouterOutputs["listing"]["mine"]["listings"][number];
 
 export const CLI = "npx swapui";
 export const SITE_NAME = "swapUI";
+export const SITE_URL = "https://swapui.com";
+export const SITE_TAGLINE = "Custom frontends for T3 Code";
 
 export const feedKinds = ["theme", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];

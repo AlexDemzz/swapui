@@ -11,9 +11,13 @@ import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { ThemeProvider } from "next-themes";
 
 import { SiteHeader } from "../components/site-header";
-import { SITE_NAME } from "../lib/frontends";
+import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "../lib/frontends";
 
 import appCss from "../index.css?url";
+
+const DESCRIPTION =
+  "Browse, mix and install custom frontends for the T3 Code desktop app, or share your own. Unofficial, not affiliated with T3 Tools.";
+const SOCIAL_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
 
 export interface RouterAppContext {
   trpc: TRPCOptionsProxy<AppRouter>;
@@ -57,17 +61,20 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
           (match) => match.status === "notFound" || match._notFound
         )
           ? `Not found · ${SITE_NAME}`
-          : `${SITE_NAME} · Custom frontends for T3 Code`,
+          : SOCIAL_TITLE,
       },
-      {
-        name: "description",
-        content:
-          "Browse, install and share custom frontends for the T3 Code desktop app. Unofficial, not affiliated with T3 Tools.",
-      },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:title", content: SOCIAL_TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:image", content: `${SITE_URL}/og.png` },
+      { property: "og:image:alt", content: `${SITE_NAME}: ${SITE_TAGLINE}` },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml" },
     ],
   }),
   component: RootDocument,

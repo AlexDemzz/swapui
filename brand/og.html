@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- The social card. Render at 1200x630: see brand/README.md. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-weight: 100 900;
+        src: url("../packages/ui/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+          format("woff2");
+      }
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        background: oklch(0.12 0.005 285.823);
+        color: #fafafa;
+        font-family: "Inter Variable", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .copy {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 72px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 28px;
+        width: 420px;
+      }
+      .lockup {
+        width: 188px;
+        aspect-ratio: 4112.5 / 918.75;
+        background: #fafafa;
+        mask: url("swapui-lockup.svg") center / contain no-repeat;
+      }
+      h1 {
+        font-size: 52px;
+        font-weight: 500;
+        line-height: 1.08;
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+      p {
+        color: oklch(0.72 0 0);
+        font-size: 24px;
+        line-height: 1.35;
+        text-wrap: pretty;
+      }
+      .shot {
+        position: absolute;
+        width: 760px;
+        border-radius: 14px;
+        border: 1px solid oklch(1 0 0 / 0.12);
+        box-shadow: 0 30px 80px oklch(0 0 0 / 0.55);
+      }
+      .back {
+        inset-block-start: 56px;
+        inset-inline-start: 600px;
+        opacity: 0.55;
+      }
+      .front {
+        inset-block-start: 150px;
+        inset-inline-start: 540px;
+      }
+    </style>
+  </head>
+  <body>
+    <img class="shot back" src="../apps/web/public/generated/workspace-shell.png" alt="" />
+    <img class="shot front" src="../apps/web/public/generated/quiet.png" alt="" />
+    <div class="copy">
+      <div class="lockup" role="img" aria-label="swapUI"></div>
+      <h1>Custom frontends for T3&nbsp;Code</h1>
+      <p>Browse, mix and install them with one&nbsp;command.</p>
+    </div>
+  </body>
+</html>
