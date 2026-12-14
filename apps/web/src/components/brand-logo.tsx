@@ -17,3 +17,18 @@ export const BrandLogo = ({ className }: { className?: string }) => (
     />
   </svg>
 );
+
+// The lockup's mark on its own 16px grid, sharp at 16, 24 and 32px.
+export const BrandMark = ({ className }: { className?: string }) => (
+  <svg
+    viewBox="0 0 16 16"
+    fill="currentColor"
+    aria-hidden="true"
+    className={className}
+  >
+    <path
+      fillRule="evenodd"
+      d="M3 0H13A3 3 0 0 1 16 3V13A3 3 0 0 1 13 16H3A3 3 0 0 1 0 13V3A3 3 0 0 1 3 0ZM3 2H8V14H3A1 1 0 0 1 2 13V3A1 1 0 0 1 3 2Z"
+    />
+  </svg>
+);

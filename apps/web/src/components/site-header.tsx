@@ -6,6 +6,7 @@ import {
   UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { SITE_REPO_URL } from "@swapui/api/site-repo";
 import {
   Avatar,
   AvatarFallback,
@@ -27,7 +28,8 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 
-import { BrandLogo } from "@/components/brand-logo";
+import { BrandLogo, BrandMark } from "@/components/brand-logo";
+import { GithubLogo } from "@/components/github-logo";
 import { accountsQueryKey, authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
@@ -121,6 +123,144 @@ const AccountMenu = ({
   );
 };
 
+const STARS_STALE_MS = 10 * 60 * 1000;
+// GitHub's own style: 1k, 12.3k.
+const compactCount = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const formatStars = (stars: number) => compactCount.format(stars).toLowerCase();
+
+interface CountFits {
+  short: string;
+  long: string;
+}
+
+const SHORT_COUNT_LENGTH = 3;
+
+const StarCount = ({ text, fits }: { text: string; fits: CountFits }) => (
+  <span
+    className={`tabular-nums ${text.length <= SHORT_COUNT_LENGTH ? fits.short : fits.long}`}
+  >
+    {text}
+  </span>
+);
+
+const GithubStars = ({ countFits }: { countFits: CountFits }) => {
+  const trpc = useTRPC();
+  const { data: stars } = useQuery({
+    ...trpc.site.stars.queryOptions(),
+    staleTime: STARS_STALE_MS,
+  });
+  const hasCount = typeof stars === "number";
+  const label = hasCount
+    ? `${SITE_NAME} on GitHub, ${stars} ${stars === 1 ? "star" : "stars"}`
+    : `${SITE_NAME} on GitHub`;
+
+  return (
+    <Button
+      shape="pill"
+      size="header"
+      variant="nav"
+      render={
+        <a
+          href={SITE_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={label}
+        />
+      }
+    >
+      <GithubLogo />
+      {hasCount ? (
+        <StarCount text={formatStars(stars)} fits={countFits} />
+      ) : null}
+    </Button>
+  );
+};
+
+interface HeaderAccount {
+  name: string;
+  email: string;
+  image?: string | null;
+}
+
+// Header widths, in px, below which each part stops fitting beside the other actions. The wordmark
+// goes first, then the count, then the GitHub link. A short count ("999", "12k") needs 21px less
+// than the widest one ("999.9k"), which every other width is measured with.
+const WORDMARK_FITS = "@max-[456px]:hidden";
+const MARK_ONLY = "@min-[456px]:hidden";
+const githubFits = {
+  signedIn: {
+    link: "@max-[323px]:hidden",
+    count: { short: "@max-[356px]:hidden", long: "@max-[377px]:hidden" },
+  },
+  signedOut: {
+    link: "@max-[275px]:hidden",
+    count: { short: "@max-[308px]:hidden", long: "@max-[329px]:hidden" },
+  },
+};
+
+const SiteHeaderBar = ({
+  account,
+  showSubmit,
+}: {
+  account: HeaderAccount | null;
+  showSubmit: boolean;
+}) => {
+  const fits = account ? githubFits.signedIn : githubFits.signedOut;
+  return (
+    <header
+      data-site-header
+      className="header-glass pt-safe-0 @container sticky top-0 z-30"
+    >
+      <div className="max-w-page mx-auto flex h-16 w-full items-center justify-between gap-4 px-4 @min-[40rem]:px-5">
+        {/* An even 22px box centers on a whole pixel in the 64px bar, keeping the 21px logo sharp. */}
+        <Link
+          to="/"
+          className="text-foreground flex h-[22px] shrink-0 items-start"
+          aria-label={`${SITE_NAME} home`}
+        >
+          <BrandLogo className={`h-[21px] w-auto ${WORDMARK_FITS}`} />
+          <BrandMark className={`size-4 self-center ${MARK_ONLY}`} />
+        </Link>
+        <div className="flex items-center gap-2">
+          <div className={`flex items-center gap-2 ${fits.link}`}>
+            <GithubStars countFits={fits.count} />
+            {/* Matches the menu dividers: the theme's --border, which Separator uses, is transparent. */}
+            <span aria-hidden="true" className="bg-foreground/10 h-5 w-px" />
+          </div>
+          <Button
+            shape="pill"
+            size="header"
+            variant="nav"
+            render={<Link to="/build" />}
+          >
+            Build
+          </Button>
+          {showSubmit ? (
+            <Button
+              shape="pill"
+              size="header"
+              variant="secondary"
+              render={<Link to="/submit" />}
+            >
+              Submit
+            </Button>
+          ) : null}
+          {account ? (
+            <AccountMenu
+              name={account.name}
+              email={account.email}
+              image={account.image}
+            />
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+};
+
 // Accounts only exist for submitting a frontend, so signing in goes through Submit.
 const HIDE_SUBMIT_ON = new Set(["/submit", "/login"]);
 
@@ -153,47 +293,17 @@ export const SiteHeader = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
 
   return (
-    <header
-      data-site-header
-      className="header-glass pt-safe-0 sticky top-0 z-30"
-    >
-      <div className="max-w-page mx-auto flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-5">
-        {/* An even 22px box centers on a whole pixel in the 64px bar, keeping the 21px logo sharp. */}
-        <Link
-          to="/"
-          className="text-foreground flex h-[22px] shrink-0 items-start"
-          aria-label={`${SITE_NAME} home`}
-        >
-          <BrandLogo className="h-[21px] w-auto" />
-        </Link>
-        <div className="flex items-center gap-2">
-          <Button
-            shape="pill"
-            size="header"
-            variant="nav"
-            render={<Link to="/build" />}
-          >
-            Build
-          </Button>
-          {HIDE_SUBMIT_ON.has(pathname) ? null : (
-            <Button
-              shape="pill"
-              size="header"
-              variant="secondary"
-              render={<Link to="/submit" />}
-            >
-              Submit
-            </Button>
-          )}
-          {session ? (
-            <AccountMenu
-              name={session.user.name || session.user.email}
-              email={session.user.email}
-              image={session.user.image}
-            />
-          ) : null}
-        </div>
-      </div>
-    </header>
+    <SiteHeaderBar
+      account={
+        session
+          ? {
+              name: session.user.name || session.user.email,
+              email: session.user.email,
+              image: session.user.image,
+            }
+          : null
+      }
+      showSubmit={!HIDE_SUBMIT_ON.has(pathname)}
+    />
   );
 };
