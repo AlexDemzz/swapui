@@ -23,17 +23,21 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list text-muted-foreground relative inline-flex w-fit items-center justify-center rounded-lg p-[3px] group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list text-muted-foreground relative inline-flex w-fit items-center justify-center gap-1 rounded-lg bg-transparent group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
-        ghost: "gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-9",
+        default: "p-0",
+        line: "p-[3px]",
+      },
+      size: {
+        default: "group-data-horizontal/tabs:h-8",
+        lg: "group-data-horizontal/tabs:h-9",
       },
     },
     defaultVariants: {
       variant: "default",
+      size: "default",
     },
   }
 );
@@ -41,15 +45,21 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = "default",
+  size = "default",
+  children,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.TabsList> &
-  VariantProps<typeof tabsListVariants>) {
+}: Omit<React.ComponentProps<typeof TabsPrimitive.TabsList>, "children"> &
+  VariantProps<typeof tabsListVariants> & { children?: React.ReactNode }) {
   return (
     <TabsPrimitive.TabsList
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      data-size={size}
+      className={cn(tabsListVariants({ size, variant }), className)}
       {...props}
-    />
+    >
+      {children}
+      {variant === "line" ? null : <TabsIndicator />}
+    </TabsPrimitive.TabsList>
   );
 }
 
@@ -61,7 +71,7 @@ function TabsTrigger({
     <TabsPrimitive.TabsTab
       className={cn(
         "text-foreground/60 hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-vertical/tabs:py-[calc(--spacing(1.25))] focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-        "z-10 group-data-[variant=ghost]/tabs-list:rounded-full group-data-[variant=ghost]/tabs-list:px-3 group-data-[variant=ghost]/tabs-list:text-sm",
+        "z-10 group-data-[size=lg]/tabs-list:px-3 group-data-[size=lg]/tabs-list:text-sm group-data-[variant=default]/tabs-list:rounded-full group-data-[variant=default]/tabs-list:px-2.5",
         "group-has-data-[slot=tabs-indicator]/tabs-list:after:hidden group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent",
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent",
         "data-[selected]:bg-segment data-[selected]:text-foreground",

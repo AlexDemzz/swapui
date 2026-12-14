@@ -7,12 +7,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@swapui/ui/components/empty";
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsTrigger,
-} from "@swapui/ui/components/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@swapui/ui/components/tabs";
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -112,7 +107,7 @@ const FeedLayout = () => {
               );
             }}
           >
-            <TabsList aria-label="Show" variant="ghost">
+            <TabsList aria-label="Show" size="lg">
               {kindOptions.map((option) => (
                 <TabsTrigger key={option.value} value={option.value}>
                   {option.label}
@@ -121,7 +116,6 @@ const FeedLayout = () => {
                   </span>
                 </TabsTrigger>
               ))}
-              <TabsIndicator variant="field" />
             </TabsList>
           </Tabs>
         </div>
