@@ -42,6 +42,10 @@ export const test = base.extend<{
   githubUser: TestUser;
   /** Signed in with X only, no GitHub account linked. */
   xUser: TestUser;
+  /** Signed in with GitHub, with X linked too. */
+  githubAndXUser: TestUser;
+  /** Signed in two days ago with GitHub and X linked: too long ago to unlink or delete. */
+  staleGithubAndXUser: TestUser;
   /** A listing its author already took down. */
   removedListing: FixtureListing;
 }>({
@@ -85,6 +89,22 @@ export const test = base.extend<{
   },
   xUser: async ({ browser, app }, provide) => {
     const user = createUser({ twitter: uniqueId("x") });
+    await signIn(browser, app.baseUrl, user);
+    await provide(user);
+    deleteUser(user.id);
+  },
+  githubAndXUser: async ({ browser, app }, provide) => {
+    const user = createUser({ github: fakeGithubId(), twitter: uniqueId("x") });
+    await signIn(browser, app.baseUrl, user);
+    await provide(user);
+    deleteUser(user.id);
+  },
+  staleGithubAndXUser: async ({ browser, app }, provide) => {
+    const user = createUser({
+      github: fakeGithubId(),
+      twitter: uniqueId("x"),
+      sessionAgeMs: 2 * 24 * 60 * 60 * 1000,
+    });
     await signIn(browser, app.baseUrl, user);
     await provide(user);
     deleteUser(user.id);

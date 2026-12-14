@@ -413,7 +413,7 @@ const ListingsPage = () => {
   };
 
   return (
-    <main className="max-w-page mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-10 pb-20 *:max-w-3xl sm:px-5">
+    <main className="max-w-page mx-auto flex w-full flex-1 flex-col gap-6 px-4 pt-10 pb-20 *:mx-auto *:w-full *:max-w-3xl sm:px-5">
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="text-2xl font-medium tracking-tight">Your listings</h1>
         {githubLinked && listings.length === 0 ? null : (

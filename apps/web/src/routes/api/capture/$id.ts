@@ -96,8 +96,11 @@ const handle = async (
   if (!isAuthorized(request)) {
     return reply({ error: "Unauthorized." }, 401);
   }
-  const job = await runningCapture(getDb(), id);
+  const db = getDb();
+  const job = await runningCapture(db, id);
   if (!job) {
+    // Its submission may be gone with a deleted account, which frees a slot for the queue.
+    await startCaptures(db, githubAccess());
     return reply({ error: "This capture isn't running." }, 409);
   }
   return action(job);

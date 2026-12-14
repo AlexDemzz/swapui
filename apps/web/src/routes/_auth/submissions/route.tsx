@@ -97,7 +97,7 @@ const SubmissionsPage = () => {
 
   return (
     <main className="max-w-page mx-auto flex w-full flex-1 flex-col px-4 pt-10 pb-20 sm:px-5">
-      <div className="flex w-full max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <h1 className="text-2xl font-medium tracking-tight">Submissions</h1>
           {submissions.length > 0 ? (

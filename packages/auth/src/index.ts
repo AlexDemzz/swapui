@@ -39,12 +39,16 @@ export const createAuth = (env: AuthConfig, database: Database) =>
       twitter: provider(env.TWITTER_CLIENT_ID, env.TWITTER_CLIENT_SECRET),
     },
     // Listings belong to GitHub accounts, so someone who signed in with X links GitHub to manage theirs.
-    // A sign-in also joins the existing user with the same email, but only when the provider reports
-    // that email as verified (GitHub and X both do); otherwise better-auth refuses with account_not_linked.
+    // A sign-in also joins the existing user with the same email when both that user's email and the
+    // provider's are verified (or the provider is trusted); otherwise better-auth refuses with account_not_linked.
     account: {
       accountLinking: {
         enabled: true,
         allowDifferentEmails: true,
+        // Linking X from /account needs this: X often reports no verified email. Without a
+        // confirmed email X gives a placeholder built from its user id, so trusting it can't
+        // join someone else's user on sign-in. GitHub stays untrusted, so its email must be verified.
+        trustedProviders: ["twitter"],
       },
     },
     // Deleting needs a session under a day old (Better Auth's freshAge); older ones log in again first.

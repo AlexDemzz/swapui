@@ -70,9 +70,12 @@ export interface TestUser {
 export const createUser = ({
   github,
   twitter,
+  sessionAgeMs = 0,
 }: {
   github?: string;
   twitter?: string;
+  /** How long ago the session was created; Better Auth only deletes accounts from fresh ones. */
+  sessionAgeMs?: number;
 }): TestUser => {
   const id = uniqueId("e2e-user");
   const name = `E2E ${id}`;
@@ -93,7 +96,14 @@ export const createUser = ({
     }
     db.prepare(
       "insert into session (id, token, user_id, expires_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?)"
-    ).run(`${id}-session`, token, id, now + SESSION_TTL_MS, now, now);
+    ).run(
+      `${id}-session`,
+      token,
+      id,
+      now + SESSION_TTL_MS,
+      now - sessionAgeMs,
+      now - sessionAgeMs
+    );
   });
   return { id, name, githubId: github ?? null, cookie: signedToken(token) };
 };

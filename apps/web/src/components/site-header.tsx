@@ -4,6 +4,7 @@ import {
   Moon02Icon,
   SentIcon,
   Sun03Icon,
+  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -25,9 +26,10 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
+import { useEffect, useRef } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
-import { authClient } from "@/lib/auth-client";
+import { accountsQueryKey, authClient } from "@/lib/auth-client";
 import { SITE_NAME } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
@@ -41,7 +43,6 @@ const AccountMenu = ({
   image?: string | null;
 }) => {
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { resolvedTheme, setTheme } = useTheme();
   const submissions = useQuery(trpc.submission.mine.queryOptions());
@@ -89,6 +90,10 @@ const AccountMenu = ({
             <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} />
             Your listings
           </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/account" />}>
+            <HugeiconsIcon icon={UserCircleIcon} strokeWidth={2} />
+            Account
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme(nextTheme)}>
             <HugeiconsIcon
               icon={nextTheme === "light" ? Sun03Icon : Moon02Icon}
@@ -106,12 +111,6 @@ const AccountMenu = ({
               authClient.signOut({
                 fetchOptions: {
                   onSuccess: () => {
-                    queryClient.removeQueries({
-                      queryKey: trpc.submission.mine.queryKey(),
-                    });
-                    queryClient.removeQueries({
-                      queryKey: trpc.listing.mine.queryKey(),
-                    });
                     navigate({ to: "/" });
                   },
                 },
@@ -131,7 +130,31 @@ const AccountMenu = ({
 const HIDE_SUBMIT_ON = new Set(["/submit", "/login"]);
 
 export const SiteHeader = () => {
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending, error } = authClient.useSession();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const signedIn = Boolean(session);
+  const signedOut = !isPending && !error && !session;
+  const wasSignedIn = useRef(false);
+
+  // When a session ends (log out, or the account deleted), nothing of that user stays cached.
+  // A failed session check is not a log-out, so it leaves the cache alone.
+  useEffect(() => {
+    if (signedIn) {
+      wasSignedIn.current = true;
+      return;
+    }
+    if (signedOut && wasSignedIn.current) {
+      wasSignedIn.current = false;
+      for (const queryKey of [
+        trpc.submission.pathKey(),
+        trpc.listing.pathKey(),
+        accountsQueryKey,
+      ]) {
+        queryClient.removeQueries({ queryKey });
+      }
+    }
+  }, [signedIn, signedOut, queryClient, trpc]);
   const pathname = useLocation({ select: (location) => location.pathname });
 
   return (

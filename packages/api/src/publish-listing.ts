@@ -164,7 +164,28 @@ export const publishListing = async (
     )
     .returning({ id: submission.id });
   if (!claimed) {
-    return { error: "This capture was already published.", coverInUse: true };
+    // Another report claimed it, or it timed out, or its author deleted their account. The cover
+    // stays only if a listing shows it or a report holding the claim is about to.
+    const [[listed], [claimedElsewhere]] = await Promise.all([
+      db
+        .select({ slug: frontend.slug })
+        .from(frontend)
+        .where(eq(frontend.coverUrl, coverUrl))
+        .limit(1),
+      db
+        .select({ id: submission.id })
+        .from(submission)
+        .where(
+          and(
+            eq(submission.id, item.id),
+            eq(submission.coverState, "generated")
+          )
+        )
+        .limit(1),
+    ]);
+    return listed || claimedElsewhere
+      ? { error: "This capture was already published.", coverInUse: true }
+      : { error: "This capture is no longer running.", coverInUse: false };
   }
   try {
     const published = await insertListing(db, item, {

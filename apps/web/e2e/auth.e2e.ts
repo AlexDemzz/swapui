@@ -21,7 +21,12 @@ test("the login page offers GitHub and X only", async ({
   await expect(main.getByLabel(/email|password/iu)).toHaveCount(0);
 });
 
-for (const path of ["/listings", "/submissions", "/submissions/some-id"]) {
+for (const path of [
+  "/account",
+  "/listings",
+  "/submissions",
+  "/submissions/some-id",
+]) {
   test(`${path} sends a signed-out visitor to log in`, async ({
     app,
     screen,

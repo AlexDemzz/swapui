@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { CONTACT_URL, LegalPage, LegalSection } from "@/components/legal-page";
+import { LegalPage, LegalSection } from "@/components/legal-page";
 import { SITE_NAME } from "@/lib/frontends";
 
 const PrivacyPage = () => (
@@ -46,12 +46,16 @@ const PrivacyPage = () => (
     </LegalSection>
     <LegalSection title="Deleting your data">
       <p>
-        To delete your account and everything linked to it,{" "}
-        <a href={CONTACT_URL} rel="noopener noreferrer" target="_blank">
-          message us on X
-        </a>
-        . You can also revoke {SITE_NAME}&apos;s access at any time from your
-        GitHub or X settings.
+        Delete your account from{" "}
+        <Link className="underline underline-offset-4" to="/account">
+          Account
+        </Link>
+        : your logins and submissions are deleted at once. Your daily preview
+        counts stay, under an id that no longer leads to you, so the site&apos;s
+        daily budget holds. Frontends already in the catalog stay listed, since
+        they belong to the GitHub account that owns each repository; remove them
+        from Your listings first if you want them gone. You can also revoke{" "}
+        {SITE_NAME}&apos;s access at any time from your GitHub or X settings.
       </p>
     </LegalSection>
   </LegalPage>

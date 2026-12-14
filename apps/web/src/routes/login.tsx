@@ -5,6 +5,12 @@ import { z } from "zod";
 import { SocialSignIn } from "@/components/social-sign-in";
 import { SITE_NAME } from "@/lib/frontends";
 
+const loginErrors: Record<string, string> = {
+  access_denied: "Log in cancelled. Pick an account to try again.",
+  account_not_linked:
+    "That account isn't linked to your swapUI account. Log in with the account you already use, then link this one from Account.",
+};
+
 const LoginPage = () => {
   const { redirect = "/", error } = Route.useSearch();
 
@@ -23,9 +29,8 @@ const LoginPage = () => {
         <div className="flex flex-col gap-3">
           {error ? (
             <FieldError>
-              {error === "access_denied"
-                ? "Log in cancelled. Pick an account to try again."
-                : "Unable to log in with that account. Try again."}
+              {loginErrors[error] ??
+                "Unable to log in with that account. Try again."}
             </FieldError>
           ) : null}
           <SocialSignIn redirect={redirect} />
