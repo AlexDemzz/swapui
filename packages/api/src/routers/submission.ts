@@ -107,7 +107,11 @@ const createSubmission = async (
   link: GithubLink
 ) => {
   const { check, ref, path, title } = await checkSource(link, token);
-  if (check.source === "fork-branch" && COMMIT_REF.test(ref)) {
+  // A branch may be named like a hex string; only a link to the commit itself is refused.
+  const linksCommit =
+    COMMIT_REF.test(ref) &&
+    check.commit.toLowerCase().startsWith(ref.toLowerCase());
+  if (check.source === "fork-branch" && linksCommit) {
     throw new TRPCError({ code: "BAD_REQUEST", message: LINK_THE_BRANCH });
   }
   const key = sourceKey({ ...link, ref, path, source: check.source });

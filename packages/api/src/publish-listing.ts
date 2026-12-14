@@ -194,6 +194,23 @@ export const publishListing = async (
     }
     return { slug: published };
   } catch (error) {
+    // A retry after the listing was already inserted finds it holding this very cover.
+    const [listed] = await db
+      .select({ slug: frontend.slug })
+      .from(frontend)
+      .where(
+        and(
+          eq(frontend.sourceKey, item.sourceKey),
+          eq(frontend.coverUrl, coverUrl)
+        )
+      );
+    if (listed) {
+      await db
+        .update(submission)
+        .set({ frontendSlug: listed.slug })
+        .where(eq(submission.id, item.id));
+      return { slug: listed.slug };
+    }
     if (uniqueViolation(error) === "source_key") {
       await refuseDuplicate(db, item);
       return { error: ALREADY_LISTED, coverInUse: false };
