@@ -120,6 +120,9 @@ const api = async <T extends z.ZodType>(
 };
 
 // Public files only: the token is for the API and never goes to raw.githubusercontent.com.
+// At a branch root or in a frontend folder, it sets the listing title and description.
+const MANIFEST_FILE = "frontend.json";
+
 const rawFile = async ({ link }: Github, commit: string, path: string) => {
   const response = await request(
     `https://raw.githubusercontent.com/${link.owner}/${link.repo}/${commit}/${encodePath(path)}`,
@@ -185,8 +188,11 @@ const readManifest = async (
   github: Github,
   commit: string,
   path: string
-): Promise<FrontendManifest> => {
-  const text = (await rawFile(github, commit, path)) ?? "";
+): Promise<FrontendManifest | null> => {
+  const text = await rawFile(github, commit, path);
+  if (text === null) {
+    return null;
+  }
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -233,7 +239,7 @@ const folderFrontend = async (github: Github, commit: string, path: string) => {
   );
   const files = new Set(read.flat());
   const manifestEntry = entries.find(
-    (entry) => entry.type === "file" && entry.name === "frontend.json"
+    (entry) => entry.type === "file" && entry.name === MANIFEST_FILE
   );
   const manifest = manifestEntry
     ? await readManifest(github, commit, manifestEntry.path)
@@ -294,12 +300,11 @@ const findFrontend = async (
     };
   }
   if (isFork && (path === "" || `${path}/`.startsWith(WEB_PREFIX))) {
-    return {
-      source: "fork-branch",
-      patches: [],
-      manifest: null,
-      ...(await forkBranchFrontend(github, commit)),
-    };
+    const [branch, manifest] = await Promise.all([
+      forkBranchFrontend(github, commit),
+      readManifest(github, commit, MANIFEST_FILE),
+    ]);
+    return { source: "fork-branch", patches: [], manifest, ...branch };
   }
   return {
     source: "folder",
@@ -353,11 +358,5 @@ export const checkSource = async (link: GithubLink, token: string) => {
     manifest: found.manifest,
     checkedAt: new Date().toISOString(),
   };
-  const title =
-    found.manifest?.title ||
-    repo.description?.trim() ||
-    path.split("/").at(-1) ||
-    ref;
-
-  return { check, ref, path, title };
+  return { check, ref, path };
 };

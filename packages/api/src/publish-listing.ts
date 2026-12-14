@@ -80,6 +80,11 @@ const areaFor = (result: CaptureResult): FrontendArea => {
 };
 
 const describe = async (token: string, item: Submission) => {
+  const fromAuthor = item.description?.trim();
+  if (fromAuthor) {
+    return fromAuthor;
+  }
+  // Submissions sent before the form asked for a description.
   const fromManifest = item.check.manifest?.description?.trim();
   if (fromManifest) {
     return fromManifest;

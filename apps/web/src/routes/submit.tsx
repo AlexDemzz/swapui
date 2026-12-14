@@ -1,7 +1,13 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { CAPTURES_PER_USER_PER_DAY } from "@swapui/api/capture-limits";
-import { MAX_IN_REVIEW, submitInput } from "@swapui/api/submission-input";
+import { DESCRIPTION_MAX, TITLE_MAX } from "@swapui/api/listing-input";
+import {
+  MAX_IN_REVIEW,
+  NEEDS_DESCRIPTION,
+  NEEDS_TITLE,
+  submitInput,
+} from "@swapui/api/submission-input";
 import { Button } from "@swapui/ui/components/button";
 import {
   Field,
@@ -10,17 +16,18 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@swapui/ui/components/field";
+import { Input } from "@swapui/ui/components/input";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@swapui/ui/components/input-group";
 import { Spinner } from "@swapui/ui/components/spinner";
+import { Textarea } from "@swapui/ui/components/textarea";
 import { toast } from "@swapui/ui/components/toast";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
 import { authClient } from "@/lib/auth-client";
@@ -75,6 +82,22 @@ const AllowanceNote = ({ allowance }: { allowance: SubmitAllowance }) => {
   ) : null;
 };
 
+type SubmitField = "url" | "title" | "description";
+
+// The server names a missing title or description; anything else is about the link.
+const fieldFor = (message: string): SubmitField => {
+  if (message === NEEDS_TITLE) {
+    return "title";
+  }
+  if (message === NEEDS_DESCRIPTION) {
+    return "description";
+  }
+  return "url";
+};
+
+const focusField = (name: SubmitField) =>
+  document.querySelector<HTMLElement>(`#${name}`)?.focus();
+
 const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -88,12 +111,16 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
   );
   const blocked = allowance.kind !== "open";
   const create = useMutation(trpc.submission.create.mutationOptions());
-  const urlInput = useRef<HTMLInputElement>(null);
 
   const form = useForm({
-    defaultValues: { url: "" },
+    defaultValues: { url: "", title: "", description: "" },
     validators: { onChange: submitInput, onSubmit: submitInput },
-    onSubmitInvalid: () => urlInput.current?.focus(),
+    onSubmitInvalid: ({ formApi }) => {
+      const firstInvalid = (["url", "title", "description"] as const).find(
+        (name) => (formApi.getFieldMeta(name)?.errors.length ?? 0) > 0
+      );
+      focusField(firstInvalid ?? "url");
+    },
     onSubmit: async ({ value, formApi }) => {
       try {
         const created = await create.mutateAsync(value);
@@ -109,11 +136,13 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
           error instanceof Error
             ? error.message
             : "We couldn't reach GitHub. Check the link and try again.";
-        formApi.setFieldMeta("url", (meta) => ({
+        const field = fieldFor(message);
+        formApi.setFieldMeta(field, (meta) => ({
           ...meta,
+          isTouched: true,
           errorMap: { onSubmit: { message } },
         }));
-        urlInput.current?.focus();
+        focusField(field);
         await queryClient.invalidateQueries({
           queryKey: trpc.submission.allowance.queryKey(),
         });
@@ -145,7 +174,6 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
                     <HugeiconsIcon icon={GithubIcon} strokeWidth={2} />
                   </InputGroupAddon>
                   <InputGroupInput
-                    ref={urlInput}
                     id={field.name}
                     name={field.name}
                     type="url"
@@ -165,6 +193,72 @@ const SubmitForm = ({ signedIn }: { signedIn: boolean }) => {
                 <FieldDescription id={descriptionId}>
                   A branch of your pingdotgg/t3code fork, or .patch or .diff
                   files that change apps/web, or a folder holding them.
+                </FieldDescription>
+                {invalid ? (
+                  <FieldError id={errorId} errors={field.state.meta.errors} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
+        <form.Field name="title">
+          {(field) => {
+            const invalid =
+              field.state.meta.isTouched && field.state.meta.errors.length > 0;
+            const descriptionId = `${field.name}-description`;
+            const errorId = `${field.name}-error`;
+            return (
+              <Field data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor={field.name}>Title</FieldLabel>
+                <Input
+                  id={field.name}
+                  name={field.name}
+                  autoComplete="off"
+                  maxLength={TITLE_MAX}
+                  placeholder="Recent models in the picker"
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={
+                    invalid ? `${descriptionId} ${errorId}` : descriptionId
+                  }
+                />
+                <FieldDescription id={descriptionId}>
+                  Shown on your listing. Leave it empty to use the title in your
+                  frontend.json.
+                </FieldDescription>
+                {invalid ? (
+                  <FieldError id={errorId} errors={field.state.meta.errors} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
+        <form.Field name="description">
+          {(field) => {
+            const invalid =
+              field.state.meta.isTouched && field.state.meta.errors.length > 0;
+            const descriptionId = `${field.name}-description`;
+            const errorId = `${field.name}-error`;
+            return (
+              <Field data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor={field.name}>Description</FieldLabel>
+                <Textarea
+                  id={field.name}
+                  name={field.name}
+                  maxLength={DESCRIPTION_MAX}
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={
+                    invalid ? `${descriptionId} ${errorId}` : descriptionId
+                  }
+                />
+                <FieldDescription id={descriptionId}>
+                  What it changes, in a sentence or two. Leave it empty to use
+                  your frontend.json. You can edit both later.
                 </FieldDescription>
                 {invalid ? (
                   <FieldError id={errorId} errors={field.state.meta.errors} />

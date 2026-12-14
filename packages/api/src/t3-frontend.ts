@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DESCRIPTION_MAX, TITLE_MAX, TITLE_MIN } from "./listing-input";
+
 const WEB_PREFIX = "apps/web/";
 const FORBIDDEN_PREFIXES = ["apps/server/", "apps/desktop/"];
 const NO_FILE = "/dev/null";
@@ -189,8 +191,8 @@ export const t3FrontendPatch = z
   .pipe(t3FrontendFiles);
 
 export const frontendManifest = z.object({
-  title: z.string().trim().min(2).max(80),
-  description: z.string().trim().max(300).optional(),
+  title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX),
+  description: z.string().trim().max(DESCRIPTION_MAX).optional(),
 });
 
 export const describeIssues = (error: z.ZodError) =>

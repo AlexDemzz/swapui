@@ -130,3 +130,23 @@ test("an unknown submission shows the not-found page", async ({
   await expect(screen.getByText("This page doesn't exist")).toBeVisible();
   await expect(screen.getByRole("dialog")).toHaveCount(0);
 });
+
+test("the author edits a submission's title and description before it's listed", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  const { queued } = seedSubmissions(githubUser.id);
+  await app.open(`/submissions/${queued.id}`);
+  const dialog = screen.getByRole("dialog", queued.title);
+  await expect(dialog).toBeVisible();
+
+  const save = screen.getByRole("button", "Save details");
+  await expect(save).toBeDisabled();
+  await screen.getByLabel("Title").fill("Renamed frontend");
+  await screen.getByLabel("Description").fill("Says what it changes.");
+  await save.tap();
+
+  await expect(screen.getByRole("dialog", "Renamed frontend")).toBeVisible();
+  await expect(save).toBeDisabled();
+});

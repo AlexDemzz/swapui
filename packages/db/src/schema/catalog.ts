@@ -99,6 +99,8 @@ export const submission = sqliteTable(
       .default("pending")
       .notNull(),
     title: text("title").notNull(),
+    // Null on submissions sent before the form asked for one.
+    description: text("description"),
     status: text("status", { enum: submissionStatuses })
       .default("in-review")
       .notNull(),

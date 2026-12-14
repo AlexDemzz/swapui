@@ -1,5 +1,10 @@
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  DESCRIPTION_MAX,
+  TITLE_MAX,
+  listingFields,
+} from "@swapui/api/listing-input";
 import type { SubmissionSource } from "@swapui/db/catalog-values";
 import { Badge } from "@swapui/ui/components/badge";
 import { Button } from "@swapui/ui/components/button";
@@ -9,7 +14,22 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@swapui/ui/components/dialog";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@swapui/ui/components/field";
+import { Input } from "@swapui/ui/components/input";
+import { Spinner } from "@swapui/ui/components/spinner";
+import { Textarea } from "@swapui/ui/components/textarea";
+import { toast } from "@swapui/ui/components/toast";
+import { useForm } from "@tanstack/react-form";
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, notFound, rootRouteId } from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
 import type { ReactNode } from "react";
@@ -22,6 +42,7 @@ import {
   capturePhase,
 } from "@/components/submission-status";
 import { formatDay } from "@/lib/frontends";
+import type { Submission } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
 const sourceLabels: Record<SubmissionSource, string> = {
@@ -55,6 +76,127 @@ const CheckRow = ({
 
 const listFiles = (files: string[]) =>
   `${files.slice(0, MAX_FILES_LISTED).join(", ")}${files.length > MAX_FILES_LISTED ? ` and ${files.length - MAX_FILES_LISTED} more` : ""}`;
+
+// Until the submission is listed; its listing is edited from the Submissions list after that.
+const EditDetails = ({ item }: { item: Submission }) => {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const update = useMutation(trpc.submission.update.mutationOptions());
+
+  const form = useForm({
+    defaultValues: { title: item.title, description: item.description ?? "" },
+    validators: { onChange: listingFields, onSubmit: listingFields },
+    onSubmit: async ({ value, formApi }) => {
+      const saved = await update
+        .mutateAsync({ id: item.id, ...value })
+        .catch(() => null);
+      if (!saved) {
+        return;
+      }
+      formApi.reset({
+        title: saved.title,
+        description: saved.description ?? "",
+      });
+      await queryClient.invalidateQueries({
+        queryKey: trpc.submission.pathKey(),
+      });
+      toast.success("Details saved");
+    },
+  });
+
+  return (
+    <section aria-labelledby="details-title" className="flex flex-col gap-3">
+      <SectionLabel id="details-title">Listing details</SectionLabel>
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          form.handleSubmit();
+        }}
+        className="flex flex-col gap-3"
+      >
+        <FieldGroup>
+          <form.Field name="title">
+            {(field) => {
+              const invalid =
+                field.state.meta.isTouched &&
+                field.state.meta.errors.length > 0;
+              const id = `${item.id}-title`;
+              return (
+                <Field data-invalid={invalid || undefined}>
+                  <FieldLabel htmlFor={id}>Title</FieldLabel>
+                  <Input
+                    id={id}
+                    name={field.name}
+                    autoComplete="off"
+                    maxLength={TITLE_MAX}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={invalid ? `${id}-error` : undefined}
+                  />
+                  {invalid ? (
+                    <FieldError
+                      id={`${id}-error`}
+                      errors={field.state.meta.errors}
+                    />
+                  ) : null}
+                </Field>
+              );
+            }}
+          </form.Field>
+          <form.Field name="description">
+            {(field) => {
+              const invalid =
+                field.state.meta.isTouched &&
+                field.state.meta.errors.length > 0;
+              const id = `${item.id}-description`;
+              return (
+                <Field data-invalid={invalid || undefined}>
+                  <FieldLabel htmlFor={id}>Description</FieldLabel>
+                  <Textarea
+                    id={id}
+                    name={field.name}
+                    maxLength={DESCRIPTION_MAX}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={invalid ? `${id}-error` : undefined}
+                  />
+                  {invalid ? (
+                    <FieldError
+                      id={`${id}-error`}
+                      errors={field.state.meta.errors}
+                    />
+                  ) : null}
+                </Field>
+              );
+            }}
+          </form.Field>
+        </FieldGroup>
+        {update.error ? <FieldError>{update.error.message}</FieldError> : null}
+        <form.Subscribe
+          selector={(state) => [state.isSubmitting, state.isDefaultValue]}
+        >
+          {([isSubmitting, isDefaultValue]) => (
+            <Button
+              shape="pill"
+              type="submit"
+              size="xl"
+              className="self-start"
+              disabled={isSubmitting || isDefaultValue}
+            >
+              {isSubmitting ? <Spinner data-icon="inline-start" /> : null}
+              Save details
+            </Button>
+          )}
+        </form.Subscribe>
+      </form>
+    </section>
+  );
+};
 
 const SubmissionOverlay = () => {
   const { id } = Route.useParams();
@@ -109,6 +251,7 @@ const SubmissionOverlay = () => {
               </DialogDescription>
             </div>
             <SubmissionProgress item={item} />
+            {item.frontendSlug === null ? <EditDetails item={item} /> : null}
             <section
               aria-labelledby="check-title"
               className="flex flex-col gap-3"

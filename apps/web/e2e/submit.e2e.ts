@@ -60,3 +60,31 @@ test("submit refuses a GitHub repository that isn't a T3 Code frontend", async (
   await expect(screen.getByRole("button", "Share frontend")).toBeEnabled();
   expect(submissionCount(githubUser.id)).toBe(0);
 });
+
+test("submit asks for a title and a description when the branch has no frontend.json", async ({
+  app,
+  screen,
+  browser,
+  githubUser,
+}) => {
+  await app.open("/submit");
+  await screen
+    .getByLabel("GitHub link")
+    .fill("https://github.com/AlexDemzz/t3code/tree/orca-model-picker");
+
+  await screen.getByRole("button", "Share frontend").tap();
+  const title = screen.getByLabel("Title");
+  await expect(title).toHaveAttribute("aria-invalid", "true", {
+    timeout: 30_000,
+  });
+  await expect(title).toBeFocused();
+
+  await title.fill("Orca model picker");
+  await screen.getByRole("button", "Share frontend").tap();
+  const description = screen.getByLabel("Description");
+  await expect(description).toHaveAttribute("aria-invalid", "true", {
+    timeout: 30_000,
+  });
+  await expect(browser).toHaveURL("/submit");
+  expect(submissionCount(githubUser.id)).toBe(0);
+});

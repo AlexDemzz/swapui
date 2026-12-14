@@ -2,7 +2,7 @@ import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -13,10 +13,13 @@ import {
 } from "../capture";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
-import type { GithubLink } from "../submission-input";
+import { listingFields } from "../listing-input";
+import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
   MAX_IN_REVIEW,
+  NEEDS_DESCRIPTION,
+  NEEDS_TITLE,
   encodePath,
   parseGithubLink,
   sourceKey,
@@ -100,19 +103,32 @@ const assertNewSource = async (db: Database, candidate: Candidate) => {
   }
 };
 
+const badRequest = (message: string) =>
+  new TRPCError({ code: "BAD_REQUEST", message });
+
 const createSubmission = async (
   db: Database,
   token: string,
   userId: string,
-  link: GithubLink
+  link: GithubLink,
+  typed: Pick<SubmitInput, "title" | "description">
 ) => {
-  const { check, ref, path, title } = await checkSource(link, token);
+  const { check, ref, path } = await checkSource(link, token);
+  // What the author typed wins over frontend.json.
+  const title = typed.title || check.manifest?.title;
+  const description = typed.description || check.manifest?.description;
+  if (!title) {
+    throw badRequest(NEEDS_TITLE);
+  }
+  if (!description) {
+    throw badRequest(NEEDS_DESCRIPTION);
+  }
   // A branch may be named like a hex string; only a link to the commit itself is refused.
   const linksCommit =
     COMMIT_REF.test(ref) &&
     check.commit.toLowerCase().startsWith(ref.toLowerCase());
   if (check.source === "fork-branch" && linksCommit) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: LINK_THE_BRANCH });
+    throw badRequest(LINK_THE_BRANCH);
   }
   const key = sourceKey({ ...link, ref, path, source: check.source });
   await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
@@ -130,6 +146,7 @@ const createSubmission = async (
       sourceUrl: `https://github.com/${link.owner}/${link.repo}/${view}/${location}`,
       sourceKey: key,
       title,
+      description,
       check,
     })
     .returning();
@@ -202,12 +219,37 @@ export const submissionRouter = router({
         ctx.db,
         ctx.github.token,
         userId,
-        link
+        link,
+        input
       ).catch(async (error: unknown) => {
         await refundCapture(ctx.db, reservation);
         throw error;
       });
       await startCaptures(ctx.db, ctx.github);
       return created;
+    }),
+
+  // Until it's listed; a listing is edited through listing.update.
+  update: protectedProcedure
+    .input(z.object({ id: z.string() }).extend(listingFields.shape))
+    .mutation(async ({ ctx, input }) => {
+      const [updated] = await ctx.db
+        .update(submission)
+        .set({ title: input.title, description: input.description })
+        .where(
+          and(
+            eq(submission.id, input.id),
+            eq(submission.userId, ctx.session.user.id),
+            isNull(submission.frontendSlug)
+          )
+        )
+        .returning();
+      if (!updated) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "This submission is listed now. Edit its listing instead.",
+        });
+      }
+      return updated;
     }),
 });
