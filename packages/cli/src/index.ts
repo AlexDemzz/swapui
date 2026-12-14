@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -13,6 +17,7 @@ import {
 import { homedir, platform } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 const SITE = (process.env.SWAPUI_URL ?? "https://swapui.com").replace(
@@ -28,6 +33,15 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const VERSION = /^\d+\.\d+\.\d+[\w.-]*$/u;
 const CATALOG_HEADERS = { "user-agent": "swapui-cli/1" };
+const T3_BUNDLE_ID = "com.t3tools.t3code";
+const PID = /^\s*pid\s*=\s*(?<pid>\d+)\b/mu;
+const BUNDLE_PATH = /^\s*bundle path="(?<path>[^"]+)"/mu;
+const ACTIVATE_LOG = path.join(HOME, "activate.log");
+const QUIT_TIMEOUT_MS = 300_000;
+const HANDOFF_DELAY_MS = 1500;
+const QUIT_POLL_MS = 500;
+const SETTINGS_MODE = 0o644;
+const SWITCH_COMMAND = "__switch";
 
 interface PlanItem {
   slug: string;
@@ -52,6 +66,9 @@ const say = (line = "") => {
 };
 
 const short = (sha: string) => sha.slice(0, 10);
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 const run = (
   command: string,
@@ -87,7 +104,7 @@ const must = (
   }
 };
 
-const ask = async (question: string, yes: boolean) => {
+const ask = async (question: string, yes: boolean, byDefault = false) => {
   if (yes) {
     say(`${question} yes (--yes)`);
     return true;
@@ -97,39 +114,109 @@ const ask = async (question: string, yes: boolean) => {
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question(`${question} [y/N] `);
-  rl.close();
-  return /^y(?:es)?$/iu.test(answer.trim());
+  try {
+    const reply = await rl.question(
+      `${question} ${byDefault ? "[Y/n]" : "[y/N]"} `
+    );
+    const answer = reply.trim();
+    return answer ? /^y(?:es)?$/iu.test(answer) : byDefault;
+  } finally {
+    rl.close();
+  }
 };
 
-const findApp = () => {
-  const folders = ["/Applications", path.join(homedir(), "Applications")];
-  const apps = folders
+interface T3App {
+  path: string;
+  pid: number | null;
+}
+
+type RunningT3App = T3App & { pid: number };
+
+const plistValue = (app: string, key: string) => {
+  const read = run(
+    "plutil",
+    ["-extract", key, "raw", path.join(app, "Contents", "Info.plist")],
+    { quiet: true }
+  );
+  return read.ok ? read.output.trim() : null;
+};
+
+// EPERM means the process exists but belongs to someone else.
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "EPERM";
+  }
+};
+
+// LaunchServices can list an app for a moment after its process has exited.
+const runningApp = (): RunningT3App | undefined => {
+  const info = run(
+    "lsappinfo",
+    ["info", "-only", "pid", "-only", "bundlepath", "-app", T3_BUNDLE_ID],
+    { quiet: true }
+  );
+  const pid = Number(PID.exec(info.output)?.groups?.pid);
+  const bundlePath = BUNDLE_PATH.exec(info.output)?.groups?.path;
+  if (
+    !(info.ok && bundlePath && Number.isInteger(pid) && pid > 0 && isAlive(pid))
+  ) {
+    return;
+  }
+  return { path: bundlePath, pid };
+};
+
+const isT3App = (app: string) =>
+  app.endsWith(".app") &&
+  !app.includes(".app/") &&
+  !app.startsWith("/Volumes/") &&
+  !app.includes("/.Trash/") &&
+  existsSync(app) &&
+  plistValue(app, "CFBundleIdentifier") === T3_BUNDLE_ID;
+
+// The running T3 Code first; then the Applications folders; then Spotlight for other places.
+const findApp = (): T3App | undefined => {
+  if (platform() !== "darwin") {
+    return;
+  }
+  const running = runningApp();
+  if (running) {
+    return running;
+  }
+  const scanned = ["/Applications", path.join(homedir(), "Applications")]
     .filter((folder) => existsSync(folder))
     .flatMap((folder) =>
-      readdirSync(folder)
-        .filter((name) => name.startsWith("T3 Code") && name.endsWith(".app"))
-        .map((name) => path.join(folder, name))
-    );
-  return apps.toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+      readdirSync(folder).map((name) => path.join(folder, name))
+    )
+    .filter(isT3App);
+  const apps =
+    scanned.length > 0
+      ? scanned
+      : run("mdfind", [`kMDItemCFBundleIdentifier == '${T3_BUNDLE_ID}'`], {
+          quiet: true,
+        })
+          .output.split("\n")
+          .filter(isT3App);
+  const [newest] = apps
+    .map((app) => ({ app, modified: statSync(app).mtimeMs }))
+    .toSorted((a, b) => b.modified - a.modified);
+  return newest ? { path: newest.app, pid: null } : undefined;
 };
 
 const installedVersion = () => {
-  const app = platform() === "darwin" ? findApp() : undefined;
+  const app = findApp();
   if (!app) {
     throw new StopError(
       "T3 Code wasn't found. Pass its version from About T3 Code: --t3 0.1.16"
     );
   }
-  const plist = path.join(app, "Contents", "Info.plist");
-  const read = run(
-    "plutil",
-    ["-extract", "CFBundleShortVersionString", "raw", plist],
-    { quiet: true }
-  );
-  must(read, `Couldn't read the version of ${app}.`);
-  const version = read.output.trim();
-  say(`T3 Code ${version} found in ${app}`);
+  const version = plistValue(app.path, "CFBundleShortVersionString");
+  if (!version) {
+    throw new StopError(`Couldn't read the version of ${app.path}.`);
+  }
+  say(`T3 Code ${version} found in ${app.path}`);
   return version;
 };
 
@@ -419,7 +506,301 @@ const publish = (output: string) => {
   }
 };
 
-const finish = async (spec: string) => {
+const manualSteps = () => {
+  say("To use it, do this once in T3 Code:");
+  say("  View → Use Custom Frontend…, choose Browse…, pick");
+  say(`  ${ACTIVE}`);
+  say(
+    "  and choose Trust and Use. Later installs reload T3 Code by themselves."
+  );
+  say("  To go back to the stock interface: View → Restore Bundled Frontend.");
+};
+
+type Settings = Record<string, unknown>;
+
+// T3 Code is relaunched by launchd, so it sees launchd's T3CODE_HOME, not this shell's.
+const settingsPath = () => {
+  const configured = run("launchctl", ["getenv", "T3CODE_HOME"], {
+    quiet: true,
+  }).output.trim();
+  const base = path.isAbsolute(configured)
+    ? configured
+    : path.join(homedir(), ".t3");
+  return path.join(base, "userdata", "desktop-settings.json");
+};
+
+const readSettings = (file: string): Settings | null => {
+  if (!existsSync(file)) {
+    return existsSync(path.dirname(file)) ? {} : null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf-8"));
+    const isObject =
+      typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return isObject ? (parsed as Settings) : null;
+  } catch {
+    return null;
+  }
+};
+
+const frontendDirectory = (settings: Settings) => {
+  const chosen = settings.customFrontend;
+  if (
+    typeof chosen !== "object" ||
+    chosen === null ||
+    !("directory" in chosen)
+  ) {
+    return null;
+  }
+  return typeof chosen.directory === "string" ? chosen.directory : null;
+};
+
+// The backup keeps the settings from before swapui first changed them.
+const writeSettings = (file: string, directory: string | null) => {
+  const settings = readSettings(file);
+  if (!settings) {
+    throw new StopError(`${file} isn't a settings file swapui can edit.`);
+  }
+  const exists = existsSync(file);
+  const backup = `${file}.swapui-backup`;
+  if (exists && !existsSync(backup)) {
+    copyFileSync(file, backup);
+  }
+  const rest = Object.fromEntries(
+    Object.entries(settings).filter(([key]) => key !== "customFrontend")
+  );
+  const next =
+    directory === null ? rest : { ...rest, customFrontend: { directory } };
+  const temp = `${file}.${process.pid}.swapui-tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify(next), {
+      mode: exists ? statSync(file).mode : SETTINGS_MODE,
+    });
+    renameSync(temp, file);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // The write error matters more than a leftover temp file.
+    }
+    throw error;
+  }
+};
+
+interface SwitchRequest {
+  app: string;
+  pid: number;
+  directory: string | null;
+}
+
+const isSwitchRequest = (value: unknown): value is SwitchRequest => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const { app, pid, directory } = value as Record<string, unknown>;
+  return (
+    typeof app === "string" &&
+    app.length > 0 &&
+    typeof pid === "number" &&
+    Number.isInteger(pid) &&
+    pid > 0 &&
+    (directory === null || (typeof directory === "string" && directory !== ""))
+  );
+};
+
+const parseSwitchRequest = (payload: string) => {
+  try {
+    const parsed: unknown = JSON.parse(payload);
+    if (isSwitchRequest(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Reported below like any other malformed request.
+  }
+  throw new StopError("That isn't a frontend switch request.");
+};
+
+const logSwitch = (line: string) => {
+  mkdirSync(HOME, { recursive: true });
+  appendFileSync(ACTIVATE_LOG, `${new Date().toISOString()} ${line}\n`);
+};
+
+const waitForExit = async (pid: number, deadline: number): Promise<boolean> => {
+  if (!isAlive(pid)) {
+    return true;
+  }
+  if (Date.now() > deadline) {
+    return false;
+  }
+  await sleep(QUIT_POLL_MS);
+  return waitForExit(pid, deadline);
+};
+
+const quitT3 = () =>
+  run(
+    "osascript",
+    [
+      "-e",
+      "on run argv",
+      "-e",
+      "if application id (item 1 of argv) is running then",
+      "-e",
+      `with timeout of ${QUIT_TIMEOUT_MS / 1000} seconds`,
+      "-e",
+      "tell application id (item 1 of argv) to quit",
+      "-e",
+      "end timeout",
+      "-e",
+      "end if",
+      "-e",
+      "end run",
+      T3_BUNDLE_ID,
+    ],
+    { quiet: true }
+  );
+
+const reopen = (app: string) => {
+  const opened = run("open", [app], { quiet: true });
+  return opened.ok || run("open", ["-b", T3_BUNDLE_ID], { quiet: true }).ok;
+};
+
+// T3 Code keeps its settings in memory and saves them when it quits, so the choice is written
+// after it has quit. This runs detached from the CLI, which may itself run inside T3 Code.
+const switchWhenQuit = async (request: SwitchRequest) => {
+  if (plistValue(request.app, "CFBundleIdentifier") !== T3_BUNDLE_ID) {
+    logSwitch(`${request.app} isn't T3 Code, so nothing was changed.`);
+    return;
+  }
+  await sleep(HANDOFF_DELAY_MS);
+  const deadline = Date.now() + QUIT_TIMEOUT_MS;
+  if (isAlive(request.pid)) {
+    const quit = quitT3();
+    if (!quit.ok && isAlive(request.pid)) {
+      logSwitch(`Couldn't quit T3 Code: ${quit.output.trim()}`);
+      return;
+    }
+  }
+  const exited = await waitForExit(request.pid, deadline);
+  if (!exited || runningApp()) {
+    logSwitch("T3 Code was still running, so its frontend wasn't changed.");
+    return;
+  }
+  const file = settingsPath();
+  try {
+    writeSettings(file, request.directory);
+    logSwitch(
+      `T3 Code frontend set to ${request.directory ?? "the bundled one"}.`
+    );
+  } catch (error) {
+    logSwitch(`Couldn't write ${file}: ${messageOf(error)}`);
+  } finally {
+    if (!reopen(request.app)) {
+      logSwitch(`Couldn't reopen ${request.app}.`);
+    }
+  }
+};
+
+const switchNow = (app: T3App, file: string, directory: string | null) => {
+  writeSettings(file, directory);
+  say(
+    reopen(app.path) ? "Opening T3 Code." : "Open T3 Code to see the change."
+  );
+};
+
+const switchAfterQuit = (app: RunningT3App, directory: string | null) => {
+  const request: SwitchRequest = { app: app.path, pid: app.pid, directory };
+  mkdirSync(HOME, { recursive: true });
+  const helper = spawn(
+    process.execPath,
+    [import.meta.filename, SWITCH_COMMAND, JSON.stringify(request)],
+    { cwd: HOME, detached: true, stdio: "ignore" }
+  );
+  helper.on("error", (error) =>
+    logSwitch(`Couldn't start the switch: ${messageOf(error)}`)
+  );
+  if (helper.pid === undefined) {
+    return false;
+  }
+  helper.unref();
+  say(
+    `T3 Code quits and reopens in a few seconds. If it doesn't, see ${ACTIVATE_LOG}.`
+  );
+  return true;
+};
+
+const switchFrontend = async (
+  directory: string | null,
+  question: string,
+  yes: boolean
+): Promise<"already" | "switched" | "skipped"> => {
+  const app = findApp();
+  const file = settingsPath();
+  const settings = app ? readSettings(file) : null;
+  if (!(app && settings)) {
+    return "skipped";
+  }
+  const current =
+    directory === null
+      ? (settings.customFrontend ?? null)
+      : frontendDirectory(settings);
+  if (current === directory) {
+    return "already";
+  }
+  const warning =
+    app.pid === null
+      ? ""
+      : " T3 Code restarts, which stops agents that are running.";
+  if (!(await ask(`${question}${warning}`, yes, true))) {
+    return "skipped";
+  }
+  // T3 Code may have started or quit while the question was open; a quitting one may still be saving.
+  const quitting =
+    app.pid !== null && isAlive(app.pid)
+      ? { path: app.path, pid: app.pid }
+      : undefined;
+  const running = runningApp() ?? quitting;
+  if (!running) {
+    switchNow(app, file, directory);
+    return "switched";
+  }
+  if (app.pid === null && !yes) {
+    say("T3 Code started in the meantime, so it wasn't restarted.");
+    return "skipped";
+  }
+  return switchAfterQuit(running, directory) ? "switched" : "skipped";
+};
+
+const activate = async (yes: boolean) => {
+  const directory = realpathSync(ACTIVE);
+  const result = await switchFrontend(
+    directory,
+    "Switch T3 Code to this frontend? It gets the same access as T3 Code.",
+    yes
+  );
+  if (result === "already") {
+    say("T3 Code already uses it and reloads by itself.");
+  }
+  if (result === "skipped") {
+    manualSteps();
+  }
+};
+
+const restore = async (yes: boolean) => {
+  const result = await switchFrontend(
+    null,
+    "Switch T3 Code back to its bundled frontend?",
+    yes
+  );
+  if (result === "already") {
+    say("T3 Code already uses its bundled frontend.");
+  }
+  if (result === "skipped") {
+    say("In T3 Code: View → Restore Bundled Frontend.");
+    process.exitCode = 1;
+  }
+};
+
+const finish = async (spec: string, yes: boolean) => {
   // The build outlasts the plan request's connection, so a first try can hit a closed socket.
   const report = () =>
     fetch(`${SITE}/api/install/${spec}`, {
@@ -429,13 +810,8 @@ const finish = async (spec: string) => {
   await report()
     .catch(report)
     .catch(() => null);
-  say("Done. If T3 Code doesn't show it yet, do this once:");
-  say("  In T3 Code, open View → Use Custom Frontend…, choose Browse…, pick");
-  say(`  ${ACTIVE}`);
-  say(
-    "  and choose Trust and Use. Later installs reload T3 Code by themselves."
-  );
-  say("  To go back to the stock interface: View → Restore Bundled Frontend.");
+  say("Done.");
+  await activate(yes);
 };
 
 // A frontend with no diff swapui can apply goes to the agent.
@@ -514,7 +890,7 @@ const build = async (
 const install = async (spec: string, flags: { yes: boolean; t3?: string }) => {
   const plan = await fetchPlan(spec);
   await build(spec, plan, detectVersion(flags.t3), flags.yes);
-  await finish(spec);
+  await finish(spec, flags.yes);
 };
 
 const describeCommit = (commit: string | null) =>
@@ -569,7 +945,8 @@ const update = async (flags: { yes: boolean; t3?: string }) => {
     say(change);
   }
   await build(lock.spec, plan, version, flags.yes);
-  say("Updated. T3 Code reloads by itself.");
+  say("Updated.");
+  await activate(flags.yes);
 };
 
 const HELP = `swapui: install T3 Code custom frontends from the catalog.
@@ -578,10 +955,11 @@ Usage:
   swapui use <slug>[+<slug>…] [--yes] [--t3 <version>]
   swapui check [--t3 <version>]   Tell what changed since the last build
   swapui update [--yes] [--t3 <version>]
+  swapui restore [--yes]           Switch T3 Code back to its bundled frontend
   swapui where
 
 Options:
-  --yes          Install without asking.
+  --yes          Install and switch T3 Code without asking; restarts it if it's open.
   --t3 <version> Build for this T3 Code version instead of the detected one.
 
 Catalog: ${SITE} (set SWAPUI_URL to change it)`;
@@ -597,7 +975,7 @@ const readArgs = () => {
       },
     });
   } catch (error) {
-    throw new StopError(`${(error as Error).message}\n\n${HELP}`);
+    throw new StopError(`${messageOf(error)}\n\n${HELP}`);
   }
 };
 
@@ -623,6 +1001,20 @@ const main = async () => {
   }
   if (command === "update" && !spec) {
     await update({ yes: values.yes, t3: values.t3 });
+    return;
+  }
+  if (command === "restore" && !spec) {
+    await restore(values.yes);
+    return;
+  }
+  if (command === SWITCH_COMMAND && spec) {
+    // Detached with no output, so failures go to the log.
+    try {
+      await switchWhenQuit(parseSwitchRequest(spec));
+    } catch (error) {
+      logSwitch(messageOf(error));
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === "where") {
