@@ -2,7 +2,7 @@ import type { CoverState } from "@swapui/db/catalog-values";
 
 import { PreviewLoader } from "./preview-loader";
 
-export const QUEUED_CAPTION = "Waiting for a preview slot";
+export const QUEUED_CAPTION = "Queued";
 
 const FAILED_CAPTION = "Preview couldn't be generated";
 

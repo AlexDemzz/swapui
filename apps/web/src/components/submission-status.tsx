@@ -92,7 +92,7 @@ const previewCopy = (
   if (phase === "queued") {
     return {
       title: QUEUED_CAPTION,
-      text: "It starts as soon as one frees up.",
+      text: "The preview starts shortly.",
     };
   }
   if (phase === "running") {

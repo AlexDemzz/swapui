@@ -18,9 +18,7 @@ test("the submissions list shows each state", async ({
   const row = (title: string) =>
     browser.locator('[data-slot="item"]').filter({ hasText: title });
   await expect(browser.locator('[data-slot="item"]')).toHaveCount(3);
-  await expect(row(seeded.queued.title)).toContainText(
-    "Waiting for a preview slot"
-  );
+  await expect(row(seeded.queued.title)).toContainText("Queued");
   await expect(row(seeded.published.title)).toContainText("Listed");
   await expect(row(seeded.failed.title)).toContainText("Preview failed");
   await Promise.all(
@@ -48,7 +46,7 @@ test("the submissions list shows each state", async ({
   ).toBeVisible();
 });
 
-test("a queued submission says it waits for a preview slot", async ({
+test("a queued submission says it's queued", async ({
   app,
   screen,
   githubUser,
@@ -59,8 +57,8 @@ test("a queued submission says it waits for a preview slot", async ({
     screen.getByRole("heading", queued.title, { level: 1 })
   ).toBeVisible();
   const page = screen.getByRole("main");
-  await expect(page).toContainText("Waiting for a preview slot");
-  await expect(page).toContainText("It starts as soon as one frees up.");
+  await expect(page).toContainText("Queued");
+  await expect(page).toContainText("The preview starts shortly.");
   await expect(page.getByRole("link", "Open on GitHub")).toHaveAttribute(
     "href",
     "https://github.com/e2e-bot/t3code/tree/my-frontend"
