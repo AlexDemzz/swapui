@@ -39,15 +39,16 @@ export const createAuth = (env: AuthConfig, database: Database) =>
       twitter: provider(env.TWITTER_CLIENT_ID, env.TWITTER_CLIENT_SECRET),
     },
     // Listings belong to GitHub accounts, so someone who signed in with X links GitHub to manage theirs.
-    // Only from a signed-in session (linkSocial): a sign-in never joins an existing user by email,
-    // and X and GitHub rarely share an email.
+    // A sign-in also joins the existing user with the same email, but only when the provider reports
+    // that email as verified (GitHub and X both do); otherwise better-auth refuses with account_not_linked.
     account: {
       accountLinking: {
         enabled: true,
-        disableImplicitLinking: true,
         allowDifferentEmails: true,
       },
     },
+    // Deleting needs a session under a day old (Better Auth's freshAge); older ones log in again first.
+    user: { deleteUser: { enabled: true } },
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     plugins: [tanstackStartCookies()],
