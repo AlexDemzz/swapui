@@ -39,6 +39,16 @@ const listed = and(
   isNull(frontend.removedAt)
 );
 
+// Lets the install API tell the CLI which slugs left the catalog, so it can offer to drop them.
+export class MissingListingsError extends Error {
+  readonly slugs: string[];
+  constructor(slugs: string[]) {
+    super(`Not in the catalog: ${slugs.join(", ")}.`);
+    this.name = "MissingListingsError";
+    this.slugs = slugs;
+  }
+}
+
 const POPULAR_DAYS = 30;
 const DAY_MS = 86_400_000;
 
@@ -188,11 +198,29 @@ export const frontendRouter = router({
       const bySlug = new Map(rows.map((row) => [row.slug, row]));
       const missing = slugs.filter((wanted) => !bySlug.has(wanted));
       if (missing.length > 0) {
+        const cause = new MissingListingsError(missing);
         throw new TRPCError({
           code: "NOT_FOUND",
-          message: `Not in the catalog: ${missing.join(", ")}.`,
+          message: cause.message,
+          cause,
         });
       }
+      const conflicts = await ctx.db
+        .select({ a: frontendConflict.a, b: frontendConflict.b })
+        .from(frontendConflict)
+        .where(
+          and(
+            inArray(frontendConflict.a, slugs),
+            inArray(frontendConflict.b, slugs)
+          )
+        );
+      const conflictsOf = (wanted: string) =>
+        conflicts.flatMap(({ a, b }) => {
+          if (a === wanted) {
+            return [b];
+          }
+          return b === wanted ? [a] : [];
+        });
       // Past the deadline, or if the check fails, the install takes the commit each listing has.
       const budget = checkBudget();
       const deadline = new AbortController();
@@ -209,7 +237,7 @@ export const frontendRouter = router({
         )
       ).finally(() => deadline.abort());
       return current
-        .map(planFor)
+        .map((row) => planFor(row, conflictsOf(row.slug)))
         .toSorted((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));
     }),
 });

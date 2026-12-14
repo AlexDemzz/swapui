@@ -1,4 +1,7 @@
-import { countInstall } from "@swapui/api/routers/frontend";
+import {
+  MissingListingsError,
+  countInstall,
+} from "@swapui/api/routers/frontend";
 import { appRouter } from "@swapui/api/routers/index";
 import { createFileRoute } from "@tanstack/react-router";
 import { TRPCError } from "@trpc/server";
@@ -26,8 +29,12 @@ const respond = async (
     return Response.json((await action(spec.split("+"))) ?? {}, { headers });
   } catch (error) {
     if (error instanceof TRPCError) {
+      const missing =
+        error.cause instanceof MissingListingsError
+          ? error.cause.slugs
+          : undefined;
       return Response.json(
-        { error: error.message },
+        { error: error.message, missing },
         { status: getHTTPStatusCodeFromError(error), headers }
       );
     }

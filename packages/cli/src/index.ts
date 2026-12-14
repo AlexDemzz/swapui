@@ -42,10 +42,15 @@ const HANDOFF_DELAY_MS = 1500;
 const QUIT_POLL_MS = 500;
 const SETTINGS_MODE = 0o644;
 const SWITCH_COMMAND = "__switch";
+const MAX_PIECES = 8;
+const KINDS = new Set(["whole-ui", "component"]);
 
 interface PlanItem {
   slug: string;
   title: string;
+  kind: "whole-ui" | "component";
+  area: string;
+  conflictsWith: string[];
   sourceUrl: string;
   commit: string | null;
   testedOn: string | null;
@@ -54,10 +59,17 @@ interface PlanItem {
 
 class StopError extends Error {
   readonly prompt: string | null;
-  constructor(message: string, prompt: string | null = null) {
+  // Slugs the catalog no longer lists, when that's why it stopped.
+  readonly missing: string[];
+  constructor(
+    message: string,
+    prompt: string | null = null,
+    missing: string[] = []
+  ) {
     super(message);
     this.name = "StopError";
     this.prompt = prompt;
+    this.missing = missing;
   }
 }
 
@@ -252,14 +264,28 @@ const isSafe = (item: unknown): item is PlanItem => {
   if (typeof item !== "object" || item === null) {
     return false;
   }
-  const { slug, title, sourceUrl, commit, testedOn, patches } = item as Record<
-    keyof PlanItem,
-    unknown
-  >;
+  const {
+    slug,
+    title,
+    kind,
+    area,
+    conflictsWith,
+    sourceUrl,
+    commit,
+    testedOn,
+    patches,
+  } = item as Record<keyof PlanItem, unknown>;
   return (
     typeof slug === "string" &&
     SLUG.test(slug) &&
     typeof title === "string" &&
+    typeof kind === "string" &&
+    KINDS.has(kind) &&
+    typeof area === "string" &&
+    Array.isArray(conflictsWith) &&
+    conflictsWith.every(
+      (other) => typeof other === "string" && SLUG.test(other)
+    ) &&
     typeof sourceUrl === "string" &&
     isOptionalString(testedOn) &&
     (commit === null || (typeof commit === "string" && COMMIT.test(commit))) &&
@@ -278,14 +304,21 @@ const fetchPlan = async (spec: string) => {
   const body = await fetch(url, { headers: CATALOG_HEADERS })
     .then((response) => response.json())
     .catch(() => null);
-  const { plan, error } = (body ?? {}) as {
+  const { plan, error, missing } = (body ?? {}) as {
     plan?: unknown[];
     error?: string;
+    missing?: unknown;
   };
   if (!Array.isArray(plan)) {
-    throw new StopError(
-      error ?? `Couldn't read ${url}. Set SWAPUI_URL to the catalog.`
-    );
+    const message =
+      error ?? `Couldn't read ${url}. Set SWAPUI_URL to the catalog.`;
+    if (
+      Array.isArray(missing) &&
+      missing.every((slug) => typeof slug === "string" && SLUG.test(slug))
+    ) {
+      throw new StopError(message, null, missing as string[]);
+    }
+    throw new StopError(message);
   }
   if (!(plan.every(isSafe) && matchesSpec(plan, spec))) {
     throw new StopError(`The catalog at ${SITE} sent a plan swapui won't run.`);
@@ -797,21 +830,26 @@ const restore = async (yes: boolean) => {
   if (result === "skipped") {
     say("In T3 Code: View → Restore Bundled Frontend.");
     process.exitCode = 1;
+    return;
   }
+  // The next add starts a new set instead of bringing the old one back.
+  rmSync(LOCK, { force: true });
 };
 
-const finish = async (spec: string, yes: boolean) => {
+// Counts only what this run brought in, so rebuilding a set doesn't count its frontends again.
+const report = async (slugs: string[]) => {
+  if (slugs.length === 0) {
+    return;
+  }
   // The build outlasts the plan request's connection, so a first try can hit a closed socket.
-  const report = () =>
-    fetch(`${SITE}/api/install/${spec}`, {
+  const post = () =>
+    fetch(`${SITE}/api/install/${slugs.join("+")}`, {
       method: "POST",
       headers: CATALOG_HEADERS,
     });
-  await report()
-    .catch(report)
+  await post()
+    .catch(post)
     .catch(() => null);
-  say("Done.");
-  await activate(yes);
 };
 
 // A frontend with no diff swapui can apply goes to the agent.
@@ -887,29 +925,197 @@ const build = async (
   writeLock(spec, plan, version);
 };
 
-const install = async (spec: string, flags: { yes: boolean; t3?: string }) => {
+interface Flags {
+  yes: boolean;
+  t3?: string;
+}
+
+const isTheme = (item: PlanItem) => item.kind === "whole-ui";
+
+// A theme restyles everything, so it applies first and the components land on top of it.
+const themeFirst = (plan: PlanItem[]) =>
+  plan.toSorted((a, b) => Number(isTheme(b)) - Number(isTheme(a)));
+
+const specOf = (plan: PlanItem[]) => plan.map((item) => item.slug).join("+");
+
+const pickOneTheme = (plan: PlanItem[]) => {
+  const themes = plan.filter(isTheme);
+  if (themes.length > 1) {
+    throw new StopError(
+      `Pick one theme: ${themes.map((item) => item.slug).join(" and ")} are both themes.`
+    );
+  }
+};
+
+// An installed frontend can leave the catalog; the rest of the set carries on without it.
+const fetchInstalled = async (
+  slugs: string[],
+  options: { yes: boolean; confirm: boolean; fresh?: string[] }
+) => {
+  try {
+    return { plan: await fetchPlan(slugs.join("+")), gone: [] as string[] };
+  } catch (error) {
+    if (!(error instanceof StopError && error.missing.length > 0)) {
+      throw error;
+    }
+    const gone = error.missing;
+    const rest = slugs.filter((slug) => !gone.includes(slug));
+    const leftInstalled =
+      !gone.some((slug) => options.fresh?.includes(slug)) && rest.length > 0;
+    const goOn =
+      leftInstalled &&
+      (!options.confirm ||
+        (await ask(
+          `${gone.join(", ")} left the catalog. Go on without ${gone.length === 1 ? "it" : "them"}?`,
+          options.yes,
+          true
+        )));
+    if (!goOn) {
+      throw error;
+    }
+    return { plan: await fetchPlan(rest.join("+")), gone };
+  }
+};
+
+const install = async (
+  plan: PlanItem[],
+  version: string,
+  yes: boolean,
+  counted: string[]
+) => {
+  const ordered = themeFirst(plan);
+  await build(specOf(ordered), ordered, version, yes);
+  await report(counted);
+  say("Done.");
+  await activate(yes);
+};
+
+const replaceWith = async (spec: string, flags: Flags) => {
   const plan = await fetchPlan(spec);
-  await build(spec, plan, detectVersion(flags.t3), flags.yes);
-  await finish(spec, flags.yes);
+  pickOneTheme(plan);
+  await install(plan, detectVersion(flags.t3), flags.yes, slugsOf(spec));
+};
+
+const askToReplace = (old: PlanItem, item: PlanItem, yes: boolean) => {
+  const question = `${old.title} doesn't work with ${item.title}. Replace it?`;
+  if (yes || !process.stdin.isTTY) {
+    say(`${question} no (only you can drop a frontend, in a terminal)`);
+    return false;
+  }
+  return ask(question, false);
+};
+
+// Keeps what's installed; a new theme takes the theme's place, and a conflicting pick asks first.
+const add = async (spec: string, flags: Flags) => {
+  const lock = readLock();
+  if (!lock) {
+    await replaceWith(spec, flags);
+    return;
+  }
+  const installed = slugsOf(lock.spec);
+  const fresh = slugsOf(spec).filter((slug) => !installed.includes(slug));
+  if (fresh.length === 0) {
+    say(`Already installed. For newer versions: npx swapui update`);
+    return;
+  }
+  if (installed.length + fresh.length > MAX_PIECES) {
+    throw new StopError(
+      `swapui installs up to ${MAX_PIECES} frontends together. Make room first: npx swapui remove <slug>`
+    );
+  }
+  const { plan, gone } = await fetchInstalled([...installed, ...fresh], {
+    yes: flags.yes,
+    confirm: true,
+    fresh,
+  });
+  const added = plan.filter((item) => fresh.includes(item.slug));
+  pickOneTheme(added);
+  const newTheme = added.find(isTheme);
+  const dropped = gone.map((slug) => `- ${slug} (left the catalog)`);
+  let kept = plan.filter((item) => !fresh.includes(item.slug));
+  if (newTheme) {
+    for (const old of kept.filter(isTheme)) {
+      dropped.push(`- ${old.title} (${newTheme.title} is the theme now)`);
+    }
+    kept = kept.filter((item) => !isTheme(item));
+  }
+  for (const item of added) {
+    for (const old of kept.filter((k) => item.conflictsWith.includes(k.slug))) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one question at a time
+      if (!(await askToReplace(old, item, flags.yes))) {
+        throw new StopError(
+          `Nothing was installed. To swap them: npx swapui remove ${old.slug} && npx swapui add ${item.slug}`
+        );
+      }
+      kept = kept.filter((k) => k !== old);
+      dropped.push(`- ${old.title} (replaced by ${item.title})`);
+    }
+  }
+  say();
+  for (const item of added) {
+    say(`+ ${item.title}`);
+  }
+  for (const line of dropped) {
+    say(line);
+  }
+  await install(
+    [...kept, ...added],
+    detectVersion(flags.t3),
+    flags.yes,
+    added.map((item) => item.slug)
+  );
+};
+
+const remove = async (spec: string, flags: Flags) => {
+  const lock = readLock();
+  if (!lock) {
+    throw new StopError("Nothing was installed with swapui yet.");
+  }
+  const installed = slugsOf(lock.spec);
+  const leaving = slugsOf(spec);
+  const unknown = leaving.filter((slug) => !installed.includes(slug));
+  if (unknown.length > 0) {
+    throw new StopError(
+      `Not installed: ${unknown.join(", ")}. Installed: ${installed.join(", ")}.`
+    );
+  }
+  const rest = installed.filter((slug) => !leaving.includes(slug));
+  if (rest.length === 0) {
+    say(
+      "Nothing else is installed, so T3 Code goes back to its bundled frontend."
+    );
+    await restore(flags.yes);
+    return;
+  }
+  const { plan } = await fetchInstalled(rest, {
+    yes: flags.yes,
+    confirm: true,
+  });
+  say();
+  for (const slug of leaving) {
+    say(`- ${slug}`);
+  }
+  await install(plan, detectVersion(flags.t3), flags.yes, []);
 };
 
 const describeCommit = (commit: string | null) =>
   commit ? short(commit) : "unknown";
 
 // What changed since the last build: the installed T3 Code, or a frontend's commit in the catalog.
-const pendingChanges = async (t3: string | undefined) => {
-  const lock = readLock();
-  if (!lock) {
-    throw new StopError(
-      "Nothing was installed with swapui yet. Run swapui use <slug> first."
-    );
-  }
-  const plan = await fetchPlan(lock.spec);
+const pendingChanges = async (
+  lock: Lock,
+  t3: string | undefined,
+  options: { yes: boolean; confirm: boolean }
+) => {
+  const { plan, gone } = await fetchInstalled(slugsOf(lock.spec), options);
   const version = detectVersion(t3);
   const changes =
     lock.t3Version === version
       ? []
       : [`T3 Code: built for ${lock.t3Version}, you have ${version}`];
+  for (const slug of gone) {
+    changes.push(`${slug}: left the catalog`);
+  }
   for (const item of plan) {
     const was =
       lock.frontends.find((entry) => entry.slug === item.slug)?.commit ?? null;
@@ -919,13 +1125,26 @@ const pendingChanges = async (t3: string | undefined) => {
       );
     }
   }
-  return { lock, plan, version, changes };
+  return { plan, version, changes };
 };
 
-const check = async (t3: string | undefined) => {
-  const { lock, changes } = await pendingChanges(t3);
+const NOTHING_INSTALLED =
+  "Nothing is installed with swapui. Add a frontend: npx swapui add <slug>";
+
+const status = async (t3: string | undefined) => {
+  const lock = readLock();
+  if (!lock) {
+    say(NOTHING_INSTALLED);
+    return;
+  }
+  say(`Installed: ${slugsOf(lock.spec).join(", ")}`);
+  say(`Built for T3 Code ${lock.t3Version} in ${ACTIVE}`);
+  const { changes } = await pendingChanges(lock, t3, {
+    yes: false,
+    confirm: false,
+  });
   if (changes.length === 0) {
-    say(`${lock.spec} is up to date.`);
+    say("Up to date.");
     return;
   }
   for (const change of changes) {
@@ -935,31 +1154,39 @@ const check = async (t3: string | undefined) => {
   process.exitCode = 1;
 };
 
-const update = async (flags: { yes: boolean; t3?: string }) => {
-  const { lock, plan, version, changes } = await pendingChanges(flags.t3);
+const update = async (flags: Flags) => {
+  const lock = readLock();
+  if (!lock) {
+    throw new StopError(NOTHING_INSTALLED);
+  }
+  const { plan, version, changes } = await pendingChanges(lock, flags.t3, {
+    yes: flags.yes,
+    confirm: true,
+  });
   if (changes.length === 0) {
-    say(`${lock.spec} is up to date.`);
+    say("Up to date.");
     return;
   }
   for (const change of changes) {
     say(change);
   }
-  await build(lock.spec, plan, version, flags.yes);
-  say("Updated.");
-  await activate(flags.yes);
+  await install(plan, version, flags.yes, []);
 };
 
 const HELP = `swapui: install T3 Code custom frontends from the catalog.
 
 Usage:
-  swapui use <slug>[+<slug>…] [--yes] [--t3 <version>]
-  swapui check [--t3 <version>]   Tell what changed since the last build
-  swapui update [--yes] [--t3 <version>]
-  swapui restore [--yes]           Switch T3 Code back to its bundled frontend
-  swapui where
+  swapui add <slug>…       Add frontends to what's installed
+  swapui remove <slug>…    Take frontends out
+  swapui use <slug>…       Install exactly these, replacing what's installed
+  swapui status            Show what's installed and what changed since
+  swapui update            Rebuild with the newest versions
+  swapui restore           Switch T3 Code back to its bundled frontend
+
+Slugs go space- or +-separated: swapui add quiet recent-models
 
 Options:
-  --yes          Install and switch T3 Code without asking; restarts it if it's open.
+  --yes          Answer yes, except to dropping a frontend; restarts T3 Code if it's open.
   --t3 <version> Build for this T3 Code version instead of the detected one.
 
 Catalog: ${SITE} (set SWAPUI_URL to change it)`;
@@ -979,46 +1206,46 @@ const readArgs = () => {
   }
 };
 
+const setCommands = { use: replaceWith, add, remove } as const;
+
 const main = async () => {
   const { values, positionals } = readArgs();
-  const [command, spec = "", ...extra] = positionals;
+  const [command = "", ...args] = positionals;
   if (values.help) {
     say(HELP);
     return;
   }
-  if (command === "use" && spec && extra.length === 0) {
+  const flags = { yes: values.yes, t3: values.t3 };
+  const spec = args.join("+");
+  if (Object.hasOwn(setCommands, command) && spec) {
     if (!isSpec(spec)) {
       throw new StopError(
-        `"${spec}" isn't a list of slugs like quiet+recent-models.`
+        `"${args.join(" ")}" isn't a list of slugs like quiet recent-models.`
       );
     }
-    await install(spec, { yes: values.yes, t3: values.t3 });
+    await setCommands[command as keyof typeof setCommands](spec, flags);
     return;
   }
-  if (command === "check" && !spec) {
-    await check(values.t3);
+  if (command === "status" && !spec) {
+    await status(values.t3);
     return;
   }
   if (command === "update" && !spec) {
-    await update({ yes: values.yes, t3: values.t3 });
+    await update(flags);
     return;
   }
   if (command === "restore" && !spec) {
     await restore(values.yes);
     return;
   }
-  if (command === SWITCH_COMMAND && spec) {
+  if (command === SWITCH_COMMAND && args.length === 1) {
     // Detached with no output, so failures go to the log.
     try {
-      await switchWhenQuit(parseSwitchRequest(spec));
+      await switchWhenQuit(parseSwitchRequest(args[0] ?? ""));
     } catch (error) {
       logSwitch(messageOf(error));
       process.exitCode = 1;
     }
-    return;
-  }
-  if (command === "where") {
-    say(ACTIVE);
     return;
   }
   say(HELP);

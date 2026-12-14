@@ -1,4 +1,8 @@
-import type { SubmissionCheck } from "@swapui/db/catalog-values";
+import type {
+  FrontendArea,
+  FrontendKind,
+  SubmissionCheck,
+} from "@swapui/db/catalog-values";
 import type { frontend, submission } from "@swapui/db/schema/catalog";
 
 import { UPSTREAM } from "./github";
@@ -56,6 +60,10 @@ type FrontendRow = typeof frontend.$inferSelect;
 export interface PlanItem {
   slug: string;
   title: string;
+  kind: FrontendKind;
+  area: FrontendArea;
+  /** The other slugs in the same request whose patches don't apply together with this one. */
+  conflictsWith: string[];
   sourceUrl: string;
   commit: string | null;
   testedOn: string | null;
@@ -65,9 +73,15 @@ export interface PlanItem {
 
 // Without patches, swapui hands the frontend to the user's agent.
 // The patches at the listing's commit: the newest one of its source that passed the checks.
-export const planFor = (row: FrontendRow): PlanItem => ({
+export const planFor = (
+  row: FrontendRow,
+  conflictsWith: string[] = []
+): PlanItem => ({
   slug: row.slug,
   title: row.title,
+  kind: row.kind,
+  area: row.area,
+  conflictsWith,
   sourceUrl: row.sourceUrl ?? "",
   // The release the cover was captured on, which only vouches for the commit it shows.
   testedOn: row.coverCommit === row.commitSha ? row.builtFor : null,

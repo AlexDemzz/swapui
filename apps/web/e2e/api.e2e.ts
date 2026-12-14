@@ -8,6 +8,7 @@ import {
   deleteListing,
   deleteSubmission,
   installCount,
+  recordConflict,
   listingArea,
   listingCover,
   startRunningCapture,
@@ -18,13 +19,19 @@ import { test } from "./support/fixtures";
 const PlanItem = z.object({
   slug: z.string(),
   title: z.string(),
+  kind: z.enum(["whole-ui", "component"]),
+  area: z.string(),
+  conflictsWith: z.array(z.string()),
   sourceUrl: z.string().url(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
   testedOn: z.string().nullable(),
   patches: z.array(z.string().url().startsWith("https://")).min(1),
 });
 const InstallPlan = z.object({ plan: z.array(PlanItem) });
-const ApiError = z.object({ error: z.string() });
+const ApiError = z.object({
+  error: z.string(),
+  missing: z.array(z.string()).optional(),
+});
 
 test("llms.txt lists the catalog and the CLI commands", async ({
   request,
@@ -68,10 +75,28 @@ test("the install API returns a plan with patches, in the order asked", async ({
   expect(plan.map((item) => item.slug)).toEqual(["quiet", "recent-models"]);
   expect(plan[0]).toMatchObject({
     title: "Quiet",
+    kind: "whole-ui",
+    conflictsWith: [],
     sourceUrl:
       "https://github.com/HiteshRohira/t3-frontends/tree/main/frontends/quiet",
   });
   expect(plan[0]?.patches[0]).toMatch(/\.patch$/u);
+});
+
+test("the install API names the slugs a pick conflicts with", async ({
+  request,
+}) => {
+  const forget = recordConflict("quiet", "recent-models");
+  try {
+    const response = await request.get("/api/install/quiet+recent-models");
+    const { plan } = expect(await response.json()).toMatchSchema(InstallPlan);
+    expect(plan.map((item) => item.conflictsWith)).toEqual([
+      ["recent-models"],
+      ["quiet"],
+    ]);
+  } finally {
+    forget();
+  }
 });
 
 test("the install API refuses an unknown slug", async ({ request }) => {
@@ -79,6 +104,7 @@ test("the install API refuses an unknown slug", async ({ request }) => {
   expect(response.status).toBe(404);
   expect(expect(await response.json()).toMatchSchema(ApiError)).toEqual({
     error: "Not in the catalog: no-such-frontend.",
+    missing: ["no-such-frontend"],
   });
 });
 
@@ -98,6 +124,7 @@ test("the install API refuses a removed frontend", async ({
   expect(removed.status).toBe(404);
   expect(await removed.json()).toEqual({
     error: `Not in the catalog: ${removedListing.slug}.`,
+    missing: [removedListing.slug],
   });
 });
 

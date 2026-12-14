@@ -164,6 +164,24 @@ export const restoreListing = (slug: string) =>
 export const deleteListing = (slug: string) =>
   withDb((db) => db.prepare("delete from frontend where slug = ?").run(slug));
 
+// Records that two listings' patches don't apply together; returns a cleanup.
+export const recordConflict = (first: string, second: string) => {
+  const [a, b] = [first, second].toSorted();
+  withDb((db) =>
+    db
+      .prepare(
+        "insert or replace into frontend_conflict (a, b, t3_version, checked_at) values (?, ?, '1.0.0', ?)"
+      )
+      .run(a, b, Date.now())
+  );
+  return () =>
+    withDb((db) =>
+      db
+        .prepare("delete from frontend_conflict where a = ? and b = ?")
+        .run(a, b)
+    );
+};
+
 export const listingRemovedAt = (slug: string) =>
   withDb(
     (db) =>
