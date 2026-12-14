@@ -56,6 +56,24 @@
         line-height: 1.35;
         text-wrap: pretty;
       }
+      .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        align-self: flex-start;
+        height: 56px;
+        padding-inline: 24px 20px;
+        border-radius: 12px;
+        background: oklch(0.9911 0 0);
+        color: oklch(0.12 0.005 285.823);
+        font-size: 22px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+      .cta svg {
+        width: 22px;
+        height: 22px;
+      }
       .shot {
         position: absolute;
         width: 760px;
@@ -81,6 +99,12 @@
       <div class="lockup" role="img" aria-label="swapUI"></div>
       <h1>Custom frontends for T3&nbsp;Code</h1>
       <p>Browse, mix and install them with one&nbsp;command.</p>
+      <span class="cta"
+        >Browse at swapui.com
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </span>
     </div>
   </body>
 </html>

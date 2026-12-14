@@ -68,7 +68,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       { property: "og:site_name", content: SITE_NAME },
       { property: "og:title", content: SOCIAL_TITLE },
       { property: "og:description", content: DESCRIPTION },
-      { property: "og:image", content: `${SITE_URL}/og.png` },
+      { property: "og:image", content: `${SITE_URL}/og.png?v=2` },
       { property: "og:image:alt", content: `${SITE_NAME}: ${SITE_TAGLINE}` },
       { name: "twitter:card", content: "summary_large_image" },
     ],
