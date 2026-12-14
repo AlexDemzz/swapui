@@ -66,6 +66,8 @@ const parseJson = (text: string | null): unknown => {
   }
 };
 
+const coverKey = (id: string) => `covers/${id}.png`;
+
 const storeCover = async (request: Request, id: string) => {
   const result = captureResult.safeParse(
     parseJson(request.headers.get("x-capture-result"))
@@ -80,7 +82,7 @@ const storeCover = async (request: Request, id: string) => {
   if (png.byteLength > MAX_COVER_BYTES || !isPng(png)) {
     return { error: "The body isn't a PNG cover." };
   }
-  await ENV.COVERS.put(`covers/${id}.png`, png, {
+  await ENV.COVERS.put(coverKey(id), png, {
     httpMetadata: { contentType: "image/png" },
   });
   return { result: result.data };
@@ -132,16 +134,23 @@ export const Route = createFileRoute("/api/capture/$id")({
             if (!stored.result) {
               return reply({ error: stored.error }, 400);
             }
+            // A cover no listing shows is deleted; a retried report stores it again.
             const published = await publishListing(
               db,
               github.token,
               job,
               stored.result
-            );
+            ).catch(async (error: unknown) => {
+              await ENV.COVERS.delete(coverKey(job.id));
+              throw error;
+            });
+            if ("error" in published && !published.coverInUse) {
+              await ENV.COVERS.delete(coverKey(job.id));
+            }
             await startCaptures(db, github);
             return "slug" in published
               ? reply(published)
-              : reply(published, 409);
+              : reply({ error: published.error }, 409);
           }
           const report = failureReport.safeParse(
             await request.json().catch(() => null)

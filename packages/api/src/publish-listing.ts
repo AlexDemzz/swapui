@@ -131,12 +131,13 @@ const refuseDuplicate = (db: Database, item: Submission) =>
     .where(eq(submission.id, item.id));
 
 // Claims the submission before it inserts the listing, so a retried report can't publish twice.
+// coverInUse: the submission's cover belongs to its listing, published by an earlier report.
 export const publishListing = async (
   db: Database,
   token: string,
   item: Submission,
   result: CaptureResult
-): Promise<{ slug: string } | { error: string }> => {
+): Promise<{ slug: string } | { error: string; coverInUse: boolean }> => {
   const { check } = item;
   if (!check.ownerId) {
     throw new Error(`Submission ${item.id} has no GitHub owner id.`);
@@ -163,7 +164,7 @@ export const publishListing = async (
     )
     .returning({ id: submission.id });
   if (!claimed) {
-    return { error: "This capture was already published." };
+    return { error: "This capture was already published.", coverInUse: true };
   }
   try {
     const published = await insertListing(db, item, {
@@ -195,7 +196,7 @@ export const publishListing = async (
   } catch (error) {
     if (uniqueViolation(error) === "source_key") {
       await refuseDuplicate(db, item);
-      return { error: ALREADY_LISTED };
+      return { error: ALREADY_LISTED, coverInUse: false };
     }
     await releaseClaim(db, item);
     throw error;

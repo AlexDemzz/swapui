@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       plan: ${{ steps.job.outputs.plan }}
+      settled: ${{ steps.job.outputs.settled }}
     steps:
       - name: Read the job
         id: job
@@ -35,13 +36,43 @@ jobs:
           [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
           umask 077
           printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
-          # The commit (fork) or raw patch URLs Swapui validated; the capture CLI checks the shape again.
-          plan=$(curl -fsS --retry 3 --retry-all-errors -H @"$RUNNER_TEMP/auth-header" \
-            "$SWAPUI_URL/api/capture/$SUBMISSION_ID" | jq -ce '.plan | select(.kind == "fork" or .kind == "patches")')
-          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          # Retries network errors and 5xx only; any other answer is final. Prints the HTTP status.
+          api() {
+            local status
+            for attempt in 1 2 3 4; do
+              status=$(curl -sS -o "$RUNNER_TEMP/response" -w '%{http_code}' \
+                -H @"$RUNNER_TEMP/auth-header" "$@") || status=000
+              if [[ "$status" != 000 && "$status" != 5* ]]; then
+                break
+              fi
+              if [ "$attempt" -lt 4 ]; then
+                sleep $((attempt * 5))
+              fi
+            done
+            echo "$status"
+          }
+
+          status=$(api "$SWAPUI_URL/api/capture/$SUBMISSION_ID")
+          case "$status" in
+            200)
+              # The commit (fork) or raw patch URLs Swapui validated; the capture CLI checks the shape again.
+              plan=$(jq -ce '.plan | select(.kind == "fork" or .kind == "patches")' "$RUNNER_TEMP/response")
+              echo "plan=$plan" >> "$GITHUB_OUTPUT"
+              ;;
+            409 | 422)
+              # Swapui already settled the submission (timed out, or failed it itself): nothing to capture.
+              echo "Swapui answered $status: $(jq -r '.error // empty' "$RUNNER_TEMP/response")"
+              echo "settled=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Swapui answered $status" >&2
+              exit 1
+              ;;
+          esac
 
   capture:
     needs: prepare
+    if: needs.prepare.outputs.plan != ''
     runs-on: macos-15
     # Mirrors CAPTURE_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
     timeout-minutes: 25
@@ -83,10 +114,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-  # Runs whatever happened before it, so a failure, a cancel or the timeout still reports.
+  # Runs whatever happened before it, so a failure, a cancel or the timeout still reports, unless
+  # Swapui had already settled the submission when prepare asked.
   publish:
     needs: [prepare, capture]
-    if: always()
+    if: always() && needs.prepare.outputs.settled != 'true'
     runs-on: ubuntu-latest
     # Mirrors PUBLISH_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
     timeout-minutes: 3
@@ -109,16 +141,36 @@ jobs:
           [[ "$SUBMISSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "Invalid submission id" >&2; exit 1; }
           umask 077
           printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          # Retries network errors and 5xx only; any other answer is final. Prints the HTTP status.
+          api() {
+            local status
+            for attempt in 1 2 3 4; do
+              status=$(curl -sS -o "$RUNNER_TEMP/response" -w '%{http_code}' \
+                -H @"$RUNNER_TEMP/auth-header" "$@") || status=000
+              if [[ "$status" != 000 && "$status" != 5* ]]; then
+                break
+              fi
+              if [ "$attempt" -lt 4 ]; then
+                sleep $((attempt * 5))
+              fi
+            done
+            echo "$status"
+          }
           post() {
-            curl -fsS --retry 3 --retry-all-errors -X POST -H @"$RUNNER_TEMP/auth-header" \
-              "$SWAPUI_URL/api/capture/$SUBMISSION_ID" "$@"
+            api -X POST "$SWAPUI_URL/api/capture/$SUBMISSION_ID" "$@"
+          }
+          # 409 and 422: Swapui settled the submission itself (published, refused or timed out).
+          answered() {
+            echo "Swapui answered $1: $(cat "$RUNNER_TEMP/response")"
+            [[ "$1" == 2* || "$1" == 409 || "$1" == 422 ]]
           }
 
           reason=""
           if [ "$CAPTURE" = success ] && [ -f capture/cover.png ] && result=$(jq -c . capture/result.json | head -n 1); then
             printf 'x-capture-result: %s\n' "${result:0:2000}" > "$RUNNER_TEMP/result-header"
-            if post -H "content-type: image/png" -H @"$RUNNER_TEMP/result-header" \
-              --data-binary @capture/cover.png; then
+            status=$(post -H "content-type: image/png" -H @"$RUNNER_TEMP/result-header" \
+              --data-binary @capture/cover.png)
+            if answered "$status"; then
               exit 0
             fi
             reason="Swapui couldn't take the cover the capture made."
@@ -137,5 +189,6 @@ jobs:
               reason="The capture stopped before it could report a result."
             fi
           fi
-          jq -n --arg error "$reason" '{ error: $error }' |
-            post -H "content-type: application/json" --data-binary @-
+          jq -n --arg error "$reason" '{ error: $error }' > "$RUNNER_TEMP/failure.json"
+          status=$(post -H "content-type: application/json" --data-binary @"$RUNNER_TEMP/failure.json")
+          answered "$status"

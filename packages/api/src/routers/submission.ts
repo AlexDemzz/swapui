@@ -1,7 +1,8 @@
 import type { Database } from "@swapui/db";
+import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -35,20 +36,60 @@ const inReviewCount = async (db: Database, userId: string) => {
 const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
 
+const COMMIT_REF = /^[0-9a-f]{7,40}$/iu;
+const LINK_THE_BRANCH =
+  "That link names a commit. Link the branch of your fork instead, like https://github.com/<you>/t3code/tree/<branch>.";
+
+interface Candidate {
+  key: string;
+  owner: string;
+  repo: string;
+  check: SubmissionCheck;
+}
+
+// A fork is listed once whatever ref names it: the same commit under a tag is the same frontend.
+const listedAs = ({ key, owner, repo, check }: Candidate) => {
+  const sameKey = eq(frontend.sourceKey, key);
+  if (check.source !== "fork-branch") {
+    return sameKey;
+  }
+  const prefix = `${owner}/${repo}@`.toLowerCase();
+  return or(
+    sameKey,
+    and(
+      eq(frontend.commitSha, check.commit),
+      sql`substr(${frontend.sourceKey}, 1, ${prefix.length}) = ${prefix}`
+    )
+  );
+};
+
+const submittedAs = ({ key, owner, repo, check }: Candidate) => {
+  const sameKey = eq(submission.sourceKey, key);
+  if (check.source !== "fork-branch") {
+    return sameKey;
+  }
+  return or(
+    sameKey,
+    and(
+      sql`lower(${submission.owner}) = ${owner.toLowerCase()}`,
+      sql`lower(${submission.repo}) = ${repo.toLowerCase()}`,
+      sql`json_extract(${submission.check}, '$.commit') = ${check.commit}`
+    )
+  );
+};
+
 // One listing per source: a removed listing stays taken, so its author can't relist it under a new slug.
-const assertNewSource = async (db: Database, key: string) => {
+const assertNewSource = async (db: Database, candidate: Candidate) => {
   const [[listed], [inReview]] = await Promise.all([
     db
       .select({ slug: frontend.slug })
       .from(frontend)
-      .where(eq(frontend.sourceKey, key))
+      .where(listedAs(candidate))
       .limit(1),
     db
       .select({ id: submission.id })
       .from(submission)
-      .where(
-        and(eq(submission.status, "in-review"), eq(submission.sourceKey, key))
-      )
+      .where(and(eq(submission.status, "in-review"), submittedAs(candidate)))
       .limit(1),
   ]);
   if (listed) {
@@ -66,8 +107,11 @@ const createSubmission = async (
   link: GithubLink
 ) => {
   const { check, ref, path, title } = await checkSource(link, token);
+  if (check.source === "fork-branch" && COMMIT_REF.test(ref)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: LINK_THE_BRANCH });
+  }
   const key = sourceKey({ ...link, ref, path, source: check.source });
-  await assertNewSource(db, key);
+  await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
   const view = link.view === "blob" ? "blob" : "tree";
   const location = encodePath(path ? `${ref}/${path}` : ref);
   const [created] = await db

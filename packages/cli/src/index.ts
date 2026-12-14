@@ -279,6 +279,49 @@ const download = async (url: string) => {
   return response.text();
 };
 
+const INCLUDES = [
+  "--include=apps/web/*",
+  "--include=packages/*",
+  "--include=pnpm-lock.yaml",
+];
+// A fork's diff is pinned to where it left T3 Code: compare/<base>...<owner>:<repo>:<commit>.diff
+const FORK_DIFF_BASE =
+  /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\./u;
+
+// --index keeps the index in step with the files, which a later --3way apply needs.
+const gitApply = (checkout: string, text: string, mode: "--index" | "--3way") =>
+  run("git", ["apply", "--whitespace=nowarn", mode, ...INCLUDES, "-"], {
+    cwd: checkout,
+    quiet: true,
+    input: text,
+  });
+
+// Like the capture: a diff that doesn't apply as is gets a three-way merge, from the fork's base
+// when it has one, so a fork that left main after this release still installs.
+const applyDiff = (
+  checkout: string,
+  url: string,
+  text: string,
+  prompt: string
+) => {
+  const plain = gitApply(checkout, text, "--index");
+  if (plain.ok) {
+    return plain;
+  }
+  const base = FORK_DIFF_BASE.exec(url)?.groups?.base;
+  if (base) {
+    must(
+      run("git", ["fetch", "--quiet", "--depth=1", "origin", base], {
+        cwd: checkout,
+        quiet: true,
+      }),
+      `Couldn't download T3 Code at ${short(base)}.`,
+      prompt
+    );
+  }
+  return gitApply(checkout, text, "--3way");
+};
+
 const applyPatches = async (
   plan: PlanItem[],
   checkout: string,
@@ -287,26 +330,17 @@ const applyPatches = async (
   const diffs = await Promise.all(
     plan.map(async (item) => ({
       item,
-      texts: await Promise.all(item.patches.map(download)),
+      patches: await Promise.all(
+        item.patches.map(async (url) => ({ url, text: await download(url) }))
+      ),
     }))
   );
-  for (const { item, texts } of diffs) {
-    for (const text of texts) {
+  for (const { item, patches } of diffs) {
+    for (const { url, text } of patches) {
       say(`Applying ${item.title}…`);
       const reason = `${item.title} doesn't apply cleanly.`;
       must(
-        run(
-          "git",
-          [
-            "apply",
-            "--whitespace=nowarn",
-            "--include=apps/web/*",
-            "--include=packages/*",
-            "--include=pnpm-lock.yaml",
-            "-",
-          ],
-          { cwd: checkout, quiet: true, input: text }
-        ),
+        applyDiff(checkout, url, text, prompt(reason)),
         reason,
         prompt(reason)
       );

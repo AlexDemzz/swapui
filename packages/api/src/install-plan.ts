@@ -7,18 +7,23 @@ import { encodePath, parseGithubLink } from "./submission-input";
 const raw = (repo: string, sha: string, path: string) =>
   `https://raw.githubusercontent.com/${repo}/${sha}/${encodePath(path)}`;
 
-// Patches apply in check.patches order, sorted once when the submission was checked.
+// Patches apply in check.patches order, sorted once when the submission was checked. A fork's
+// diff starts at its pinned base, the tree the capture diffed from, so it never follows main.
 export const patchUrlsFor = (
   owner: string,
   repo: string,
-  check: Pick<SubmissionCheck, "source" | "patches">,
+  check: Pick<SubmissionCheck, "source" | "patches" | "base">,
   commit: string
-) =>
-  check.source === "fork-branch"
+) => {
+  if (check.source !== "fork-branch") {
+    return check.patches.map((path) => raw(`${owner}/${repo}`, commit, path));
+  }
+  return check.base
     ? [
-        `https://github.com/${UPSTREAM}/compare/main...${owner}:${repo}:${commit}.diff`,
+        `https://github.com/${UPSTREAM}/compare/${check.base}...${owner}:${repo}:${commit}.diff`,
       ]
-    : check.patches.map((path) => raw(`${owner}/${repo}`, commit, path));
+    : [];
+};
 
 export type CapturePlan =
   | { kind: "fork"; repo: string; commit: string; base: string }

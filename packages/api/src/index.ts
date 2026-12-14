@@ -3,7 +3,11 @@ import superjson from "superjson";
 
 import type { Context } from "./context";
 
-export const t = initTRPC.context<Context>().create({ transformer: superjson });
+// tRPC sends stack traces unless NODE_ENV is "production"; a Worker has no NODE_ENV, so only dev opts in.
+export const t = initTRPC.context<Context>().create({
+  transformer: superjson,
+  isDev: process.env.NODE_ENV === "development",
+});
 
 export const { router } = t;
 

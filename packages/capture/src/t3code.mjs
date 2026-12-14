@@ -27,6 +27,8 @@ const DEPENDENCY_FILES =
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u;
 const WEB_APP = "apps/web/";
 const FORBIDDEN_PREFIXES = ["apps/server/", "apps/desktop/"];
+const SOURCE_HEADER =
+  /^(?:rename from |copy from |--- )"?(?:a\/)?(?<path>[^\t\n]+)/gmu;
 const INSTALL_ARGS = [
   "--",
   `--child-concurrency=${WORKERS}`,
@@ -154,14 +156,19 @@ const patchesOf = async (dir, source) =>
         }))
       );
 
-// Every path the patch touches, both sides of renames and copies included, as git itself reads them.
-const touchedPaths = (dir, file) =>
-  git(dir, ["apply", "--numstat", "-z", file])
+// Every path the patch touches: what git writes, from numstat, and the paths it reads from, which
+// numstat leaves out for a rename or a copy.
+const touchedPaths = (dir, file) => [
+  ...git(dir, ["apply", "--numstat", "-z", file])
     .split("\0")
     .map((entry) =>
       entry.includes("\t") ? entry.split("\t").slice(2).join("\t") : entry
     )
-    .filter(Boolean);
+    .filter(Boolean),
+  ...readFileSync(file, "utf-8")
+    .matchAll(SOURCE_HEADER)
+    .map((match) => match.groups.path),
+];
 
 // Swapui checks this on submission; it's checked again here, before any submitted code runs.
 // The lowercase compare matters on macOS, whose file system ignores case.
