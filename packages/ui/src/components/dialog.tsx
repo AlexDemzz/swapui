@@ -41,7 +41,7 @@ function DialogOverlay({
 
 const dialogContentVariants = cva(
   cn(
-    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards motion-safe:data-closed:zoom-out-96 ring-foreground/5 dark:ring-foreground/10 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl p-6 text-sm shadow-xl ring-1 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 sm:max-w-md",
+    "bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-96 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards motion-safe:data-closed:zoom-out-96 ring-foreground/5 dark:ring-foreground/10 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl p-6 text-sm shadow-xl ring-1 duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-closed:duration-150 data-close-button:**:data-[slot=dialog-header]:pe-8 sm:max-w-md",
     // A sheet positions and moves itself, so drop the centered dialog's placement and zoom.
     "data-[presentation=sheet]:inset-x-0 data-[presentation=sheet]:top-auto data-[presentation=sheet]:bottom-0 data-[presentation=sheet]:left-0 data-[presentation=sheet]:max-h-[85svh] data-[presentation=sheet]:max-w-none data-[presentation=sheet]:translate-x-0 data-[presentation=sheet]:translate-y-0 data-[presentation=sheet]:animate-none data-[presentation=sheet]:overflow-y-auto data-[presentation=sheet]:overscroll-contain data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
   ),
@@ -84,6 +84,7 @@ function DialogContent({
       <DialogOverlay className={dialogOverlayVariants[variant ?? "default"]} />
       <DialogPrimitive.DialogContent
         data-variant={variant}
+        data-close-button={showCloseButton || undefined}
         className={cn(dialogContentVariants({ variant }), className)}
         {...props}
       >
@@ -147,7 +148,7 @@ function DialogFooter({
 const dialogTitleVariants = cva("font-medium", {
   variants: {
     size: {
-      default: "text-base leading-none",
+      default: "text-base leading-snug",
       lg: "text-lg font-medium tracking-tight text-balance",
     },
   },

@@ -229,7 +229,7 @@ function DropdownMenuSeparator({
 }: React.ComponentProps<typeof MenuPrimitive.MenuSeparator>) {
   return (
     <MenuPrimitive.MenuSeparator
-      className={cn("bg-border/50 -mx-1.5 my-1.5 h-px", className)}
+      className={cn("bg-foreground/10 -mx-1.5 my-1.5 h-px", className)}
       {...props}
     />
   );
@@ -243,7 +243,7 @@ function DropdownMenuShortcut({
     <span
       data-slot="dropdown-menu-shortcut"
       className={cn(
-        "text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto text-xs tracking-widest",
+        "text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto shrink-0 text-xs tracking-widest whitespace-nowrap",
         className
       )}
       {...props}

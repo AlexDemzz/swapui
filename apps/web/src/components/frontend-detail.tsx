@@ -133,7 +133,6 @@ const QuietIcon = ({
 // The command is the one filled surface; everything else in this group steps back.
 const Install = ({ item }: { item: Frontend }) => {
   const command = installCommand(item.slug);
-  const slugAt = command.lastIndexOf(" ") + 1;
   const codeUrl = installedCodeUrl(item) ?? item.sourceUrl;
   return (
     <div className="flex flex-col gap-2">
@@ -145,13 +144,7 @@ const Install = ({ item }: { item: Frontend }) => {
             className="relative after:absolute after:-inset-2"
           />
         </CodeBlockActions>
-        {/* On a phone the command wraps before the slug, never inside it. */}
-        <CodeBlockContent wrap>
-          <span>
-            {command.slice(0, slugAt)}
-            <span className="whitespace-nowrap">{command.slice(slugAt)}</span>
-          </span>
-        </CodeBlockContent>
+        <CodeBlockContent>{command}</CodeBlockContent>
       </CodeBlock>
       <div className="flex items-center gap-1">
         {isMixable(item) ? (

@@ -61,7 +61,7 @@ const SortMenu = ({
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger
-      render={<Button variant="outline" shape="pill" size="header" />}
+      render={<Button variant="outline" shape="pill" size="lg" />}
     >
       <span className="sr-only">Sort by </span>
       {sortLabels[sort]}
