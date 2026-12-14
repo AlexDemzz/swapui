@@ -94,7 +94,7 @@ env_key = "OPENAI_API_KEY"
   );
 };
 
-export const startDemo = async ({ runDir, t3code, dist }) => {
+export const startDemo = async ({ runDir, t3code, dist, clis }) => {
   const home = path.join(runDir, "home");
   const stateDir = path.join(runDir, "state");
   mkdirSync(home, { recursive: true });
@@ -115,10 +115,10 @@ export const startDemo = async ({ runDir, t3code, dist }) => {
   writeCodexConfig(home, llm);
 
   // A clean environment: nothing from the caller's shell (provider endpoints, keys, CLI paths)
-  // reaches the demo server. Only this package's CLIs are on PATH, pointed at the fake backend.
+  // reaches the demo server. Only the demo's CLIs are on PATH, pointed at the fake backend.
   const env = {
     HOME: home,
-    PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+    PATH: `${clis}:${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
     LANG: "en_US.UTF-8",
     ANTHROPIC_BASE_URL: llm,
     ANTHROPIC_API_KEY: "sk-ant-demo",

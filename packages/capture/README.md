@@ -24,12 +24,12 @@ On failure it exits non-zero, and the last line of stderr is the reason in one l
 
 Options:
 
-- `--work <dir>`: the work dir shared between runs. It defaults to `$SWAPUI_CAPTURE_HOME`, else `~/.cache/swapui-capture`. It holds the T3 Code checkout with its dependencies, the cached stock build, the pinned Chrome and one folder per run. One run at a time per work dir.
+- `--work <dir>`: the work dir shared between runs. It defaults to `$SWAPUI_CAPTURE_HOME`, else `~/.cache/swapui-capture`. It holds the T3 Code checkout with its dependencies, the cached stock build, the pinned Chrome, the demo's Claude Code and Codex CLIs and one folder per run. One run at a time per work dir.
 - `--keep`: keeps the run folder (stock and listing screenshots of every scene, logs) and prints where it is.
 
 With `--source`, set `GITHUB_TOKEN` to avoid GitHub's anonymous API rate limit.
 
-Needs Node 26.14.0 (T3 Code's own engine), git and curl, on macOS (arm64 or x64) or Linux x64. Everything else is pinned in this package: pnpm and vite-plus to install and build T3 Code, the Claude Code and Codex CLIs for the demo, agent-browser, and Chrome for Testing 146.0.7680.80, which is downloaded into the work dir. On a GitHub Actions runner, cache the work dir between runs: the first run clones T3 Code, installs its dependencies and builds stock, which takes several minutes.
+Needs Node 26.14.0 (T3 Code's own engine) with npm, git and curl, on macOS (arm64 or x64) or Linux x64. Everything else is pinned in this package: pnpm and vite-plus to install and build T3 Code, agent-browser, and Chrome for Testing 146.0.7680.80, which is downloaded into the work dir. The Claude Code and Codex CLIs aren't pinned: each capture installs their newest release, as it builds the newest T3 Code, so T3 Code never asks the demo to update them. On a GitHub Actions runner, cache the work dir between runs: the first run clones T3 Code, installs its dependencies and builds stock, which takes several minutes.
 
 ## Accepted links
 

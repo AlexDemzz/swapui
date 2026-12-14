@@ -30,6 +30,7 @@ import {
 } from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
+import { ensureProviderClis } from "./provider-clis.mjs";
 import { sceneDriver } from "./scenes.mjs";
 import { readPlan, resolveSource } from "./source.mjs";
 import {
@@ -117,6 +118,8 @@ const resolve = (values) => {
 
 const capture = async ({ source, out, work, runDir }) => {
   const chrome = ensureChrome(work);
+  const clis = ensureProviderClis(work);
+  step(`demo CLIs: ${clis.versions.join(", ")}`);
   step("preparing T3 Code");
   const t3code = await ensureCheckout(work);
   const stock = await ensureStockBuild(t3code, work);
@@ -127,7 +130,12 @@ const capture = async ({ source, out, work, runDir }) => {
   step("starting the demo environment");
   const current = path.join(runDir, "current-dist");
   pointTo(current, stock);
-  const demo = await startDemo({ runDir, t3code, dist: current });
+  const demo = await startDemo({
+    runDir,
+    t3code,
+    dist: current,
+    clis: clis.bin,
+  });
 
   const stockDir = path.join(runDir, "captures", "stock");
   const listingDir = path.join(runDir, "captures", "listing");

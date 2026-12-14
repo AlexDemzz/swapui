@@ -12,8 +12,6 @@
     "compat": "node src/compat.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.332",
-    "@openai/codex": "0.172.0",
     "agent-browser": "0.43.0",
     "pixelmatch": "6.0.0",
     "pngjs": "7.0.0",
