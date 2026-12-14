@@ -194,6 +194,7 @@
 @utility cover-window {
   display: grid;
   place-items: center;
+  position: relative;
   aspect-ratio: 16 / 10;
   min-block-size: 0;
   border-radius: var(--cover-window-radius, 0.625rem);
@@ -212,20 +213,27 @@
     object-position: top left;
   }
 
-  &[data-state="pending"] {
-    background: linear-gradient(
-      100deg,
-      var(--muted) 30%,
-      var(--accent) 50%,
-      var(--muted) 70%
+  /* The preview loader's dot matrix, with a bloom that scales with the dots. */
+  & > canvas {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--foreground);
+    filter: drop-shadow(
+      0 0 max(1px, 0.9cqi) color-mix(in oklab, currentColor 40%, transparent)
     );
-    background-size: 300% 100%;
+    pointer-events: none;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    &[data-state="pending"] {
-      animation: cover-shimmer 1.6s linear infinite;
-    }
+  /* Over the loader, the caption sits on a feathered clearing in the dots. */
+  &[data-state="pending"] > .cover-caption {
+    position: relative;
+    padding-block: 0.25rem;
+    padding-inline: 0.625rem;
+    border-radius: calc(infinity * 1px);
+    background-color: var(--muted);
+    box-shadow: 0 0 0.75rem 0.5rem var(--muted);
   }
 }
 
@@ -254,15 +262,6 @@
 
   border-radius: var(--panel-radius);
   overflow: clip;
-}
-
-@keyframes cover-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
 }
 
 /*

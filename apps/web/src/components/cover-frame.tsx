@@ -1,11 +1,10 @@
 import type { CoverState } from "@swapui/db/catalog-values";
 
+import { PreviewLoader } from "./preview-loader";
+
 export const QUEUED_CAPTION = "Waiting for a preview slot";
 
-const stateCaptions: Partial<Record<CoverState, string>> = {
-  pending: "Generating the preview",
-  failed: "Preview couldn't be generated",
-};
+const FAILED_CAPTION = "Preview couldn't be generated";
 
 interface CoverFrameProps {
   state: CoverState;
@@ -23,10 +22,12 @@ export const CoverFrame = ({
   queued = false,
 }: CoverFrameProps) => {
   const showImage = src !== null && state === "generated";
-  const caption =
-    queued && state === "pending"
-      ? QUEUED_CAPTION
-      : (stateCaptions[state] ?? stateCaptions.pending);
+  const waiting = queued && state === "pending";
+  const captions = [
+    [waiting, QUEUED_CAPTION],
+    [state === "failed", FAILED_CAPTION],
+  ] as const;
+  const caption = captions.find(([shown]) => shown)?.[1];
   return (
     <div className="cover-frame">
       <div className="cover-window @container" data-state={state}>
@@ -39,9 +40,14 @@ export const CoverFrame = ({
             referrerPolicy="no-referrer"
           />
         ) : (
-          <span className="text-muted-foreground hidden text-xs @3xs:inline">
-            {caption}
-          </span>
+          <>
+            {state === "pending" && <PreviewLoader waiting={waiting} />}
+            {caption && (
+              <span className="cover-caption text-muted-foreground hidden text-xs @3xs:inline">
+                {caption}
+              </span>
+            )}
+          </>
         )}
       </div>
     </div>
