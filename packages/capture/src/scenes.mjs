@@ -139,8 +139,12 @@ export const sceneDriver = (ab) => {
       thread: { url: thread, area: "thread" },
       ...providerThreads,
       home: { url: home, area: "home" },
-      usage: { url: new URL("/usage", home).href, area: "usage" },
-      // Settings open as a modal, which the Escape every scene starts with would close.
+      // Usage and Settings open as modals, which the Escape every scene starts with would close.
+      usage: {
+        url: home,
+        area: "usage",
+        act: () => ab("find", "role", "button", "click", "--name", "Usage"),
+      },
       settings: {
         url: home,
         area: "settings",
