@@ -22,7 +22,6 @@ import {
   WORKERS,
 } from "./config.mjs";
 import { run, runChecked, runOwnedChecked } from "./processes.mjs";
-import { github } from "./source.mjs";
 
 const DEPENDENCY_FILES =
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u;
@@ -131,32 +130,23 @@ const download = async (url) => {
   return response.text();
 };
 
-// A fork's own commits, diffed locally from where it left T3 Code's history: with both trees
+// A fork's own commits, diffed locally from where it left T3 Code's main branch: with both trees
 // fetched, a three-way apply can merge them onto the release.
-const forkPatch = async (dir, { owner, repo, sha }) => {
-  const compare = await github(
-    `/repos/${T3CODE_REPO}/compare/${T3CODE_TAG}...${owner}:${repo}:${sha}`
-  );
-  const base = compare.merge_base_commit.sha;
+const forkPatch = ({ repo, commit, base }, dir) => {
   git(dir, ["fetch", "--quiet", "--depth=1", "origin", base]);
   git(dir, [
     "fetch",
     "--quiet",
     "--depth=1",
-    `https://github.com/${owner}/${repo}.git`,
-    sha,
+    `https://github.com/${repo}.git`,
+    commit,
   ]);
-  return git(dir, ["diff", "--binary", base, sha]);
+  return git(dir, ["diff", "--binary", base, commit]);
 };
 
 const patchesOf = async (dir, source) =>
   source.kind === "fork"
-    ? [
-        {
-          name: `${source.owner}-${source.repo}`,
-          text: await forkPatch(dir, source),
-        },
-      ]
+    ? [{ name: source.repo, text: forkPatch(source, dir) }]
     : await Promise.all(
         source.urls.map(async (url) => ({
           name: url,

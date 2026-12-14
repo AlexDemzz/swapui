@@ -1,6 +1,8 @@
+import type { SubmissionSource } from "@swapui/db/catalog-values";
 import { z } from "zod";
 
 export const MAX_IN_REVIEW = 3;
+export const ALREADY_LISTED = "This frontend is already on swapui.";
 
 const GITHUB_LINK =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>[^?#]+?))?\/?(?:[?#].*)?$/u;
@@ -56,9 +58,23 @@ export const parseGithubLink = (url: string): GithubLink | null => {
 export const encodePath = (path: string) =>
   path.split("/").map(encodeURIComponent).join("/");
 
-// The same frontend whatever ref it was sent from: GitHub names ignore case, paths don't.
-export const sourceKey = (owner: string, repo: string, path: string) =>
-  `${owner}/${repo}`.toLowerCase() + (path ? `/${path}` : "");
+interface Source {
+  owner: string;
+  repo: string;
+  ref: string;
+  path: string;
+  source: SubmissionSource;
+}
+
+// One key per frontend: a fork branch whatever path in it was linked, patches whatever ref they
+// were sent from. GitHub names ignore case, refs and paths don't.
+export const sourceKey = ({ owner, repo, ref, path, source }: Source) => {
+  const name = `${owner}/${repo}`.toLowerCase();
+  if (source === "fork-branch") {
+    return `${name}@${ref}`;
+  }
+  return path ? `${name}/${path}` : name;
+};
 
 export const githubLink = z
   .string()

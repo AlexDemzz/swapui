@@ -20,6 +20,8 @@ export const UPSTREAM = "pingdotgg/t3code";
 const WEB_PREFIX = "apps/web/";
 const MAX_REF_SEGMENTS = 4;
 const MAX_PATCHES = 5;
+// GitHub's compare lists at most this many files: past it, the rest of the change can't be checked.
+const MAX_COMPARE_FILES = 300;
 // GitHub answers 422 instead of 404 when a ref doesn't exist.
 const MISSING_STATUSES = new Set([404, 422]);
 const NOT_A_FRONTEND =
@@ -38,7 +40,15 @@ const commitSchema = z.object({ sha: z.string() });
 
 const compareSchema = z.object({
   ahead_by: z.number(),
-  files: z.array(z.object({ filename: z.string() })).default([]),
+  merge_base_commit: commitSchema,
+  files: z
+    .array(
+      z.object({
+        filename: z.string(),
+        previous_filename: z.string().optional(),
+      })
+    )
+    .default([]),
 });
 
 const contentsSchema = z.array(
@@ -109,15 +119,12 @@ const api = async <T extends z.ZodType>(
   return parsed.data as z.infer<T>;
 };
 
-const rawFile = async (
-  { link, token }: Github,
-  commit: string,
-  path: string
-) => {
+// Public files only: the token is for the API and never goes to raw.githubusercontent.com.
+const rawFile = async ({ link }: Github, commit: string, path: string) => {
   const response = await request(
     `https://raw.githubusercontent.com/${link.owner}/${link.repo}/${commit}/${encodePath(path)}`,
     "text/plain",
-    token
+    ""
   );
   return response ? response.text() : null;
 };
@@ -208,9 +215,11 @@ const folderFrontend = async (github: Github, commit: string, path: string) => {
     ...entries,
     ...(patchesFolder ? await list(patchesFolder.path) : []),
   ];
+  // The order every capture and install applies them in.
   const patches = candidates
     .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
-    .map((entry) => entry.path);
+    .map((entry) => entry.path)
+    .toSorted();
   if (patches.length === 0) {
     fail(NOT_A_FRONTEND);
   }
@@ -232,17 +241,29 @@ const folderFrontend = async (github: Github, commit: string, path: string) => {
   return { patches, files: [...files], manifest };
 };
 
-const forkBranchFrontend = async ({ link, token }: Github, ref: string) => {
-  const head = `${link.owner}:${link.repo}:${encodeURIComponent(ref)}`;
+// The fork's own commits: from where it left T3 Code's main branch to the commit captured.
+const forkBranchFrontend = async ({ link, token }: Github, commit: string) => {
   const compare = await api(
     token,
-    `/repos/${UPSTREAM}/compare/main...${head}`,
+    `/repos/${UPSTREAM}/compare/main...${link.owner}:${link.repo}:${commit}`,
     compareSchema
   );
   if (!compare || compare.ahead_by === 0) {
     fail("That branch has no commits on top of T3 Code.");
   }
-  return validateFiles(compare.files.map((file) => file.filename));
+  if (compare.files.length >= MAX_COMPARE_FILES) {
+    fail(
+      `That branch changes ${MAX_COMPARE_FILES} files or more, too many for us to check. Send a smaller change.`
+    );
+  }
+  const files = validateFiles(
+    compare.files.flatMap((file) =>
+      file.previous_filename
+        ? [file.previous_filename, file.filename]
+        : [file.filename]
+    )
+  );
+  return { files, base: compare.merge_base_commit.sha };
 };
 
 interface Found {
@@ -250,6 +271,7 @@ interface Found {
   patches: string[];
   files: string[];
   manifest: FrontendManifest | null;
+  base: string | null;
 }
 
 const findFrontend = async (
@@ -257,7 +279,7 @@ const findFrontend = async (
   resolved: { ref: string; commit: string; path: string },
   isFork: boolean
 ): Promise<Found> => {
-  const { ref, commit, path } = resolved;
+  const { commit, path } = resolved;
   if (github.link.view === "blob") {
     if (!PATCH_FILE.test(path)) {
       fail(NOT_A_FRONTEND);
@@ -268,18 +290,22 @@ const findFrontend = async (
       patches: [path],
       files,
       manifest: null,
+      base: null,
     };
   }
   if (isFork && (path === "" || `${path}/`.startsWith(WEB_PREFIX))) {
-    const files = await forkBranchFrontend(github, ref);
     return {
       source: "fork-branch",
       patches: [],
-      files,
       manifest: null,
+      ...(await forkBranchFrontend(github, commit)),
     };
   }
-  return { source: "folder", ...(await folderFrontend(github, commit, path)) };
+  return {
+    source: "folder",
+    base: null,
+    ...(await folderFrontend(github, commit, path)),
+  };
 };
 
 export const repoDescription = async (
@@ -311,11 +337,14 @@ export const checkSource = async (link: GithubLink, token: string) => {
     resolved,
     forkOf?.toLowerCase() === UPSTREAM
   );
-  const { ref, commit, path } = resolved;
+  const { ref, commit } = resolved;
+  // Any link inside a fork's apps/web builds the same branch.
+  const path = found.source === "fork-branch" ? "" : resolved.path;
 
   const check: SubmissionCheck = {
     source: found.source,
     commit,
+    base: found.base,
     ownerId: String(repo.owner.id),
     forkOf,
     patches: found.patches,

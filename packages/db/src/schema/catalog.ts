@@ -5,6 +5,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 import {
@@ -39,7 +40,7 @@ export const frontend = sqliteTable(
       .default("placeholder")
       .notNull(),
     sourceUrl: text("source_url"),
-    // owner/repo/path, owner and repo lowercased: one listing per source, whatever ref it was sent from.
+    // One listing per source: owner/repo@ref for a fork branch, owner/repo/path for patches.
     sourceKey: text("source_key"),
     commitSha: text("commit_sha"),
     builtFor: text("built_for"),
@@ -55,7 +56,7 @@ export const frontend = sqliteTable(
   (table) => [
     index("frontend_added_at_idx").on(table.addedAt),
     index("frontend_author_github_id_idx").on(table.authorGithubId),
-    index("frontend_source_key_idx").on(table.sourceKey),
+    uniqueIndex("frontend_source_key_idx").on(table.sourceKey),
   ]
 );
 
@@ -91,6 +92,8 @@ export const submission = sqliteTable(
     ref: text("ref").notNull().default(""),
     path: text("path").notNull().default(""),
     sourceUrl: text("source_url").notNull().default(""),
+    // The frontend's sourceKey once it's listed.
+    sourceKey: text("source_key").notNull().default(""),
     coverUrl: text("cover_url"),
     coverState: text("cover_state", { enum: coverStates })
       .default("pending")

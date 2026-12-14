@@ -1,7 +1,7 @@
 import type { Database } from "@swapui/db";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -14,6 +14,7 @@ import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
 import type { GithubLink } from "../submission-input";
 import {
+  ALREADY_LISTED,
   MAX_IN_REVIEW,
   encodePath,
   parseGithubLink,
@@ -35,13 +36,7 @@ const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
 
 // One listing per source: a removed listing stays taken, so its author can't relist it under a new slug.
-const assertNewSource = async (
-  db: Database,
-  owner: string,
-  repo: string,
-  path: string
-) => {
-  const key = sourceKey(owner, repo, path);
+const assertNewSource = async (db: Database, key: string) => {
   const [[listed], [inReview]] = await Promise.all([
     db
       .select({ slug: frontend.slug })
@@ -52,17 +47,12 @@ const assertNewSource = async (
       .select({ id: submission.id })
       .from(submission)
       .where(
-        and(
-          eq(submission.status, "in-review"),
-          eq(sql`lower(${submission.owner})`, owner.toLowerCase()),
-          eq(sql`lower(${submission.repo})`, repo.toLowerCase()),
-          eq(submission.path, path)
-        )
+        and(eq(submission.status, "in-review"), eq(submission.sourceKey, key))
       )
       .limit(1),
   ]);
   if (listed) {
-    throw conflict("This frontend is already on swapui.");
+    throw conflict(ALREADY_LISTED);
   }
   if (inReview) {
     throw conflict("This frontend already has a preview in progress.");
@@ -76,7 +66,8 @@ const createSubmission = async (
   link: GithubLink
 ) => {
   const { check, ref, path, title } = await checkSource(link, token);
-  await assertNewSource(db, link.owner, link.repo, path);
+  const key = sourceKey({ ...link, ref, path, source: check.source });
+  await assertNewSource(db, key);
   const view = link.view === "blob" ? "blob" : "tree";
   const location = encodePath(path ? `${ref}/${path}` : ref);
   const [created] = await db
@@ -89,6 +80,7 @@ const createSubmission = async (
       ref,
       path,
       sourceUrl: `https://github.com/${link.owner}/${link.repo}/${view}/${location}`,
+      sourceKey: key,
       title,
       check,
     })

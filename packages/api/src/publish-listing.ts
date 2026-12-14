@@ -7,13 +7,18 @@ import { z } from "zod";
 
 import { repoDescription } from "./github";
 import { patchUrlsFor } from "./install-plan";
-import { sourceKey } from "./submission-input";
+import { ALREADY_LISTED } from "./submission-input";
+
+const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
+const MAX_VERSION_LENGTH = 32;
+const MAX_SLUG_ATTEMPTS = 3;
+const UNIQUE_FAILURE = /UNIQUE constraint failed: frontend\.(?<column>\w+)/u;
 
 export const captureResult = z.object({
   scene: z.string().min(1),
   fullFrame: z.boolean(),
-  changedFiles: z.number(),
-  builtFor: z.string().min(1),
+  changedFiles: z.number().int().nonnegative(),
+  builtFor: z.string().max(MAX_VERSION_LENGTH).regex(VERSION),
 });
 export type CaptureResult = z.infer<typeof captureResult>;
 
@@ -33,7 +38,7 @@ const slugify = (text: string) =>
     .slice(0, MAX_SLUG_LENGTH)
     .replaceAll(EDGE_DASHES, "");
 
-const uniqueSlug = async (db: Database, item: Submission) => {
+const nextFreeSlug = async (db: Database, item: Submission) => {
   const base = slugify(item.title) || slugify(item.repo) || "frontend";
   const rows = await db
     .select({ slug: frontend.slug })
@@ -68,20 +73,76 @@ const describe = async (token: string, item: Submission) => {
   return `A custom T3 Code frontend by @${item.owner}.`;
 };
 
+// The column whose unique constraint the insert broke, D1's error being wrapped by Drizzle.
+const uniqueViolation = (error: unknown) => {
+  let current = error;
+  while (current instanceof Error) {
+    const column = UNIQUE_FAILURE.exec(current.message)?.groups?.column;
+    if (column) {
+      return column;
+    }
+    current = current.cause;
+  }
+  return null;
+};
+
+type Listing = typeof frontend.$inferInsert;
+
+// Two listings published at once can pick the same slug: the second takes the next free one.
+const insertListing = async (
+  db: Database,
+  item: Submission,
+  listing: Listing,
+  attempt = 1
+): Promise<string> => {
+  try {
+    await db.insert(frontend).values(listing);
+    return listing.slug;
+  } catch (error) {
+    if (uniqueViolation(error) !== "slug" || attempt >= MAX_SLUG_ATTEMPTS) {
+      throw error;
+    }
+    const slug = await nextFreeSlug(db, item);
+    return insertListing(db, item, { ...listing, slug }, attempt + 1);
+  }
+};
+
+const releaseClaim = (db: Database, item: Submission) =>
+  db
+    .update(submission)
+    .set({
+      coverState: "pending",
+      coverUrl: null,
+      status: "in-review",
+      frontendSlug: null,
+    })
+    .where(eq(submission.id, item.id));
+
+const refuseDuplicate = (db: Database, item: Submission) =>
+  db
+    .update(submission)
+    .set({
+      coverState: "failed",
+      coverUrl: null,
+      status: "not-selected",
+      frontendSlug: null,
+      reviewerNote: ALREADY_LISTED,
+    })
+    .where(eq(submission.id, item.id));
+
 // Claims the submission before it inserts the listing, so a retried report can't publish twice.
-// Returns null when the submission was already published.
 export const publishListing = async (
   db: Database,
   token: string,
   item: Submission,
   result: CaptureResult
-) => {
+): Promise<{ slug: string } | { error: string }> => {
   const { check } = item;
   if (!check.ownerId) {
     throw new Error(`Submission ${item.id} has no GitHub owner id.`);
   }
   const [slug, description] = await Promise.all([
-    uniqueSlug(db, item),
+    nextFreeSlug(db, item),
     describe(token, item),
   ]);
   const coverUrl = `/covers/${item.id}.png`;
@@ -102,10 +163,10 @@ export const publishListing = async (
     )
     .returning({ id: submission.id });
   if (!claimed) {
-    return null;
+    return { error: "This capture was already published." };
   }
   try {
-    await db.insert(frontend).values({
+    const published = await insertListing(db, item, {
       slug,
       title: item.title,
       description,
@@ -117,24 +178,26 @@ export const publishListing = async (
       coverUrl,
       coverState: "generated",
       sourceUrl: item.sourceUrl,
-      sourceKey: sourceKey(item.owner, item.repo, item.path),
+      sourceKey: item.sourceKey,
       commitSha: check.commit,
       builtFor: result.builtFor,
       changedFiles: check.files,
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
       addedAt: new Date(),
     });
+    if (published !== slug) {
+      await db
+        .update(submission)
+        .set({ frontendSlug: published })
+        .where(eq(submission.id, item.id));
+    }
+    return { slug: published };
   } catch (error) {
-    await db
-      .update(submission)
-      .set({
-        coverState: "pending",
-        coverUrl: null,
-        status: "in-review",
-        frontendSlug: null,
-      })
-      .where(eq(submission.id, item.id));
+    if (uniqueViolation(error) === "source_key") {
+      await refuseDuplicate(db, item);
+      return { error: ALREADY_LISTED };
+    }
+    await releaseClaim(db, item);
     throw error;
   }
-  return slug;
 };

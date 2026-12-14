@@ -4,8 +4,8 @@ import {
   startCaptures,
 } from "@swapui/api/capture";
 import { MAX_COVER_BYTES } from "@swapui/api/capture-limits";
+import { capturePlan } from "@swapui/api/install-plan";
 import { captureResult, publishListing } from "@swapui/api/publish-listing";
-import { encodePath } from "@swapui/api/submission-input";
 import type { submission } from "@swapui/db/schema/catalog";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
@@ -18,6 +18,8 @@ const headers = { "cache-control": "no-store" };
 const MAX_REASON_LENGTH = 500;
 const UNKNOWN_OWNER =
   "We couldn't tell who owns this repository on GitHub. Submit the frontend again.";
+const UNPINNED =
+  "This submission was checked before captures were pinned to a commit. Submit the frontend again.";
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const encoder = new TextEncoder();
 
@@ -38,13 +40,6 @@ type Job = typeof submission.$inferSelect;
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers });
-
-// The commit the submission check validated, so the runner never follows a branch that moved since.
-const pinnedSource = ({ owner, repo, path, check }: Job) => {
-  const view = check.source === "patch" ? "blob" : "tree";
-  const location = encodePath(path ? `${check.commit}/${path}` : check.commit);
-  return `https://github.com/${owner}/${repo}/${view}/${location}`;
-};
 
 const isAuthorized = (request: Request) => {
   if (!ENV.CAPTURE_TOKEN) {
@@ -110,9 +105,16 @@ export const Route = createFileRoute("/api/capture/$id")({
   server: {
     handlers: {
       GET: ({ request, params }) =>
-        handle(request, params.id, (job) =>
-          Promise.resolve(reply({ sourceUrl: pinnedSource(job) }))
-        ),
+        handle(request, params.id, async (job) => {
+          const plan = capturePlan(job);
+          if (plan) {
+            return reply({ plan });
+          }
+          const db = getDb();
+          await failCapture(db, job.id, UNPINNED);
+          await startCaptures(db, githubAccess());
+          return reply({ error: UNPINNED }, 422);
+        }),
       POST: ({ request, params }) =>
         handle(request, params.id, async (job) => {
           const db = getDb();
@@ -121,25 +123,25 @@ export const Route = createFileRoute("/api/capture/$id")({
             request.headers.get("content-type") ?? ""
           ).startsWith("image/png");
           if (isCover) {
-            const stored = await storeCover(request, job.id);
-            if (!stored.result) {
-              return reply({ error: stored.error }, 400);
-            }
             if (!job.check.ownerId) {
               await failCapture(db, job.id, UNKNOWN_OWNER);
               await startCaptures(db, github);
               return reply({ error: UNKNOWN_OWNER }, 422);
             }
-            const slug = await publishListing(
+            const stored = await storeCover(request, job.id);
+            if (!stored.result) {
+              return reply({ error: stored.error }, 400);
+            }
+            const published = await publishListing(
               db,
               github.token,
               job,
               stored.result
             );
             await startCaptures(db, github);
-            return slug
-              ? reply({ slug })
-              : reply({ error: "This capture was already published." }, 409);
+            return "slug" in published
+              ? reply(published)
+              : reply(published, 409);
           }
           const report = failureReport.safeParse(
             await request.json().catch(() => null)

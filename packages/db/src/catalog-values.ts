@@ -44,6 +44,8 @@ export interface FrontendManifest {
 export interface SubmissionCheck {
   source: SubmissionSource;
   commit: string;
+  // Fork branches: where the fork left T3 Code's main branch. Its diff to commit is the frontend.
+  base: string | null;
   // GitHub's numeric id of the repository owner, who owns the listing.
   ownerId: string;
   forkOf: string | null;

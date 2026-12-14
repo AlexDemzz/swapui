@@ -6,7 +6,7 @@ const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "img-src 'self' data: blob: https://github.com https://avatars.githubusercontent.com",
+  "img-src 'self' data: blob: https://github.com https://avatars.githubusercontent.com https://pbs.twimg.com",
   "connect-src 'self'",
   "font-src 'self' data:",
   "worker-src 'self' blob:",

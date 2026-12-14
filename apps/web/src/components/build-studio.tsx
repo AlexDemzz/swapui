@@ -30,6 +30,8 @@ import { AuthorAvatar } from "./frontend-card";
 type CurrentBuild = ReturnType<typeof useCurrentBuild>;
 
 const STOCK_COVER = "/generated/stock.png";
+// Covers in the first row of the widest grid (xl:grid-cols-3) load eagerly.
+const FIRST_ROW = 3;
 
 const picksFor = (step: BuildStep, build: CurrentBuild): Frontend[] => {
   if (step.id === THEME_STEP) {
@@ -161,6 +163,7 @@ const OptionCard = ({
   onToggle,
   avatar,
   note,
+  eager = false,
 }: {
   title: string;
   cover: string | null;
@@ -168,6 +171,7 @@ const OptionCard = ({
   onToggle: () => void;
   avatar?: ReactNode;
   note?: ReactNode;
+  eager?: boolean;
 }) => (
   <button
     type="button"
@@ -181,6 +185,7 @@ const OptionCard = ({
         state={cover ? "generated" : "pending"}
         src={cover}
         alt={`Preview of ${title}`}
+        eager={eager}
       />
     </span>
     <span className="flex items-center gap-3 px-2 py-2.5">
@@ -252,16 +257,18 @@ export const PickStep = ({
             cover={STOCK_COVER}
             selected={build.base === null}
             onToggle={() => buildActions.setBase(null)}
+            eager
             note={
               <span className="text-muted-foreground text-xs">No theme</span>
             }
           />
         ) : null}
-        {shown.map((item) => {
+        {shown.map((item, index) => {
           const selected = isPicked(item);
           return (
             <OptionCard
               key={item.slug}
+              eager={index < FIRST_ROW}
               title={item.title}
               cover={item.coverUrl}
               selected={selected}

@@ -1,3 +1,4 @@
+import type { Database } from "@swapui/db";
 import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
 import { frontend, frontendConflict } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
@@ -25,6 +26,13 @@ const listed = and(
   inArray(frontend.coverState, [...visibleCoverStates]),
   isNull(frontend.removedAt)
 );
+
+// The swapui CLI reports a finished install through POST /api/install/<spec>.
+export const countInstall = (db: Database, slugs: string[]) =>
+  db
+    .update(frontend)
+    .set({ installs: sql`${frontend.installs} + 1` })
+    .where(and(inArray(frontend.slug, [...new Set(slugs)]), listed));
 
 export const frontendRouter = router({
   list: publicProcedure.query(({ ctx }) =>
@@ -135,15 +143,5 @@ export const frontendRouter = router({
       return plan.toSorted(
         (a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug)
       );
-    }),
-
-  // The CLI reports a finished install.
-  countInstall: publicProcedure
-    .input(slugsInput)
-    .mutation(async ({ ctx, input }) => {
-      await ctx.db
-        .update(frontend)
-        .set({ installs: sql`${frontend.installs} + 1` })
-        .where(and(inArray(frontend.slug, [...new Set(input.slugs)]), listed));
     }),
 });

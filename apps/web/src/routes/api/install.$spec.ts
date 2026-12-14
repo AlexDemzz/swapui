@@ -1,3 +1,4 @@
+import { countInstall } from "@swapui/api/routers/frontend";
 import { appRouter } from "@swapui/api/routers/index";
 import { createFileRoute } from "@tanstack/react-router";
 import { TRPCError } from "@trpc/server";
@@ -55,9 +56,9 @@ export const Route = createFileRoute("/api/install/$spec")({
             { status: 403, headers }
           );
         }
-        return respond(params.spec, (slugs) =>
-          caller().frontend.countInstall({ slugs })
-        );
+        return respond(params.spec, async (slugs) => {
+          await countInstall(getDb(), slugs);
+        });
       },
     },
   },

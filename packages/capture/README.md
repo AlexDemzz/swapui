@@ -7,7 +7,13 @@ Generates a listing's cover from its GitHub link, the same way for every listing
 ```sh
 pnpm install --filter @swapui/capture
 node packages/capture/src/cli.mjs --source <github-url> --out <dir>
+node packages/capture/src/cli.mjs --plan <plan.json> --out <dir>
 ```
+
+`--plan` builds exactly what Swapui validated, without calling the GitHub API. `GET /api/capture/<id>` returns it:
+
+- `{ "kind": "fork", "repo": "<owner>/<repo>", "commit": "<sha>", "base": "<sha>" }`: the fork's diff from `base` (where it left T3 Code's `main`) to `commit`.
+- `{ "kind": "patches", "urls": ["https://raw.githubusercontent.com/…", …] }`: patches at the validated commit, applied in that order.
 
 On success it exits 0 and writes:
 
@@ -21,7 +27,7 @@ Options:
 - `--work <dir>`: the work dir shared between runs. It defaults to `$SWAPUI_CAPTURE_HOME`, else `~/.cache/swapui-capture`. It holds the T3 Code checkout with its dependencies, the cached stock build, the pinned Chrome and one folder per run. One run at a time per work dir.
 - `--keep`: keeps the run folder (stock and listing screenshots of every scene, logs) and prints where it is.
 
-Set `GITHUB_TOKEN` to avoid GitHub's anonymous API rate limit.
+With `--source`, set `GITHUB_TOKEN` to avoid GitHub's anonymous API rate limit.
 
 Needs Node 26.14.0 (T3 Code's own engine), git and curl, on macOS (arm64 or x64) or Linux x64. Everything else is pinned in this package: pnpm and vite-plus to install and build T3 Code, the Claude Code and Codex CLIs for the demo, agent-browser, and Chrome for Testing 146.0.7680.80, which is downloaded into the work dir. On a GitHub Actions runner, cache the work dir between runs: the first run clones T3 Code, installs its dependencies and builds stock, which takes several minutes.
 
@@ -29,9 +35,9 @@ Needs Node 26.14.0 (T3 Code's own engine), git and curl, on macOS (arm64 or x64)
 
 - `https://github.com/<owner>/<repo>/blob/<ref>/<file>.patch` (or `.diff`): one patch.
 - `https://github.com/<owner>/<repo>/tree/<ref>/<folder>`: every `.patch`/`.diff` in the folder or its `patches/` subfolder, applied in name order.
-- `https://github.com/<owner>/<repo>[/tree/<ref>]`: the same at the repository root. If the repository is a fork of `pingdotgg/t3code`, the branch is used instead: its own commits since it left T3 Code's history are applied onto the release with a three-way merge. A link inside the fork's `apps/web` stands for the same branch.
+- `https://github.com/<owner>/<repo>[/tree/<ref>]`: the same at the repository root. If the repository is a fork of `pingdotgg/t3code`, the branch is used instead: its own commits since it left T3 Code's `main` are applied onto the release with a three-way merge. A link inside the fork's `apps/web` stands for the same branch.
 
-`<ref>` may be a branch (slashes included), a tag or a commit. Pass the commit to capture exactly what was reviewed.
+`<ref>` may be a branch (slashes included), a tag or a commit; a 40-character commit always wins over a branch of the same name. Pass the commit to capture exactly what was reviewed.
 
 V1 only takes classic frontends: the change has to touch `apps/web`, and a patch that touches `apps/server` or `apps/desktop` (either side of a rename or copy, in any letter case) is refused before anything is installed or built. Swapui checks the same on submission; this is the second line.
 
@@ -39,7 +45,7 @@ The capture builds submitted code, so run it where no secret is reachable: in `.
 
 ## How it works
 
-1. **Source.** The link becomes a list of patches (`src/source.mjs`).
+1. **Source.** The link, or the plan, becomes a list of patches or a fork commit and its base (`src/source.mjs`).
 2. **Build.** The patches are applied to T3 Code v0.1.16 and `apps/web` is built (`src/t3code.mjs`). The checkout is shallow and lives in the work dir; dependencies are installed once, and again only for a listing that changes them. The checkout is reset after every build.
 3. **Demo environment.** An isolated T3 Code server is seeded with the demo world (`src/demo-server.mjs`, `src/demo-world.mjs`, `src/environment.mjs`). It runs with a clean environment and its own HOME: the real Claude Code and Codex CLIs talk to a local fake LLM backend that also serves a fake quota hub (`src/fake-llm.mjs`), and fake usage logs give the usage views months of history (`src/fake-usage.mjs`). A local proxy serves the web build from a symlink, so stock and listing run against the same server and the same threads.
 4. **Capture.** agent-browser drives a pinned Chrome for Testing, so a cover renders the same on a Mac and on a CI runner (`src/browser.mjs`). The clock is frozen, the page is dark with reduced motion, and the same scenes are captured for stock and for the listing (`src/scenes.mjs`): the hero thread, one thread per other provider, the new-thread page, the model picker (and its Favorites tab) and the thread details panel.

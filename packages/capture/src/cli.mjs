@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Generates a listing's cover from its GitHub link alone:
-//   node packages/capture/src/cli.mjs --source <github-url> --out <dir> [--work <dir>] [--keep]
+// Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
+//   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
 // Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, changedFiles, builtFor }).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
@@ -23,7 +23,7 @@ import { changeBox, frameCover } from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
 import { sceneDriver } from "./scenes.mjs";
-import { resolveSource } from "./source.mjs";
+import { readPlan, resolveSource } from "./source.mjs";
 import {
   buildListing,
   ensureCheckout,
@@ -32,7 +32,7 @@ import {
 } from "./t3code.mjs";
 
 const USAGE =
-  "usage: node packages/capture/src/cli.mjs --source <github-url> --out <dir> [--work <dir>] [--keep]";
+  "usage: node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]";
 // The demo threads read "1h" old: far enough from the 60 minute mark that the time seeding takes
 // never turns it into "59m".
 const FROZEN_CLOCK_AHEAD_MS = 65 * 60 * 1000;
@@ -95,9 +95,16 @@ const mostChangedScene = (scenes, stockDir, listingDir) => {
   return best;
 };
 
-const capture = async ({ source: url, out, work, runDir }) => {
-  step(`resolving ${url}`);
-  const source = await resolveSource(url);
+const resolve = (values) => {
+  if (values.plan) {
+    step(`reading the plan in ${values.plan}`);
+    return readPlan(values.plan);
+  }
+  step(`resolving ${values.source}`);
+  return resolveSource(values.source);
+};
+
+const capture = async ({ source, out, work, runDir }) => {
   const chrome = ensureChrome(work);
   step("preparing T3 Code");
   const t3code = await ensureCheckout(work);
@@ -159,12 +166,13 @@ const main = async () => {
   const { values } = parseArgs({
     options: {
       source: { type: "string" },
+      plan: { type: "string" },
       out: { type: "string" },
       work: { type: "string" },
       keep: { type: "boolean", default: false },
     },
   });
-  if (!(values.source && values.out)) {
+  if (!values.out || Boolean(values.source) === Boolean(values.plan)) {
     throw new Error(USAGE);
   }
   const work = workDir(values.work);
@@ -189,7 +197,7 @@ const main = async () => {
 
   try {
     await capture({
-      source: values.source,
+      source: await resolve(values),
       out: path.resolve(values.out),
       work,
       runDir,
