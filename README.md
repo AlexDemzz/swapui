@@ -45,7 +45,7 @@ pnpm install
 pnpm dev:local
 ```
 
-`dev:local` runs the Worker under Alchemy with local state and a local D1 database, so it needs no Cloudflare account. The app is at [http://localhost:3001](http://localhost:3001). The first run applies the migrations, including the launch catalog. Sign-in needs the GitHub or X OAuth values in `apps/web/.env`; `apps/web/.env.schema` lists every variable.
+`dev:local` runs the Worker under Alchemy with local state and a local D1 database, so it needs no Cloudflare account. The app is at [http://localhost:3001](http://localhost:3001). The first run applies the migrations. Sign-in needs the GitHub or X OAuth values in `apps/web/.env`; `apps/web/.env.schema` lists every variable.
 
 ## Tests
 
@@ -88,7 +88,7 @@ Deploy state lives in `packages/infra/.alchemy` on the machine that deploys. Kee
 apps/web          TanStack Start app on a Cloudflare Worker: pages, tRPC, install and capture APIs
 packages/api      tRPC routers, submission checks, install plans, capture limits
 packages/auth     Better Auth with GitHub and X
-packages/db       Drizzle schema and D1 migrations, including the launch catalog
+packages/db       Drizzle schema and D1 migrations
 packages/capture  Builds a submission and captures its cover on the Linux runner
 packages/cli      The swapui CLI
 packages/infra    Alchemy stack
