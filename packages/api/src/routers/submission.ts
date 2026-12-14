@@ -62,6 +62,10 @@ const assertLinkCheckAllowed = async (limiter: RateLimiter, userId: string) => {
   }
 };
 
+const isQueued = (
+  row: Pick<typeof submission.$inferSelect, "coverState" | "captureStartedAt">
+) => row.coverState === "pending" && row.captureStartedAt === null;
+
 const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
 
@@ -234,17 +238,16 @@ const createSubmission = async (
 
 export const submissionRouter = router({
   mine: protectedProcedure.query(async ({ ctx }) => {
-    const [rows, positions] = await Promise.all([
-      ctx.db
-        .select()
-        .from(submission)
-        .where(eq(submission.userId, ctx.session.user.id))
-        .orderBy(desc(submission.createdAt)),
-      queuePositions(ctx.db),
-    ]);
+    const rows = await ctx.db
+      .select()
+      .from(submission)
+      .where(eq(submission.userId, ctx.session.user.id))
+      .orderBy(desc(submission.createdAt));
+    // The header asks on every page: the queue is only read for someone waiting in it.
+    const positions = rows.some(isQueued) ? await queuePositions(ctx.db) : null;
     return rows.map((row) => ({
       ...row,
-      queuePosition: positions.get(row.id) ?? null,
+      queuePosition: positions?.get(row.id) ?? null,
     }));
   }),
 
@@ -276,9 +279,7 @@ export const submissionRouter = router({
           message: "This submission doesn't exist.",
         });
       }
-      const queued =
-        row.coverState === "pending" && row.captureStartedAt === null;
-      const positions = queued ? await queuePositions(ctx.db) : null;
+      const positions = isQueued(row) ? await queuePositions(ctx.db) : null;
       return { ...row, queuePosition: positions?.get(row.id) ?? null };
     }),
 

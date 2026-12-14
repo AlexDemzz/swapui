@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   max,
   sql,
 } from "drizzle-orm";
@@ -104,15 +105,17 @@ const claimNextCapture = async (db: Database) => {
     .from(submission)
     .where(gte(submission.captureStartedAt, startOfUtcDay()));
   // Later than every start before it, so people claimed in the same millisecond keep their turns.
-  // Capped a second ahead, so one start written in the future can't drag every later one along.
+  // Starts more than a second ahead are left out, so one written in the future can't drag every
+  // later one along.
   const now = Date.now();
   const latestStart = db
     .select({ at: max(submission.captureStartedAt) })
-    .from(submission);
+    .from(submission)
+    .where(lte(submission.captureStartedAt, new Date(now + 1000)));
   const [claimed] = await db
     .update(submission)
     .set({
-      captureStartedAt: sql`max(${now}, min(coalesce((${latestStart}), 0) + 1, ${now + 1000}))`,
+      captureStartedAt: sql`max(${now}, coalesce((${latestStart}), 0) + 1)`,
     })
     .where(
       and(

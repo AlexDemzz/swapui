@@ -212,6 +212,8 @@ test("each round follows the turn of the previous one, even within one drain", a
 });
 
 test("the daily safety net stops claims, and a failed dispatch doesn't count", async () => {
+  // Frozen, so the starts seeded as today stay today even across midnight UTC.
+  vi.useFakeTimers({ toFake: ["Date"] });
   await Promise.all(["gina", "hugo"].map(addUser));
   const startedToday = Array.from(
     { length: CAPTURE_STARTS_PER_DAY - 1 },
@@ -252,12 +254,14 @@ test("the daily safety net stops claims, and a failed dispatch doesn't count", a
   expect(await queued()).toEqual(["hugo-2"]);
 });
 
-const callerFor = (userId: string) =>
+const allowAll = () => vi.fn(() => Promise.resolve({ success: true }));
+
+const callerFor = (userId: string, limit = allowAll()) =>
   appRouter.createCaller({
     db,
     session: { user: { id: userId } } as unknown as Session,
     github,
-    linkCheckLimiter: { limit: () => Promise.resolve({ success: true }) },
+    linkCheckLimiter: { limit },
   });
 
 test("someone with the ceiling of submissions in review is refused before GitHub is asked", async () => {
@@ -269,7 +273,8 @@ test("someone with the ceiling of submissions in review is refused before GitHub
       createdAt: ago(index),
     }))
   );
-  const caller = callerFor("ivan");
+  const limit = allowAll();
+  const caller = callerFor("ivan", limit);
   const url = "https://github.com/someone/t3code/tree/next";
 
   const refusal = await caller.submission
@@ -289,9 +294,12 @@ test("someone with the ceiling of submissions in review is refused before GitHub
     })
   ).rejects.toThrow(/waiting or in progress/u);
   expect(fetch).not.toHaveBeenCalled();
+  // Refusals that never reach GitHub leave the rate limit untouched.
+  expect(limit).not.toHaveBeenCalled();
 
   // One ready frees a place: the check goes on to GitHub.
   await finish("ivan-0");
   await caller.submission.inspect({ url }).catch(() => null);
   expect(fetch).toHaveBeenCalled();
+  expect(limit).toHaveBeenCalledOnce();
 });
