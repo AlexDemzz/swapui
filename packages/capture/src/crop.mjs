@@ -43,7 +43,23 @@ export const dominantColor = (image) => {
   return color;
 };
 
-export const changeBox = (before, after) => {
+export const toPixels = (rect, image) => ({
+  left: Math.max(0, Math.floor(rect.left * SCALE)),
+  top: Math.max(0, Math.floor(rect.top * SCALE)),
+  right: Math.min(image.width, Math.ceil(rect.right * SCALE)),
+  bottom: Math.min(image.height, Math.ceil(rect.bottom * SCALE)),
+});
+
+export const intersects = (a, b) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+const cellIgnored = (x, y, ignore) =>
+  ignore.some((rect) =>
+    intersects(rect, { left: x, top: y, right: x + CELL, bottom: y + CELL })
+  );
+
+// `ignore` holds pixel rects whose cells never count as changed.
+export const changeBox = (before, after, ignore = []) => {
   const { width, height } = after;
   const diff = new PNG({ width, height });
   pixelmatch(before.data, after.data, diff.data, width, height, {
@@ -54,6 +70,9 @@ export const changeBox = (before, after) => {
   let cells = 0;
   for (let y = 0; y < height; y += CELL) {
     for (let x = 0; x < width; x += CELL) {
+      if (cellIgnored(x, y, ignore)) {
+        continue;
+      }
       let changed = 0;
       let total = 0;
       for (let yy = y; yy < Math.min(y + CELL, height); yy += 1) {
@@ -80,16 +99,6 @@ export const changeBox = (before, after) => {
   };
 };
 
-export const toPixels = (rect, image) => ({
-  left: Math.max(0, Math.floor(rect.left * SCALE)),
-  top: Math.max(0, Math.floor(rect.top * SCALE)),
-  right: Math.min(image.width, Math.ceil(rect.right * SCALE)),
-  bottom: Math.min(image.height, Math.ceil(rect.bottom * SCALE)),
-});
-
-export const intersects = (a, b) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
 export const union = (first, rects) => {
   const merged = { ...first };
   for (const rect of rects) {
@@ -99,6 +108,47 @@ export const union = (first, rects) => {
     merged.bottom = Math.max(merged.bottom, rect.bottom);
   }
   return merged;
+};
+
+// Below this share of differing pixels, two popover crops show the same popover.
+const SAME_POPOVER_SHARE = 0.03;
+
+const pixelsOf = (image, rect) => {
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const out = new PNG({ width, height });
+  PNG.bitblt(image, out, rect.left, rect.top, width, height, 0, 0);
+  return out;
+};
+
+// A popover anchored to something the listing moved opens elsewhere with the same content. Its
+// old and new places then differ by a whole popover, which would make that scene the cover
+// instead of the change that moved it, so both places are left out of the diff.
+export const movedPopovers = (before, beforeLayout, after, afterLayout) => {
+  const [stockRect] = beforeLayout.overlays;
+  const [listingRect] = afterLayout.overlays;
+  if (!(stockRect && listingRect)) {
+    return [];
+  }
+  const from = toPixels(stockRect, before);
+  const to = toPixels(listingRect, after);
+  const width = from.right - from.left;
+  const height = from.bottom - from.top;
+  const samePlace = from.left === to.left && from.top === to.top;
+  const sameSize =
+    width === to.right - to.left && height === to.bottom - to.top;
+  if (samePlace || !sameSize || width === 0 || height === 0) {
+    return [];
+  }
+  const differing = pixelmatch(
+    pixelsOf(before, from).data,
+    pixelsOf(after, to).data,
+    null,
+    width,
+    height,
+    { threshold: 0.1 }
+  );
+  return differing / (width * height) < SAME_POPOVER_SHARE ? [from, to] : [];
 };
 
 // The diff works in cells, so a change inside a panel can spill one cell past its edge.

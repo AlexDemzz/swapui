@@ -25,6 +25,7 @@ import {
   crop,
   dominantColor,
   frameCover,
+  movedPopovers,
   spansPage,
   toPixels,
 } from "./crop.mjs";
@@ -89,6 +90,9 @@ const pointTo = (link, target) => {
 
 const readPng = (file) => PNG.sync.read(readFileSync(file));
 
+const readLayout = (dir, scene) =>
+  JSON.parse(readFileSync(path.join(dir, `${scene}.json`), "utf-8"));
+
 // Also counts the scenes whose background colour changed: a theme repaints most of them.
 const mostChangedScene = (scenes, stockDir, listingDir) => {
   let best = null;
@@ -96,7 +100,13 @@ const mostChangedScene = (scenes, stockDir, listingDir) => {
   for (const scene of scenes) {
     const before = readPng(path.join(stockDir, `${scene}.png`));
     const after = readPng(path.join(listingDir, `${scene}.png`));
-    const change = changeBox(before, after);
+    const ignore = movedPopovers(
+      before,
+      readLayout(stockDir, scene),
+      after,
+      readLayout(listingDir, scene)
+    );
+    const change = changeBox(before, after, ignore);
     if (dominantColor(before) !== dominantColor(after)) {
       recolored += 1;
     }
@@ -169,8 +179,7 @@ const capture = async ({ source, out, work, runDir }) => {
   }
   mkdirSync(out, { recursive: true });
   const coverPath = path.join(out, "cover.png");
-  const layoutOf = (scene) =>
-    JSON.parse(readFileSync(path.join(listingDir, `${scene}.json`), "utf-8"));
+  const layoutOf = (scene) => readLayout(listingDir, scene);
   // A wide change inside one dialog, such as Settings, restyles that dialog, not the page.
   const inOverlay = (change) =>
     layoutOf(change.scene).overlays.some((rect) =>
