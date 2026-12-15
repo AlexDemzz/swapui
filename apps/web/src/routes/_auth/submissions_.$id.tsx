@@ -1,3 +1,5 @@
+import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { SubmissionSource } from "@swapui/db/catalog-values";
 import {
   Breadcrumb,
@@ -7,6 +9,19 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@swapui/ui/components/breadcrumb";
+import { Button } from "@swapui/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@swapui/ui/components/dialog";
+import { FieldError } from "@swapui/ui/components/field";
+import { Spinner } from "@swapui/ui/components/spinner";
 import { toast } from "@swapui/ui/components/toast";
 import {
   useMutation,
@@ -23,7 +38,7 @@ import {
 } from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { CoverFrame } from "@/components/cover-frame";
 import {
@@ -102,6 +117,93 @@ const EditSubmission = ({ item }: { item: Submission }) => {
   );
 };
 
+// A failed submission can't be fixed in place: the author submits again, so it only goes away.
+const DeleteSubmission = ({ item }: { item: Submission }) => {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const remove = useMutation(
+    trpc.submission.remove.mutationOptions({
+      onSuccess: async () => {
+        setOpen(false);
+        toast.success(`${item.title} is deleted`);
+        await navigate({ to: "/submissions" });
+        queryClient.removeQueries({
+          queryKey: trpc.submission.byId.queryKey({ id: item.id }),
+        });
+        await queryClient.invalidateQueries({
+          queryKey: trpc.submission.mine.queryKey(),
+        });
+      },
+    })
+  );
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) {
+          remove.reset();
+        }
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button shape="pill" size="sm" type="button" variant="secondary" />
+        }
+      >
+        <HugeiconsIcon
+          icon={Delete02Icon}
+          strokeWidth={2}
+          data-icon="inline-start"
+        />
+        Delete
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete {item.title}?</DialogTitle>
+          <DialogDescription>
+            It leaves your submissions. You can&apos;t undo this.
+          </DialogDescription>
+        </DialogHeader>
+        {remove.error ? <FieldError>{remove.error.message}</FieldError> : null}
+        <DialogFooter>
+          <DialogClose
+            render={<Button shape="pill" type="button" variant="secondary" />}
+          >
+            Cancel
+          </DialogClose>
+          <Button
+            shape="pill"
+            type="button"
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ id: item.id })}
+          >
+            {remove.isPending ? <Spinner data-icon="inline-start" /> : null}
+            Delete submission
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const SubmissionAction = ({ item }: { item: Submission }) => {
+  if (item.frontendSlug !== null) {
+    return null;
+  }
+  if (item.status === "in-review") {
+    return <EditSubmission item={item} />;
+  }
+  if (item.status === "not-selected") {
+    return <DeleteSubmission item={item} />;
+  }
+  return null;
+};
+
 const SubmissionPage = () => {
   const { id } = Route.useParams();
   const trpc = useTRPC();
@@ -178,9 +280,7 @@ const SubmissionPage = () => {
             </p>
           ) : null}
           <div className="flex items-center justify-between gap-3">
-            {item.status === "in-review" && item.frontendSlug === null ? (
-              <EditSubmission item={item} />
-            ) : null}
+            <SubmissionAction item={item} />
             <div className="ms-auto -me-3">
               <QuietIcon label="Open on GitHub" href={item.sourceUrl}>
                 <GithubLogo />

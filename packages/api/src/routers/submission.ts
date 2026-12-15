@@ -364,4 +364,28 @@ export const submissionRouter = router({
       }
       return updated;
     }),
+
+  // Only a failed submission: one in progress is still on its way to a listing.
+  remove: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [removed] = await ctx.db
+        .delete(submission)
+        .where(
+          and(
+            eq(submission.id, input.id),
+            eq(submission.userId, ctx.session.user.id),
+            eq(submission.status, "not-selected"),
+            isNull(submission.frontendSlug)
+          )
+        )
+        .returning({ id: submission.id });
+      if (!removed) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Only a submission whose preview failed can be deleted.",
+        });
+      }
+      return removed;
+    }),
 });
