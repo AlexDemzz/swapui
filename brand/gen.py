@@ -1,6 +1,6 @@
 """Outline the swapUI lockup from Cal Sans, with harfbuzz kerning plus our pair tweaks.
 
-Usage: python gen.py <cal-sans.ttf> <outdir>   (needs fonttools, brotli, uharfbuzz)
+Usage: python gen.py <cal-sans.ttf> <outdir>   (needs fonttools, brotli, uharfbuzz, skia-pathops)
 Cal Sans comes from the @fontsource/cal-sans package (OFL); convert its woff2 to ttf with fontTools.
 Pixel-sharp heights: lockups at multiples of 21px, marks at 16/24/32px.
 """
@@ -14,6 +14,8 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
+from mark import SQRT3, box_mark, ink_x_bounds, to_svg_d
+
 FONT, OUT = sys.argv[1], sys.argv[2]
 WORD = "swapUI"
 CAP = 700
@@ -21,17 +23,11 @@ TRACK = -20                      # font units between every pair
 PAIRS = {"sw": 40, "wa": 15, "ap": 5, "pU": 15, "UI": -5}  # clear diagonals, equal straight pairs
 GAP = 165                        # visible gap between mark and first glyph ink
 
-# Mark master on a 64 grid: wall 8, outer r 12, inner r 4 (concentric), split at 33.
-def mark_path(s, w, r, ri, split):
-    return (
-        f"M{r} 0H{s - r}A{r} {r} 0 0 1 {s} {r}V{s - r}A{r} {r} 0 0 1 {s - r} {s}"
-        f"H{r}A{r} {r} 0 0 1 0 {s - r}V{r}A{r} {r} 0 0 1 {r} 0Z"
-        f"M{ri + w} {w}H{split}V{s - w}H{ri + w}A{ri} {ri} 0 0 1 {w} {s - w - ri}"
-        f"V{w + ri}A{ri} {ri} 0 0 1 {ri + w} {w}Z"
-    )
-
-MARK = mark_path(64, 8, 12, 4, 33)
-MARK_SM = mark_path(16, 2, 3, 1, 8)
+# The cube is drawn once on the 16 grid; the 64-grid master is the same ink scaled up.
+CUBE = box_mark(6.5, 6.5, 13 / SQRT3)
+MARK = to_svg_d(CUBE, 4)
+MARK_SM = to_svg_d(CUBE)
+MARK_LEFT, MARK_RIGHT = ink_x_bounds(CUBE)
 
 font_file = FONT
 f = TTFont(font_file)
@@ -62,10 +58,12 @@ for idx, (info, pos) in enumerate(glyphs):
         pair = WORD[idx] + WORD[idx + 1]
         x += TRACK + PAIRS.get(pair, 0)
 
-word_x = CAP + GAP - first_lsb
 top, bottom = -CAP, 200  # cap height to p descender
 # Snap the box to whole pixels at a 16px cap (and any multiple), so <img> sizing keeps the mark on the pixel grid.
 unit = CAP / 16
+# The cube's ink starts one grid unit in; shift it to the lockup's edge by that whole unit so it stays on the grid.
+mark_x = -MARK_LEFT * unit
+word_x = (MARK_RIGHT - MARK_LEFT) * unit + GAP - first_lsb
 width = math.ceil((word_x + ink_right) / unit) * unit
 height = math.ceil((bottom - top) / unit) * unit
 
@@ -73,7 +71,7 @@ word_d = " ".join(paths)
 def lockup_svg(mark, grid):
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {top} {width:g} {height}" fill="currentColor" role="img" aria-label="swapUI">'
-        f'<path transform="translate(0 {top}) scale({CAP / grid:g})" fill-rule="evenodd" d="{mark}"/>'
+        f'<path transform="translate({mark_x:g} {top}) scale({CAP / grid:g})" fill-rule="evenodd" d="{mark}"/>'
         f'<path transform="translate({word_x:g} 0)" d="{word_d}"/></svg>\n'
     )
 
