@@ -206,12 +206,15 @@ export const sceneDriver = (ab) => {
     );
 
   // The largest element around a change that still fits the smallest crop, such as the panel
-  // section or the toolbar it sits in, so a small change keeps its context.
+  // section or the toolbar it sits in, so a small change keeps its context. A change too large
+  // for that gets the smallest element holding it instead, such as a docked composer whose
+  // near-black edges the diff misses, so the crop doesn't cut through it.
   const containerRect = (box) => {
     const fits = {
       width: MIN_CROP_WIDTH / SCALE,
       height: MIN_CROP_WIDTH / RATIO / SCALE,
     };
+    const slack = CELL / SCALE;
     const css = {
       left: box.left / SCALE,
       top: box.top / SCALE,
@@ -222,14 +225,22 @@ export const sceneDriver = (ab) => {
       evaluate(`(() => {
         const box = ${JSON.stringify(css)};
         const fits = ${JSON.stringify(fits)};
+        const slack = ${slack};
+        const holds = (rect, give) =>
+          rect.left <= box.left + give && rect.top <= box.top + give &&
+          rect.right >= box.right - give && rect.bottom >= box.bottom - give;
+        const plain = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+        const large = box.right - box.left > fits.width || box.bottom - box.top > fits.height;
         let element = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
         let best = null;
         for (; element && element !== document.body; element = element.parentElement) {
           const rect = element.getBoundingClientRect();
-          if (rect.width > fits.width || rect.height > fits.height) break;
-          if (rect.left <= box.left && rect.top <= box.top && rect.right >= box.right && rect.bottom >= box.bottom) {
-            best = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+          if (rect.width <= fits.width && rect.height <= fits.height) {
+            if (holds(rect, 0)) best = plain(rect);
+            continue;
           }
+          if (!large) break;
+          if (holds(rect, slack)) return JSON.stringify(plain(rect));
         }
         return JSON.stringify(best);
       })()`)

@@ -16,24 +16,14 @@ const CELL_SHARE = 0.08;
 const PAD = 24 * SCALE;
 // A change across most of the page (a reskin) keeps the whole frame rather than a near-full crop.
 const FULL_FRAME_SHARE = 0.85;
+// A tall, narrow change (a restyled sidebar) grown to 16:10 would be the whole page and read as a
+// theme, so its crop stops at this share of the page height and shows the change's top.
+const TALL_CROP_SHARE = 0.6;
 
 // A change across most of the page's width (sidebar and main column) is a reskin. Decided on the
 // change itself: a crop grown to 16:10 around a tall change can reach full width too.
 export const spansPage = (box, image) =>
   box.right - box.left >= image.width * FULL_FRAME_SHARE;
-
-// A change across half the page or more is a layout change (a docked composer, a taller header):
-// cropped close, it loses the app around it that shows where it sits, so it keeps the whole frame.
-const WIDE_CHANGE_SHARE = 0.5;
-const isWideChange = (box, image) =>
-  box.right - box.left >= image.width * WIDE_CHANGE_SHARE;
-
-const wholeFrame = (image) => ({
-  left: 0,
-  top: 0,
-  right: image.width,
-  bottom: image.height,
-});
 
 const SAMPLE_STEP = 7;
 
@@ -177,7 +167,13 @@ export const crop = (image, box, outPath) => {
   let top = Math.max(0, box.top - PAD);
   let w = Math.max(MIN_CROP_WIDTH, Math.min(width, box.right + PAD) - left);
   let h = Math.min(height, box.bottom + PAD) - top;
-  if (w / h < RATIO) {
+  const maxTallHeight = Math.round(height * TALL_CROP_SHARE);
+  const tall =
+    w / h < RATIO && h > maxTallHeight && box.right - box.left < width / 2;
+  if (tall) {
+    h = maxTallHeight;
+    w = Math.round(h * RATIO);
+  } else if (w / h < RATIO) {
     w = Math.min(width, Math.round(h * RATIO));
     h = Math.min(height, Math.round(w / RATIO));
   } else {
@@ -193,10 +189,8 @@ export const crop = (image, box, outPath) => {
     Math.max(0, Math.round((box.left + box.right - w) / 2)),
     width - w
   );
-  top = Math.min(
-    Math.max(0, Math.round((box.top + box.bottom - h) / 2)),
-    height - h
-  );
+  const centredTop = Math.round((box.top + box.bottom - h) / 2);
+  top = Math.min(Math.max(0, tall ? box.top - PAD : centredTop), height - h);
   const out = new PNG({ width: w, height: h });
   PNG.bitblt(image, out, left, top, w, h, 0, 0);
   writeFileSync(outPath, PNG.sync.write(out));
@@ -287,9 +281,6 @@ export const frameCover = (best, layout, outPath) => {
       covers(subject, best.box) ? subject : union(subject, [best.box]),
       outPath
     );
-  }
-  if (isWideChange(best.box, best.after)) {
-    return crop(best.after, wholeFrame(best.after), outPath);
   }
   const around = container
     ? [toPixels(container, best.after)].filter((rect) =>
