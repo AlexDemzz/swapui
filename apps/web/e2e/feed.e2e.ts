@@ -284,7 +284,11 @@ test("Popular ranks by installs over the last 30 days, and Newest by date", asyn
     recordInstalls(faded.slug, { daysAgo: 30, installs: 5000 });
 
     await app.open("/");
-    await expect(screen.getByRole("button", "Sort by Popular")).toBeVisible();
+    const sort = screen.getByRole("tablist", "Sort by");
+    await expect(sort.getByRole("tab", "Popular")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     await expect.poll(() => firstCardTitle(browser)).toBe(trending.title);
     const popular = await cardTitles(browser);
     // Installs older than 30 days don't count, so it falls behind every catalog listing.
@@ -292,8 +296,7 @@ test("Popular ranks by installs over the last 30 days, and Newest by date", asyn
       catalogListings().length
     );
 
-    await screen.getByRole("button", "Sort by Popular").click();
-    await screen.getByRole("menuitemradio", "Newest").click();
+    await sort.getByRole("tab", "Newest").click();
     await expect(browser).toHaveURL("/?sort=newest");
     await expect.poll(() => firstCardTitle(browser)).not.toBe(trending.title);
   } finally {

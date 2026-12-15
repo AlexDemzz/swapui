@@ -54,6 +54,11 @@ html:has([data-sticky-filters]) {
   @media (width >= 48rem) {
     --sticky-chrome: calc(var(--header-height) + 5rem);
   }
+
+  /* The rail sticks one gap under the search. */
+  @media (width >= 64rem) {
+    --sticky-chrome: calc(var(--header-height) + 4rem);
+  }
 }
 
 /* The area chips add a row to the bar below lg, where the rail takes them over. */
@@ -65,7 +70,7 @@ html:has([data-area-chips]) {
   }
 
   @media (width >= 64rem) {
-    --sticky-chrome: calc(var(--header-height) + 5rem);
+    --sticky-chrome: calc(var(--header-height) + 4rem);
   }
 }
 
@@ -73,10 +78,14 @@ html:has([data-area-chips]) {
  * On the feed, the header and the filter bar are one glass sheet with one fade: the bar's
  * surface reaches up behind the header, which drops its own. It spans the viewport, not the
  * page column; the root's overflow-x: clip keeps 100vw from adding a horizontal scroll.
+ * From lg the bar holds only the search, at the head of the rail column where nothing scrolls
+ * under it, so the header keeps its own glass and the cards blur under the header alone.
  */
-html:has([data-sticky-filters]) [data-site-header]::before,
-html:has([data-sticky-filters]) [data-site-header]::after {
-  display: none;
+@media (width < 64rem) {
+  html:has([data-sticky-filters]) [data-site-header]::before,
+  html:has([data-sticky-filters]) [data-site-header]::after {
+    display: none;
+  }
 }
 
 [data-sticky-filters] {
@@ -87,6 +96,13 @@ html:has([data-sticky-filters]) [data-site-header]::after {
   &::after {
     left: calc(50% - 50vw);
     right: calc(50% - 50vw);
+  }
+
+  @media (width >= 64rem) {
+    &::before,
+    &::after {
+      display: none;
+    }
   }
 }
 

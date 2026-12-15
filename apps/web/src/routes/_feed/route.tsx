@@ -107,7 +107,10 @@ const SortMenu = ({
   onSortChange: (sort: FeedSort) => void;
 }) => (
   <DropdownMenu>
-    <DropdownMenuTrigger render={<Button variant="nav" shape="pill" />}>
+    {/* From lg the rail's sort tabs take over. */}
+    <DropdownMenuTrigger
+      render={<Button variant="nav" shape="pill" className="lg:hidden" />}
+    >
       <span className="sr-only">Sort by </span>
       {sortLabels[sort]}
       <HugeiconsIcon
@@ -129,6 +132,34 @@ const SortMenu = ({
       </DropdownMenuRadioGroup>
     </DropdownMenuContent>
   </DropdownMenu>
+);
+
+const isFeedSort = (value: unknown): value is FeedSort =>
+  feedSorts.some((option) => option === value);
+
+const SortTabs = ({
+  sort,
+  onSortChange,
+}: {
+  sort: FeedSort;
+  onSortChange: (sort: FeedSort) => void;
+}) => (
+  <Tabs
+    value={sort}
+    onValueChange={(next) => {
+      if (isFeedSort(next)) {
+        onSortChange(next);
+      }
+    }}
+  >
+    <TabsList aria-label="Sort by">
+      {feedSorts.map((option) => (
+        <TabsTrigger key={option} value={option}>
+          {sortLabels[option]}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  </Tabs>
 );
 
 const FeedLayout = () => {
@@ -222,6 +253,17 @@ const FeedLayout = () => {
     return () => clearTimeout(timer);
   }, [query, search.q, navigate]);
 
+  const sort = search.sort ?? "popular";
+  const showSort = (next: FeedSort) => {
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        sort: next === "popular" ? undefined : next,
+      }),
+      resetScroll: false,
+    });
+  };
+
   const showKind = (kind: FeedKind | undefined) => {
     navigate({
       search: (prev) => ({
@@ -237,7 +279,7 @@ const FeedLayout = () => {
     <main className="max-w-page mx-auto w-full flex-1 px-4 pb-16 sm:px-5">
       <div
         data-sticky-filters
-        className="header-glass sticky top-(--header-height) z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:-mx-5 sm:px-5"
+        className="header-glass sticky top-(--header-height) z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:-mx-5 sm:px-5 lg:z-30 lg:w-fit"
       >
         <h1 className="sr-only">{SITE_TAGLINE}</h1>
         {/* On a phone the tabs get their own row; past its width they scroll instead of clipping. */}
@@ -263,24 +305,13 @@ const FeedLayout = () => {
           </Tabs>
         </div>
         {/* On a phone the search leads, so the kinds sit right above their areas. */}
-        <div className="flex w-full items-center gap-2 max-sm:order-first md:ms-auto md:w-auto lg:ms-0 lg:w-full lg:justify-between">
+        <div className="flex w-full items-center gap-2 max-sm:order-first md:ms-auto md:w-auto lg:ms-0">
           <FeedSearch
             query={query}
             onQueryChange={setQuery}
             className="min-w-0 flex-1 md:w-64 md:flex-none lg:-ms-3 lg:w-[calc(13rem+0.75rem)]"
           />
-          <SortMenu
-            sort={search.sort ?? "popular"}
-            onSortChange={(sort) => {
-              navigate({
-                search: (prev) => ({
-                  ...prev,
-                  sort: sort === "popular" ? undefined : sort,
-                }),
-                resetScroll: false,
-              });
-            }}
-          />
+          <SortMenu sort={sort} onSortChange={showSort} />
         </div>
         {/* On phones and tablets the rail's areas become a row of chips under the tabs, in the same sticky bar so the rows keep one gap. */}
         {showAreaChips ? (
@@ -327,13 +358,15 @@ const FeedLayout = () => {
           </div>
         ) : null}
       </div>
-      <div className="pt-3 pb-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 lg:pt-4">
+      <div className="pt-3 pb-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 lg:pt-1">
         <FeedRail
           counts={{ ...counts, areas }}
           kind={search.kind}
           area={area}
           className="max-lg:hidden"
-        />
+        >
+          <SortTabs sort={sort} onSortChange={showSort} />
+        </FeedRail>
         <div className="min-w-0">
           {visible.length > 0 ? (
             <section

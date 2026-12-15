@@ -1,6 +1,7 @@
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { cn } from "@swapui/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { labelFor } from "@/lib/frontends";
 import type { FeedKind } from "@/lib/frontends";
@@ -47,68 +48,76 @@ const RailLink = ({
   </Link>
 );
 
-// The whole catalog as one list: the kinds, with the component areas under Components.
+// The whole catalog as one list: the kinds, with the component areas under Components. Whatever
+// leads it (the sort) stays put while the list scrolls under it.
 // It sits above the filter bar's glass fade (z-30) so its first row stays sharp once stuck.
 export const FeedRail = ({
   counts,
   kind,
   area,
   className,
+  children,
 }: {
   counts: FeedRailCounts;
   kind?: FeedKind;
   area?: FrontendArea;
   className?: string;
+  children?: ReactNode;
 }) => (
-  <nav
-    aria-label="Browse the catalog"
+  <div
     className={cn(
       // The negative margin puts the labels, not their highlight, on the page gutter.
-      "scroll-fade-y sticky top-(--sticky-chrome) z-30 -ms-3 max-h-[calc(100dvh-var(--sticky-chrome))] self-start overflow-y-auto overscroll-contain pb-6",
+      "sticky top-(--sticky-chrome) z-30 -ms-3 flex max-h-[calc(100dvh-var(--sticky-chrome))] flex-col gap-4 self-start",
       className
     )}
   >
-    <ul className="flex flex-col gap-0.5">
-      <li>
-        <RailLink
-          label="All"
-          count={counts.all}
-          to={{}}
-          current={!kind && !area}
-        />
-      </li>
-      <li>
-        <RailLink
-          label="Themes"
-          count={counts.theme}
-          to={{ kind: "theme" }}
-          current={kind === "theme"}
-        />
-      </li>
-      <li>
-        <RailLink
-          label="Components"
-          count={counts.component}
-          to={{ kind: "component" }}
-          current={kind === "component" && !area}
-        />
-        <ul
-          aria-label="Component areas"
-          className="mt-0.5 flex flex-col gap-0.5"
-        >
-          {counts.areas.map((entry) => (
-            <li key={entry.area}>
-              <RailLink
-                label={labelFor(entry.area)}
-                count={entry.count}
-                to={{ kind: "component", area: entry.area }}
-                current={area === entry.area}
-                nested
-              />
-            </li>
-          ))}
-        </ul>
-      </li>
-    </ul>
-  </nav>
+    {children}
+    <nav
+      aria-label="Browse the catalog"
+      className="scroll-fade-y min-h-0 overflow-y-auto overscroll-contain pb-6"
+    >
+      <ul className="flex flex-col gap-0.5">
+        <li>
+          <RailLink
+            label="All"
+            count={counts.all}
+            to={{}}
+            current={!kind && !area}
+          />
+        </li>
+        <li>
+          <RailLink
+            label="Themes"
+            count={counts.theme}
+            to={{ kind: "theme" }}
+            current={kind === "theme"}
+          />
+        </li>
+        <li>
+          <RailLink
+            label="Components"
+            count={counts.component}
+            to={{ kind: "component" }}
+            current={kind === "component" && !area}
+          />
+          <ul
+            aria-label="Component areas"
+            className="mt-0.5 flex flex-col gap-0.5"
+          >
+            {counts.areas.map((entry) => (
+              <li key={entry.area}>
+                <RailLink
+                  label={labelFor(entry.area)}
+                  count={entry.count}
+                  to={{ kind: "component", area: entry.area }}
+                  current={area === entry.area}
+                  nested
+                />
+              </li>
+            ))}
+          </ul>
+        </li>
+      </ul>
+    </nav>
+  </div>
 );
