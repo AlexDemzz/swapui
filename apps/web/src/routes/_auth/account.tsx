@@ -28,13 +28,11 @@ const providers = [
     id: "github",
     label: "GitHub",
     icon: GithubIcon,
-    purpose: "Log in and manage the listings of repositories it owns.",
   },
   {
     id: "twitter",
     label: "X",
     icon: NewTwitterIcon,
-    purpose: "Log in.",
   },
 ] as const;
 
@@ -202,7 +200,9 @@ const LoginRow = ({
     }
     if (onlyLogin) {
       return (
-        <span className="text-muted-foreground text-xs">Your only login</span>
+        <Button shape="pill" variant="ghost" disabled>
+          Linked
+        </Button>
       );
     }
     return (
@@ -242,20 +242,12 @@ const LoginRow = ({
           strokeWidth={2}
           className="size-5 shrink-0"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 id={`login-${provider.id}`} className="text-sm font-medium">
-            {provider.label}
-            {account ? (
-              <span className="text-muted-foreground font-normal">
-                {" "}
-                · Linked
-              </span>
-            ) : null}
-          </h3>
-          <p className="text-muted-foreground text-xs/relaxed">
-            {provider.purpose}
-          </p>
-        </div>
+        <h3
+          id={`login-${provider.id}`}
+          className="min-w-0 flex-1 text-sm font-medium"
+        >
+          {provider.label}
+        </h3>
         {action()}
       </div>
       {problem()}

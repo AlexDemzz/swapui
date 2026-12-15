@@ -18,8 +18,8 @@ test("a user with two logins unlinks one and keeps the other", async ({
   await expect(screen.getByText("X unlinked")).toBeVisible();
   await expect(screen.getByRole("button", "Link X")).toBeVisible();
   await expect(
-    screen.getByRole("listitem", /^GitHub/u).getByText("Your only login")
-  ).toBeVisible();
+    screen.getByRole("listitem", "GitHub").getByRole("button", "Linked")
+  ).toBeDisabled();
   await expect(screen.getByRole("button", /^Unlink/u)).toHaveCount(0);
 });
 
