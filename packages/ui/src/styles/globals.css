@@ -310,10 +310,9 @@
 }
 
 /*
- * iOS-style bar: a blur under a dark veil, both fading out below it.
+ * iOS-style bar: a blur under a veil that fades from 50% of the background to nothing.
  * --glass-reach-up stretches the surface up behind the chrome above it, so stacked bars read as
- * one sheet; --glass-solid sets where the blur starts to fade, and --glass-veil, --glass-veil-end
- * and --glass-veil-at shape the tint over it.
+ * one sheet; --glass-solid sets where the blur starts to fade.
  * The layers sit at z-index 0 under positioned children: at -1, Chromium blurs an empty backdrop.
  */
 @utility header-glass {
@@ -349,17 +348,7 @@
   &::after {
     background: linear-gradient(
       to bottom,
-      color-mix(
-        in oklch,
-        var(--background) var(--glass-veil, 60%),
-        transparent
-      ),
-      color-mix(
-          in oklch,
-          var(--background) var(--glass-veil-end, 25%),
-          transparent
-        )
-        var(--glass-veil-at, 55%),
+      color-mix(in oklch, var(--background) 50%, transparent),
       transparent
     );
   }

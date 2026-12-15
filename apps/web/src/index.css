@@ -82,10 +82,6 @@ html:has([data-sticky-filters]) [data-site-header]::after {
 [data-sticky-filters] {
   --glass-reach-up: var(--header-height);
   --glass-solid: calc(100% - 3rem);
-  /* Tabs and search sit on the sheet, so the tint holds until its edge: muted labels stay legible over dark covers. */
-  --glass-veil: 85%;
-  --glass-veil-end: 85%;
-  --glass-veil-at: var(--glass-solid);
 
   &::before,
   &::after {
