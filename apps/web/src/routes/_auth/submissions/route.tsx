@@ -110,7 +110,7 @@ const mergeEntries = (submissions: Submission[], listings: Listing[]) => {
 const EmptySubmissions = ({ status }: { status?: State }) => {
   if (status) {
     return (
-      <Empty>
+      <Empty variant="outline">
         <EmptyHeader>
           <EmptyIcon icon={FilterHorizontalIcon} />
           <EmptyTitle>{emptyTitles[status]}</EmptyTitle>
@@ -128,7 +128,7 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
     );
   }
   return (
-    <Empty>
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyIcon icon={SentIcon} />
         <EmptyTitle>No submissions yet</EmptyTitle>
@@ -309,9 +309,7 @@ const SubmissionsPage = () => {
                 )}
               </ItemGroup>
             ) : (
-              <div className="bg-card rounded-2xl">
-                <EmptySubmissions status={status} />
-              </div>
+              <EmptySubmissions status={status} />
             )}
           </TabsContent>
         </Tabs>
