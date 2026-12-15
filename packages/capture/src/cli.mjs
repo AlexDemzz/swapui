@@ -188,12 +188,12 @@ const capture = async ({ source, out, work, runDir }) => {
   const spans = best
     ? spansPage(best.box, best.after) && !inOverlay(best)
     : false;
-  // A theme that only shifts dark tones can peak in a popover: its cover is the whole hero thread.
-  const recolor = recolored && !spans;
-  const scene = recolor ? "thread" : best.scene;
+  // A theme's cover is the whole hero thread. Its biggest change can land in another scene,
+  // such as a popover, or the command palette whose dimmed backdrop spans the page.
+  const scene = recolored ? "thread" : best.scene;
   const layout = layoutOf(scene);
   let fullFrame = true;
-  if (recolor) {
+  if (recolored) {
     const after = readPng(path.join(listingDir, "thread.png"));
     crop(
       after,
