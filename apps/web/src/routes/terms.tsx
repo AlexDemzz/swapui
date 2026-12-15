@@ -53,7 +53,7 @@ const TermsPage = () => (
         <Link to="/privacy">privacy policy</Link>. Questions or a listing to
         report?{" "}
         <a href={CONTACT_URL} rel="noopener noreferrer" target="_blank">
-          Message us on X
+          Message me on X
         </a>
         .
       </p>

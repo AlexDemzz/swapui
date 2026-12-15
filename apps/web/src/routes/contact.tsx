@@ -10,7 +10,7 @@ const ContactPage = () => (
       <p>
         {SITE_NAME} is run in the open.{" "}
         <a href={CONTACT_URL} rel="noopener noreferrer" target="_blank">
-          Message us on X
+          Message me on X
         </a>{" "}
         for questions, ideas or anything about the site, the catalog or the
         command line.
@@ -35,7 +35,7 @@ const ContactPage = () => (
         If a frontend is broken, misleading or does something harmful, send its
         link on X or in a GitHub issue. Listings that break the{" "}
         <Link to="/terms">terms</Link> are removed. For a security problem,
-        message us on X rather than in a public issue.
+        message me on X rather than in a public issue.
       </p>
     </LegalSection>
     <LegalSection title="Your listings and account">
