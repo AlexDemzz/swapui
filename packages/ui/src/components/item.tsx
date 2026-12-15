@@ -14,7 +14,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
       role="list"
       data-slot="item-group"
       className={cn(
-        "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+        "group/item-group flex w-full flex-col gap-4 has-data-[size=media]:gap-2.5 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
         className
       )}
       {...props}
@@ -44,10 +44,12 @@ const itemVariants = cva(
         default: "border-transparent",
         outline: "border-border",
         muted: "bg-muted/50 border-transparent",
+        card: "bg-card border-transparent",
       },
       size: {
         default: "gap-3.5 px-4 py-3.5",
         sm: "gap-3.5 px-3.5 py-3",
+        media: "gap-3.5 py-2 ps-2 pe-3.5",
         xs: "gap-2.5 px-3 py-2.5 in-data-[slot=dropdown-menu-content]:p-0 in-data-[slot=menu-content]:p-0",
       },
     },
@@ -143,7 +145,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="item-description"
       className={cn(
-        "text-muted-foreground [&>a:hover]:text-primary line-clamp-2 text-left text-sm font-normal [&>a]:underline [&>a]:underline-offset-4",
+        "text-muted-foreground [&>a:hover]:text-primary line-clamp-2 text-left text-sm font-normal group-data-[size=media]/item:text-xs group-data-[size=media]/item:[&_svg]:size-3 [&>a]:underline [&>a]:underline-offset-4",
         className
       )}
       {...props}

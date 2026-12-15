@@ -251,6 +251,7 @@ export interface SeededSubmission {
 const submissionRows: Record<
   SubmissionKind,
   {
+    title: string;
     status: string;
     coverState: string;
     coverUrl: string | null;
@@ -259,13 +260,16 @@ const submissionRows: Record<
   }
 > = {
   queued: {
+    title: "Status board sidebar",
     status: "in-review",
     coverState: "pending",
     coverUrl: null,
     frontendSlug: null,
     reviewerNote: null,
   },
+  // Listed as the `quiet` fixture listing, so it carries that listing's title.
   published: {
+    title: "Quiet",
     status: "selected",
     coverState: "generated",
     coverUrl: "/generated/quiet.png",
@@ -273,6 +277,7 @@ const submissionRows: Record<
     reviewerNote: null,
   },
   failed: {
+    title: "Ledger sidebar",
     status: "not-selected",
     coverState: "failed",
     coverUrl: null,
@@ -298,7 +303,7 @@ export const seedSubmissions = (
   const seeded = Object.fromEntries(
     kinds.map((kind) => [
       kind,
-      { id: randomUUID(), title: `E2E ${kind} submission` },
+      { id: randomUUID(), title: submissionRows[kind].title },
     ])
   ) as Record<SubmissionKind, SeededSubmission>;
   withDb((db) => {

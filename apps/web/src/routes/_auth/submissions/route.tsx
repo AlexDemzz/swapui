@@ -18,6 +18,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemMedia,
   ItemTitle,
 } from "@swapui/ui/components/item";
 import {
@@ -157,12 +158,18 @@ const RowMeta = ({ at, children }: { at: Date; children: ReactNode }) => (
   </ItemDescription>
 );
 
+// The cover is taller than the text beside it, so it stays centred instead of lining up with the title.
+// Its radius is the row's minus the row's 1px border and the media size's 0.5rem padding, so the corners stay parallel.
 const RowCover = ({ children }: { children: ReactNode }) => (
-  <div className="w-20 shrink-0 sm:w-28">{children}</div>
+  <ItemMedia className="w-20 [--cover-pad:0px] [--cover-window-radius:calc(var(--radius-2xl)-var(--spacing)*2-1px)] *:w-full group-has-data-[slot=item-description]/item:translate-y-0 group-has-data-[slot=item-description]/item:self-center sm:w-28">
+    {children}
+  </ItemMedia>
 );
 
 const SubmissionRow = ({ item }: { item: Submission }) => (
   <Item
+    variant="card"
+    size="media"
     render={
       item.frontendSlug ? (
         <Link to="/f/$slug" params={{ slug: item.frontendSlug }} />
@@ -215,12 +222,18 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
   );
   // A listing without a visible cover has no public page yet.
   return state === "selected" ? (
-    <Item render={<Link to="/f/$slug" params={{ slug: item.slug }} />}>
+    <Item
+      variant="card"
+      size="media"
+      render={<Link to="/f/$slug" params={{ slug: item.slug }} />}
+    >
       {content}
       <RowArrow />
     </Item>
   ) : (
-    <Item>{content}</Item>
+    <Item variant="card" size="media">
+      {content}
+    </Item>
   );
 };
 
@@ -279,21 +292,19 @@ const SubmissionsPage = () => {
           </TabsList>
           <TabsContent value={tab} className="mt-4">
             {visible.length > 0 ? (
-              <div className="bg-card rounded-2xl p-2">
-                <ItemGroup>
-                  {visible.map((entry) =>
-                    entry.kind === "submission" ? (
-                      <SubmissionRow key={entry.item.id} item={entry.item} />
-                    ) : (
-                      <ListingRow
-                        key={entry.item.slug}
-                        item={entry.item}
-                        state={entry.state}
-                      />
-                    )
-                  )}
-                </ItemGroup>
-              </div>
+              <ItemGroup>
+                {visible.map((entry) =>
+                  entry.kind === "submission" ? (
+                    <SubmissionRow key={entry.item.id} item={entry.item} />
+                  ) : (
+                    <ListingRow
+                      key={entry.item.slug}
+                      item={entry.item}
+                      state={entry.state}
+                    />
+                  )
+                )}
+              </ItemGroup>
             ) : (
               <div className="bg-card rounded-2xl">
                 <EmptySubmissions status={status} />
