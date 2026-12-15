@@ -86,8 +86,8 @@ export const sortFrontends = (items: Frontend[], sort: FeedSort | undefined) =>
     ? items
     : items.toSorted((a, b) => b.recentInstalls - a.recentInstalls);
 
-export const areasIn = (items: Frontend[]) =>
-  frontendAreas.filter((area) => items.some((item) => item.area === area));
+// Every area a component can live in, shown even before anything is listed there.
+export const componentAreas = frontendAreas.filter((area) => area !== "reskin");
 
 export const authorUrl = (item: Pick<Frontend, "authorHandle">) =>
   `https://github.com/${item.authorHandle}`;

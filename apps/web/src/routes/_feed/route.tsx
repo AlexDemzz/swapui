@@ -22,14 +22,14 @@ import {
   ToggleGroupItem,
 } from "@swapui/ui/components/toggle-group";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Outlet, createFileRoute } from "@tanstack/react-router";
+import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { FeedSearch } from "@/components/feed-search";
 import { FrontendCard } from "@/components/frontend-card";
 import {
   SITE_TAGLINE,
-  areasIn,
+  componentAreas,
   feedKindOf,
   feedSearchSchema,
   feedSorts,
@@ -111,10 +111,30 @@ const FeedLayout = () => {
     component: items.filter((item) => feedKindOf(item) === "component").length,
   };
   const components = items.filter((item) => feedKindOf(item) === "component");
-  const areas = areasIn(components).map((area) => ({
+  const areas = componentAreas.map((area) => ({
     area,
     count: components.filter((item) => item.area === area).length,
   }));
+  // An area nobody has built for yet, rather than a search that matched nothing.
+  const emptyArea =
+    search.area &&
+    !search.q &&
+    areas.find((entry) => entry.area === search.area)?.count === 0
+      ? search.area
+      : undefined;
+  const emptyAreaState = emptyArea ? (
+    <Empty className="min-h-[50vh]">
+      <EmptyHeader>
+        <EmptyTitle>Nothing in {labelFor(emptyArea)} yet</EmptyTitle>
+        <EmptyDescription>Build one and it shows up here.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button size="lg" render={<Link to="/submit" />}>
+          Submit a frontend
+        </Button>
+      </EmptyContent>
+    </Empty>
+  ) : null;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -237,28 +257,30 @@ const FeedLayout = () => {
           ))}
         </section>
       ) : (
-        <Empty className="min-h-[50vh]">
-          <EmptyHeader>
-            <EmptyTitle className="wrap-anywhere">
-              {search.q ? `No results for “${search.q}”` : "Nothing matches"}
-            </EmptyTitle>
-            <EmptyDescription>
-              Try a shorter search, or show everything.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button
-              size="lg"
-              variant="secondary"
-              onClick={() => {
-                setQuery("");
-                navigate({ search: {}, resetScroll: false });
-              }}
-            >
-              Show everything
-            </Button>
-          </EmptyContent>
-        </Empty>
+        (emptyAreaState ?? (
+          <Empty className="min-h-[50vh]">
+            <EmptyHeader>
+              <EmptyTitle className="wrap-anywhere">
+                {search.q ? `No results for “${search.q}”` : "Nothing matches"}
+              </EmptyTitle>
+              <EmptyDescription>
+                Try a shorter search, or show everything.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button
+                size="lg"
+                variant="secondary"
+                onClick={() => {
+                  setQuery("");
+                  navigate({ search: {}, resetScroll: false });
+                }}
+              >
+                Show everything
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ))
       )}
       <Outlet />
     </main>

@@ -4,8 +4,10 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@swapui/ui/components/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -13,6 +15,7 @@ import {
 } from "@swapui/ui/components/empty";
 import { InputGroup, InputGroupInput } from "@swapui/ui/components/input-group";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { buildActions } from "@/lib/build";
@@ -230,6 +233,22 @@ export const PickStep = ({
   const shown = step.options.filter(
     (item) => isPicked(item) || open.has(item.slug)
   );
+  if (!theme && step.options.length === 0) {
+    return (
+      <Empty className="min-h-[50vh]">
+        <h2 className="sr-only">{step.label}</h2>
+        <EmptyHeader>
+          <EmptyTitle>Nothing in {step.label} yet</EmptyTitle>
+          <EmptyDescription>Build one and it shows up here.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="lg" render={<Link to="/submit" />}>
+            Submit a frontend
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
   if (!theme && shown.length === 0) {
     return available ? (
       <Empty className="min-h-[50vh]">
