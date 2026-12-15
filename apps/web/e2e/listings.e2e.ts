@@ -136,9 +136,9 @@ test("a GitHub account with nothing sent sees the empty state", async ({
   expect(githubUser.githubId).not.toBeNull();
   await app.open("/submissions");
   await expect(screen.getByText("No submissions yet")).toBeVisible();
-  await expect(screen.getByRole("link", "Submit frontend")).toHaveAttribute(
-    "href",
-    "/submit"
-  );
+  // The header has its own Submit link; this one is the empty state's.
+  await expect(
+    screen.getByRole("main").getByRole("link", "Submit")
+  ).toHaveAttribute("href", "/submit");
   await expect(screen.getByRole("button", "Link GitHub")).toHaveCount(0);
 });

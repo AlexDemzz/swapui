@@ -13,8 +13,7 @@ const codeBlockVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "bg-muted text-foreground ring-foreground/5 dark:ring-foreground/10 ring-1",
+        default: "bg-muted text-foreground",
         destructive:
           "bg-destructive/5 text-destructive ring-destructive/15 dark:bg-destructive/10 dark:ring-destructive/20 ring-1",
       },

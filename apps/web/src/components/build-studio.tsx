@@ -1,6 +1,7 @@
 import {
   CommandLineIcon,
-  Search01Icon,
+  FilterHorizontalIcon,
+  Layers01Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -10,7 +11,6 @@ import {
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@swapui/ui/components/empty";
 import { InputGroup, InputGroupInput } from "@swapui/ui/components/input-group";
@@ -28,7 +28,8 @@ import { useTRPC } from "@/utils/trpc";
 
 import { CopyButton } from "./copy-button";
 import { CoverFrame } from "./cover-frame";
-import { AuthorAvatar } from "./frontend-card";
+import { EmptyIcon } from "./empty-icon";
+import { AuthorLine } from "./frontend-card";
 
 type CurrentBuild = ReturnType<typeof useCurrentBuild>;
 
@@ -77,7 +78,7 @@ const StepBlock = ({
       aria-current={active ? "step" : undefined}
       data-active={active || undefined}
       onClick={onSelect}
-      className="hover:bg-muted/60 data-[active]:bg-muted data-[active]:ring-foreground/15 ease-out-strong flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition duration-150 active:scale-98 data-[active]:ring-1 max-lg:w-40 max-lg:shrink-0"
+      className="hover:bg-muted data-[active]:bg-muted ease-out-strong flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start transition duration-150 active:scale-98 max-lg:w-40 max-lg:shrink-0"
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-muted-foreground text-xs">{step.label}</span>
@@ -94,7 +95,7 @@ const InstallCommand = ({ build }: { build: CurrentBuild }) => {
   const command = build.all.length > 0 ? buildCommand(build.all) : "";
   return (
     <div className="flex flex-col gap-2">
-      <InputGroup size="lg" shape="pill">
+      <InputGroup shape="pill">
         <InputGroupInput
           readOnly
           aria-label="Install command"
@@ -136,11 +137,16 @@ export const StepRail = ({
   ));
   return (
     <>
-      <aside className="bg-card sticky top-20 flex w-72 shrink-0 flex-col gap-2 self-start rounded-3xl p-2 max-lg:hidden">
-        <nav aria-label="Build steps" className="flex flex-col gap-1">
+      {/* The steps scroll under a fade; the command stays pinned at the bottom of the screen. The
+          negative margin puts the step text, not its highlight, on the page gutter. */}
+      <aside className="sticky top-[calc(var(--header-height)+1rem)] -ms-3 flex h-[calc(100dvh-var(--header-height)-1rem)] w-68 shrink-0 flex-col self-start max-lg:hidden">
+        <nav
+          aria-label="Build steps"
+          className="scroll-fade-y flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain pb-4"
+        >
           {blocks}
         </nav>
-        <div className="border-border border-t pt-2">
+        <div className="pt-2 pb-6">
           <InstallCommand build={build} />
         </div>
       </aside>
@@ -163,16 +169,16 @@ const OptionCard = ({
   cover,
   selected,
   onToggle,
-  avatar,
   note,
+  byline,
   eager = false,
 }: {
   title: string;
   cover: string | null;
   selected: boolean;
   onToggle: () => void;
-  avatar?: ReactNode;
   note?: ReactNode;
+  byline?: ReactNode;
   eager?: boolean;
 }) => (
   <button
@@ -180,9 +186,9 @@ const OptionCard = ({
     aria-pressed={selected}
     onClick={onToggle}
     data-selected={selected || undefined}
-    className="card-shell data-[selected]:ring-foreground/40 not-data-[selected]:hover:ring-foreground/15 ease-out-strong max-lg:scroll-mb-build-dock text-start transition duration-150 not-data-[selected]:hover:ring-1 active:scale-99 data-[selected]:ring-2"
+    className="group/option card-shell ease-out-strong max-lg:scroll-mb-build-dock text-start transition duration-150 outline-none active:scale-99"
   >
-    <span className="card-panel block">
+    <span className="card-panel ring-offset-background group-focus-visible/option:ring-ring group-data-[selected]/option:ring-foreground/70 block ring-offset-2 group-focus-visible/option:ring-2 group-data-[selected]/option:ring-2">
       <CoverFrame
         state={cover ? "generated" : "pending"}
         src={cover}
@@ -190,16 +196,16 @@ const OptionCard = ({
         eager={eager}
       />
     </span>
-    <span className="flex items-start gap-3 px-2 py-2.5">
-      {avatar}
+    <span className="flex items-start gap-3 pt-3">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{title}</span>
         {note}
+        {byline}
       </span>
       <span
         aria-hidden="true"
         data-selected={selected || undefined}
-        className="bg-foreground/10 data-[selected]:bg-primary data-[selected]:text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full"
+        className="ring-foreground/20 data-[selected]:bg-primary data-[selected]:text-primary-foreground flex size-5 shrink-0 items-center justify-center rounded-full ring-1 ring-inset data-[selected]:ring-0 [&_svg]:size-3.5"
       >
         {selected ? (
           <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} />
@@ -238,12 +244,13 @@ export const PickStep = ({
       <Empty className="min-h-[50vh]">
         <h2 className="sr-only">{step.label}</h2>
         <EmptyHeader>
+          <EmptyIcon icon={Layers01Icon} />
           <EmptyTitle>Nothing in {step.label} yet</EmptyTitle>
           <EmptyDescription>Build one and it shows up here.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button size="lg" render={<Link to="/submit" />}>
-            Submit a frontend
+          <Button shape="pill" render={<Link to="/submit" />}>
+            Submit
           </Button>
         </EmptyContent>
       </Empty>
@@ -254,9 +261,7 @@ export const PickStep = ({
       <Empty className="min-h-[50vh]">
         <h2 className="sr-only">{step.label}</h2>
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
-          </EmptyMedia>
+          <EmptyIcon icon={FilterHorizontalIcon} />
           <EmptyTitle>Nothing fits your picks here</EmptyTitle>
           <EmptyDescription>
             Change your other picks to see more.
@@ -268,7 +273,7 @@ export const PickStep = ({
   return (
     <div className="flex flex-col gap-5">
       <h2 className="sr-only">{step.label}</h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
         {theme ? (
           <OptionCard
             title="Stock T3 Code"
@@ -277,7 +282,7 @@ export const PickStep = ({
             onToggle={() => buildActions.setBase(null)}
             eager
             note={
-              <span className="text-muted-foreground text-xs">No theme</span>
+              <span className="text-muted-foreground text-sm">No theme</span>
             }
           />
         ) : null}
@@ -290,9 +295,9 @@ export const PickStep = ({
               title={item.title}
               cover={item.coverUrl}
               selected={selected}
-              avatar={<AuthorAvatar item={item} size="sm" />}
+              byline={<AuthorLine item={item} />}
               note={
-                <span className="text-muted-foreground line-clamp-1 text-xs/relaxed">
+                <span className="text-muted-foreground truncate text-sm">
                   {item.description}
                 </span>
               }
@@ -324,7 +329,7 @@ export const BuildStudio = ({
     return null;
   }
   return (
-    <main className="max-w-page pb-build-dock mx-auto flex w-full flex-1 gap-5 px-4 pt-4 sm:px-5 lg:pb-10">
+    <main className="max-w-page pb-build-dock mx-auto flex w-full flex-1 gap-8 px-4 pt-4 sm:px-5 lg:pb-10">
       <StepRail
         steps={steps}
         current={current.id}

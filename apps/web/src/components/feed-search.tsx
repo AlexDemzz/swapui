@@ -36,7 +36,7 @@ export const FeedSearch = ({
 
   return (
     <search className={className}>
-      <InputGroup size="lg" shape="pill">
+      <InputGroup shape="pill">
         <InputGroupAddon>
           <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
         </InputGroupAddon>

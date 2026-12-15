@@ -56,6 +56,19 @@ html:has([data-sticky-filters]) {
   }
 }
 
+/* The area chips add a row to the bar below lg, where the rail takes them over. */
+html:has([data-area-chips]) {
+  --sticky-chrome: calc(var(--header-height) + 10.25rem);
+
+  @media (width >= 48rem) {
+    --sticky-chrome: calc(var(--header-height) + 7.75rem);
+  }
+
+  @media (width >= 64rem) {
+    --sticky-chrome: calc(var(--header-height) + 5rem);
+  }
+}
+
 /*
  * On the feed, the header and the filter bar are one glass sheet with one fade: the bar's
  * surface reaches up behind the header, which drops its own. It spans the viewport, not the

@@ -272,7 +272,8 @@ const Logins = ({
             "We couldn't link that account. Try again."}
         </FieldError>
       ) : null}
-      <ul className="divide-border flex flex-col divide-y">
+      {/* The theme's --border is transparent; the hairline matches the header and menu dividers. */}
+      <ul className="divide-foreground/10 flex flex-col divide-y">
         {providers.map((provider) => (
           <LoginRow
             key={provider.id}

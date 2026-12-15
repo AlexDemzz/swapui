@@ -200,7 +200,7 @@ const Trust = ({ item }: { item: Frontend }) => {
       <Link
         to="/security/$slug"
         params={{ slug: item.slug }}
-        className="hover:bg-muted/60 active:bg-muted/60 focus-visible:ring-ring -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 outline-none focus-visible:ring-2"
+        className="hover:bg-muted active:bg-muted focus-visible:ring-ring -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 outline-none focus-visible:ring-2"
       >
         <span className="text-muted-foreground">Security</span>
         <span className="flex items-center gap-2">
@@ -216,7 +216,7 @@ const Trust = ({ item }: { item: Frontend }) => {
           to="/security/$slug"
           params={{ slug: item.slug }}
           hash={check.id}
-          className="hover:bg-muted/60 active:bg-muted/60 focus-visible:ring-ring -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 ps-4 outline-none focus-visible:ring-2"
+          className="hover:bg-muted active:bg-muted focus-visible:ring-ring -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 ps-4 outline-none focus-visible:ring-2"
         >
           {check.name}
           <CheckBadge status={check.status} />
@@ -249,7 +249,7 @@ export const FrontendPage = ({ item }: { item: Frontend }) => (
       <div
         data-vt-cover=""
         style={{ "--vt-name": `cover-${item.slug}` } as CSSProperties}
-        className="[--cover-frame-radius:var(--radius-3xl)]"
+        className="card-panel [--panel-radius:var(--radius-2xl)]"
       >
         <FrontendCover item={item} eager />
       </div>

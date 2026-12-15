@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@swapui/ui/components/dropdown-menu";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 
@@ -215,13 +215,7 @@ const githubFits = {
   },
 };
 
-const SiteHeaderBar = ({
-  account,
-  showSubmit,
-}: {
-  account: HeaderAccount | null;
-  showSubmit: boolean;
-}) => {
+const SiteHeaderBar = ({ account }: { account: HeaderAccount | null }) => {
   const fits = account ? githubFits.signedIn : githubFits.signedOut;
   return (
     <header
@@ -252,16 +246,15 @@ const SiteHeaderBar = ({
           >
             Build
           </Button>
-          {showSubmit ? (
-            <Button
-              shape="pill"
-              size="header"
-              variant="secondary"
-              render={<Link to="/submit" />}
-            >
-              Submit
-            </Button>
-          ) : null}
+          {/* Every page, /submit included: the header never changes shape between pages. */}
+          <Button
+            shape="pill"
+            size="header"
+            variant="secondary"
+            render={<Link to="/submit" />}
+          >
+            Submit
+          </Button>
           {account ? (
             <AccountMenu
               name={account.name}
@@ -274,9 +267,6 @@ const SiteHeaderBar = ({
     </header>
   );
 };
-
-// Accounts only exist for submitting a frontend, so signing in goes through Submit.
-const HIDE_SUBMIT_ON = new Set(["/submit", "/login"]);
 
 export const SiteHeader = () => {
   const { data: session, isPending, error } = authClient.useSession();
@@ -304,7 +294,6 @@ export const SiteHeader = () => {
       }
     }
   }, [signedIn, signedOut, queryClient, trpc]);
-  const pathname = useLocation({ select: (location) => location.pathname });
 
   return (
     <SiteHeaderBar
@@ -317,7 +306,6 @@ export const SiteHeader = () => {
             }
           : null
       }
-      showSubmit={!HIDE_SUBMIT_ON.has(pathname)}
     />
   );
 };

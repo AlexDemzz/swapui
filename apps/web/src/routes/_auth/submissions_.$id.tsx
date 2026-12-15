@@ -254,7 +254,7 @@ const SubmissionPage = () => {
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
-        <div className="[--cover-frame-radius:var(--radius-3xl)]">
+        <div className="card-panel [--panel-radius:var(--radius-2xl)]">
           <CoverFrame
             state={item.coverState}
             src={item.coverUrl}

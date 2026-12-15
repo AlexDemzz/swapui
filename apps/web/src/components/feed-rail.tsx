@@ -36,13 +36,14 @@ const RailLink = ({
     // The router's own match is partial on search, so "All" would light up on every view.
     activeOptions={{ exact: true }}
     aria-current={current ? "page" : undefined}
+    data-empty={count === 0 || undefined}
     className={cn(
-      "text-muted-foreground hover:text-foreground focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground flex h-8 items-center gap-3 rounded-full pe-3 text-sm transition-colors duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-inset",
+      "text-muted-foreground hover:text-foreground focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground data-empty:not-aria-[current=page]:not-hover:text-muted-foreground/55 flex h-8 items-center gap-3 rounded-full pe-3 text-sm transition-colors duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-inset",
       nested ? "ps-6" : "ps-3"
     )}
   >
     <span className="min-w-0 flex-1 truncate">{label}</span>
-    <span className="text-muted-foreground text-xs tabular-nums">{count}</span>
+    <span className="text-xs tabular-nums opacity-70">{count}</span>
   </Link>
 );
 
@@ -62,7 +63,8 @@ export const FeedRail = ({
   <nav
     aria-label="Browse the catalog"
     className={cn(
-      "sticky top-(--sticky-chrome) z-30 max-h-[calc(100dvh-var(--sticky-chrome))] self-start overflow-y-auto overscroll-contain pb-6",
+      // The negative margin puts the labels, not their highlight, on the page gutter.
+      "scroll-fade-y sticky top-(--sticky-chrome) z-30 -ms-3 max-h-[calc(100dvh-var(--sticky-chrome))] self-start overflow-y-auto overscroll-contain pb-6",
       className
     )}
   >

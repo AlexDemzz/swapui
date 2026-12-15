@@ -33,16 +33,26 @@ export const FrontendCover = ({
 export const AuthorAvatar = ({
   item,
   size = "default",
+  className,
 }: {
   item: Frontend;
   size?: "sm" | "default" | "lg";
+  className?: string;
 }) => (
-  <Avatar size={size}>
+  <Avatar size={size} className={className}>
     <AvatarImage src={avatarUrl(item)} alt="" referrerPolicy="no-referrer" />
     <AvatarFallback>
       {item.authorHandle.slice(0, 1).toUpperCase()}
     </AvatarFallback>
   </Avatar>
+);
+
+// The card's byline: the author as the detail page names them, at caption size.
+export const AuthorLine = ({ item }: { item: Frontend }) => (
+  <span className="text-muted-foreground mt-1.5 flex min-w-0 items-center gap-1.5 text-xs">
+    <AuthorAvatar item={item} size="sm" className="data-[size=sm]:size-4" />
+    <span className="truncate">@{item.authorHandle}</span>
+  </span>
 );
 
 export const FrontendCard = ({
@@ -57,32 +67,30 @@ export const FrontendCard = ({
   const named = transitionSlug === item.slug && openSlug !== item.slug;
 
   return (
-    <article className="group/card card-shell has-[a:focus-visible]:ring-ring ease-out-strong relative transition duration-150 has-[a:focus-visible]:ring-2 motion-safe:active:scale-[0.99]">
+    <article className="group/card card-shell ease-out-strong relative transition duration-150 motion-safe:active:scale-[0.99]">
       <div
         data-vt-cover={named ? "" : undefined}
         style={{ "--vt-name": `cover-${item.slug}` } as CSSProperties}
-        className="card-panel relative"
+        className="card-panel ring-ring ring-offset-background ring-offset-2 group-has-[a:focus-visible]/card:ring-2"
       >
         <FrontendCover item={item} eager={eager} />
       </div>
-      <div className="flex items-start gap-2.5 px-2 py-2.5">
-        <AuthorAvatar item={item} size="sm" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="truncate text-sm font-normal">
-            <Link
-              to="/f/$slug"
-              params={{ slug: item.slug }}
-              viewTransition
-              onClick={() => markCoverTransition(item.slug)}
-              className="outline-none after:absolute after:inset-0"
-            >
-              {item.title}
-            </Link>
-          </h3>
-          <p className="text-muted-foreground line-clamp-1 text-xs/relaxed">
-            {item.description}
-          </p>
-        </div>
+      <div className="flex min-w-0 flex-col gap-0.5 pt-3">
+        <h3 className="truncate text-sm font-medium">
+          <Link
+            to="/f/$slug"
+            params={{ slug: item.slug }}
+            viewTransition
+            onClick={() => markCoverTransition(item.slug)}
+            className="outline-none after:absolute after:inset-0"
+          >
+            {item.title}
+          </Link>
+        </h3>
+        <p className="text-muted-foreground truncate text-sm">
+          {item.description}
+        </p>
+        <AuthorLine item={item} />
       </div>
     </article>
   );

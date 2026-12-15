@@ -62,7 +62,7 @@ export const SecurityChecks = ({ item }: { item: Frontend }) => (
             to="/security/$slug"
             params={{ slug: item.slug }}
             hash={check.id}
-            className="hover:bg-muted/60 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm outline-none focus-visible:ring-2"
+            className="hover:bg-muted focus-visible:ring-ring flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm outline-none focus-visible:ring-2"
           >
             {check.name}
             <CheckBadge status={check.status} />

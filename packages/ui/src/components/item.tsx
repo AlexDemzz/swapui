@@ -43,8 +43,10 @@ const itemVariants = cva(
       variant: {
         default: "border-transparent",
         outline: "border-border",
-        muted: "bg-muted/50 border-transparent",
-        card: "bg-card border-transparent",
+        // A filled row hovers to the step that sits on it, so hover is never a gray of its own.
+        muted:
+          "bg-muted border-transparent [a]:hover:bg-(--muted-on-card) [button]:hover:bg-(--muted-on-card)",
+        card: "bg-card border-transparent [a]:hover:bg-(--muted-on-card) [button]:hover:bg-(--muted-on-card)",
       },
       size: {
         default: "gap-3.5 px-4 py-3.5",
@@ -91,6 +93,10 @@ const itemMediaVariants = cva(
         icon: "[&_svg:not([class*='size-'])]:size-4",
         image:
           "size-10 overflow-hidden rounded-xl group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 group-data-[size=xs]/item:rounded-lg [&_img]:size-full [&_img]:object-cover",
+        // A preview drawn like a card's: hairline edge, no frame. Taller than the text beside it, so it
+        // stays centred; its radius is the row's minus the media size's padding and the row's 1px border.
+        cover:
+          "card-panel w-20 [--panel-radius:calc(var(--radius-2xl)-var(--spacing)*2-1px)] *:w-full group-has-data-[slot=item-description]/item:translate-y-0 group-has-data-[slot=item-description]/item:self-center sm:w-28",
       },
     },
     defaultVariants: {

@@ -67,7 +67,7 @@ const FeedBackdrop = () => {
       <div className="absolute inset-y-10 -right-24 left-0 overflow-hidden rounded-l-3xl">
         <div className="columns-3 gap-3 p-3 opacity-60 blur-xs saturate-50">
           {covers.map((item) => (
-            <div key={item.slug} className="mb-3">
+            <div key={item.slug} className="card-panel mb-3">
               <FrontendCover item={item} />
             </div>
           ))}
@@ -513,7 +513,7 @@ const SubmitPage = () => {
 
   return (
     <main className="max-w-page mx-auto grid w-full flex-1 lg:grid-cols-[minmax(0,34rem)_1fr]">
-      <div className="flex flex-col gap-8 px-4 pt-10 pb-16 sm:px-10 lg:justify-center lg:px-16">
+      <div className="flex flex-col gap-8 px-4 pt-10 pb-16 sm:px-5 lg:justify-center lg:pe-16">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-medium tracking-tight">
             Submit your frontend

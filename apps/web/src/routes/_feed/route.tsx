@@ -1,4 +1,8 @@
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  Layers01Icon,
+  SearchRemoveIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { FrontendArea } from "@swapui/db/catalog-values";
 import { Button } from "@swapui/ui/components/button";
@@ -25,6 +29,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { EmptyIcon } from "@/components/empty-icon";
 import { FeedRail } from "@/components/feed-rail";
 import { FeedSearch } from "@/components/feed-search";
 import { FrontendCard } from "@/components/frontend-card";
@@ -102,9 +107,7 @@ const SortMenu = ({
   onSortChange: (sort: FeedSort) => void;
 }) => (
   <DropdownMenu>
-    <DropdownMenuTrigger
-      render={<Button variant="outline" shape="pill" size="lg" />}
-    >
+    <DropdownMenuTrigger render={<Button variant="nav" shape="pill" />}>
       <span className="sr-only">Sort by </span>
       {sortLabels[sort]}
       <HugeiconsIcon
@@ -171,12 +174,13 @@ const FeedLayout = () => {
   const emptyAreaState = emptyArea ? (
     <Empty className="min-h-[50vh]">
       <EmptyHeader>
+        <EmptyIcon icon={Layers01Icon} />
         <EmptyTitle>Nothing in {labelFor(emptyArea)} yet</EmptyTitle>
         <EmptyDescription>Build one and it shows up here.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button size="lg" render={<Link to="/submit" />}>
-          Submit a frontend
+        <Button shape="pill" render={<Link to="/submit" />}>
+          Submit
         </Button>
       </EmptyContent>
     </Empty>
@@ -246,7 +250,7 @@ const FeedLayout = () => {
               );
             }}
           >
-            <TabsList aria-label="Show" size="lg">
+            <TabsList aria-label="Show">
               {kindOptions.map((option) => (
                 <TabsTrigger key={option.value} value={option.value}>
                   {option.label}
@@ -258,11 +262,12 @@ const FeedLayout = () => {
             </TabsList>
           </Tabs>
         </div>
-        <div className="flex w-full items-center gap-2 md:ms-auto md:w-auto lg:ms-0 lg:w-full lg:justify-between">
+        {/* On a phone the search leads, so the kinds sit right above their areas. */}
+        <div className="flex w-full items-center gap-2 max-sm:order-first md:ms-auto md:w-auto lg:ms-0 lg:w-full lg:justify-between">
           <FeedSearch
             query={query}
             onQueryChange={setQuery}
-            className="min-w-0 flex-1 md:w-64 md:flex-none lg:w-52"
+            className="min-w-0 flex-1 md:w-64 md:flex-none lg:-ms-3 lg:w-[calc(13rem+0.75rem)]"
           />
           <SortMenu
             sort={search.sort ?? "popular"}
@@ -277,8 +282,52 @@ const FeedLayout = () => {
             }}
           />
         </div>
+        {/* On phones and tablets the rail's areas become a row of chips under the tabs, in the same sticky bar so the rows keep one gap. */}
+        {showAreaChips ? (
+          <div
+            ref={chipStripRef}
+            data-area-chips
+            className="-mx-4 -my-1 w-[calc(100%+2rem)] scrollbar-none overflow-x-auto px-4 py-1 sm:-mx-5 sm:w-[calc(100%+2.5rem)] sm:px-5 lg:hidden"
+          >
+            <ToggleGroup
+              aria-label="Component area"
+              variant="chip"
+              size="default"
+              spacing={1.5}
+              deselectable={false}
+              value={[area ?? ANY_AREA]}
+              onValueChange={(value) => {
+                const [next] = value;
+                navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    kind: "component",
+                    area:
+                      next === ANY_AREA ? undefined : (next as FrontendArea),
+                  }),
+                  resetScroll: false,
+                });
+              }}
+            >
+              <ToggleGroupItem value={ANY_AREA} data-area={ANY_AREA}>
+                Any area
+                <span className="tabular-nums">{counts.component}</span>
+              </ToggleGroupItem>
+              {areas.map((entry) => (
+                <ToggleGroupItem
+                  key={entry.area}
+                  value={entry.area}
+                  data-area={entry.area}
+                >
+                  {labelFor(entry.area)}
+                  <span className="tabular-nums">{entry.count}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        ) : null}
       </div>
-      <div className="pt-3 pb-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-6 lg:pt-4">
+      <div className="pt-3 pb-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 lg:pt-4">
         <FeedRail
           counts={{ ...counts, areas }}
           kind={search.kind}
@@ -286,53 +335,10 @@ const FeedLayout = () => {
           className="max-lg:hidden"
         />
         <div className="min-w-0">
-          {/* On phones and tablets the rail's areas become a strip of chips under the tabs. */}
-          {showAreaChips ? (
-            <div
-              ref={chipStripRef}
-              className="-mx-4 -mt-1 mb-3 scrollbar-none overflow-x-auto px-4 py-1 sm:-mx-5 sm:px-5 lg:hidden"
-            >
-              <ToggleGroup
-                aria-label="Component area"
-                variant="chip"
-                size="sm"
-                spacing={1.5}
-                deselectable={false}
-                value={[area ?? ANY_AREA]}
-                onValueChange={(value) => {
-                  const [next] = value;
-                  navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      kind: "component",
-                      area:
-                        next === ANY_AREA ? undefined : (next as FrontendArea),
-                    }),
-                    resetScroll: false,
-                  });
-                }}
-              >
-                <ToggleGroupItem value={ANY_AREA} data-area={ANY_AREA}>
-                  Any area
-                  <span className="tabular-nums">{counts.component}</span>
-                </ToggleGroupItem>
-                {areas.map((entry) => (
-                  <ToggleGroupItem
-                    key={entry.area}
-                    value={entry.area}
-                    data-area={entry.area}
-                  >
-                    {labelFor(entry.area)}
-                    <span className="tabular-nums">{entry.count}</span>
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          ) : null}
           {visible.length > 0 ? (
             <section
               aria-labelledby="catalog-heading"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+              className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3"
             >
               <h2 id="catalog-heading" className="sr-only">
                 Themes and components
@@ -345,6 +351,7 @@ const FeedLayout = () => {
             (emptyAreaState ?? (
               <Empty className="min-h-[50vh]">
                 <EmptyHeader>
+                  <EmptyIcon icon={SearchRemoveIcon} />
                   <EmptyTitle className="wrap-anywhere">
                     {search.q
                       ? `No results for “${search.q}”`
@@ -356,7 +363,7 @@ const FeedLayout = () => {
                 </EmptyHeader>
                 <EmptyContent>
                   <Button
-                    size="lg"
+                    shape="pill"
                     variant="secondary"
                     onClick={() => {
                       setQuery("");

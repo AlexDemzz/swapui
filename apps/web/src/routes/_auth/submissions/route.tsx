@@ -1,4 +1,8 @@
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowRight01Icon,
+  FilterHorizontalIcon,
+  SentIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   submissionStatuses,
@@ -33,6 +37,7 @@ import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { CoverFrame } from "@/components/cover-frame";
+import { EmptyIcon } from "@/components/empty-icon";
 import { LinkGithub } from "@/components/manage-listing";
 import {
   SubmissionStatusLabel,
@@ -107,6 +112,7 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
     return (
       <Empty>
         <EmptyHeader>
+          <EmptyIcon icon={FilterHorizontalIcon} />
           <EmptyTitle>{emptyTitles[status]}</EmptyTitle>
         </EmptyHeader>
         <EmptyContent>
@@ -124,6 +130,7 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
   return (
     <Empty>
       <EmptyHeader>
+        <EmptyIcon icon={SentIcon} />
         <EmptyTitle>No submissions yet</EmptyTitle>
         <EmptyDescription>
           Submit a frontend and follow its preview here until it&apos;s listed.
@@ -131,7 +138,7 @@ const EmptySubmissions = ({ status }: { status?: State }) => {
       </EmptyHeader>
       <EmptyContent>
         <Button shape="pill" render={<Link to="/submit" />}>
-          Submit frontend
+          Submit
         </Button>
       </EmptyContent>
     </Empty>
@@ -158,12 +165,8 @@ const RowMeta = ({ at, children }: { at: Date; children: ReactNode }) => (
   </ItemDescription>
 );
 
-// The cover is taller than the text beside it, so it stays centred instead of lining up with the title.
-// Its radius is the row's minus the row's 1px border and the media size's 0.5rem padding, so the corners stay parallel.
 const RowCover = ({ children }: { children: ReactNode }) => (
-  <ItemMedia className="w-20 [--cover-pad:0px] [--cover-window-radius:calc(var(--radius-2xl)-var(--spacing)*2-1px)] *:w-full group-has-data-[slot=item-description]/item:translate-y-0 group-has-data-[slot=item-description]/item:self-center sm:w-28">
-    {children}
-  </ItemMedia>
+  <ItemMedia variant="cover">{children}</ItemMedia>
 );
 
 const SubmissionRow = ({ item }: { item: Submission }) => (

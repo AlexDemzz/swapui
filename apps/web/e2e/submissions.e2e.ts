@@ -109,10 +109,10 @@ test("a new account has no submissions", async ({ app, screen, xUser }) => {
   expect(xUser.githubId).toBeNull();
   await app.open("/submissions");
   await expect(screen.getByText("No submissions yet")).toBeVisible();
-  await expect(screen.getByRole("link", "Submit frontend")).toHaveAttribute(
-    "href",
-    "/submit"
-  );
+  // The header has its own Submit link; this one is the empty state's.
+  await expect(
+    screen.getByRole("main").getByRole("link", "Submit")
+  ).toHaveAttribute("href", "/submit");
 });
 
 test("an unknown submission shows the not-found page", async ({
