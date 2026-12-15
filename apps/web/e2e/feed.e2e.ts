@@ -51,31 +51,41 @@ test("the feed shows the catalog with generated covers", async ({
   );
 });
 
-test("the kind tabs filter the feed and drive ?kind=", async ({
+const PHONE = { width: 390, height: 844 };
+
+test("the rail filters the feed by kind and drives ?kind=", async ({
   app,
   screen,
   browser,
 }) => {
   await app.open("/");
   const feed = screen.getByRole("region", "Themes and components");
+  const rail = screen.getByRole("navigation", "Browse the catalog");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
+  await expect(rail.getByRole("link", /^All/u)).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
 
-  await screen.getByRole("tab", /^Themes/u).tap();
+  await rail.getByRole("link", /^Themes/u).click();
   await expect(browser).toHaveURL("/?kind=theme");
-  await expect(screen.getByRole("tab", /^Themes/u)).toBeSelected();
+  await expect(rail.getByRole("link", /^Themes/u)).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeHidden();
 
-  await screen.getByRole("tab", /^Components/u).tap();
+  await rail.getByRole("link", /^Components/u).click();
   await expect(browser).toHaveURL("/?kind=component");
   await expect(feed.getByRole("link", "Quiet")).toBeHidden();
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeVisible();
 
-  await screen.getByRole("tab", /^All/u).tap();
+  await rail.getByRole("link", /^All/u).click();
   await expect(browser).toHaveURL("/");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
@@ -83,18 +93,56 @@ test("the kind tabs filter the feed and drive ?kind=", async ({
   ).toBeVisible();
 });
 
-test("the area chips under Components narrow the feed", async ({
+test("the rail's component areas narrow the feed", async ({
   app,
   screen,
   browser,
 }) => {
   await app.open("/");
+  const feed = screen.getByRole("region", "Themes and components");
+  const rail = screen.getByRole("navigation", "Browse the catalog");
+
+  await rail.getByRole("link", /^Model picker/u).click();
+  await expect(browser).toHaveURL("/?kind=component&area=model-picker");
+  await expect(rail.getByRole("link", /^Model picker/u)).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
+  await expect(
+    feed.getByRole("link", "Recent models in the picker")
+  ).toBeVisible();
+  await expect(
+    feed.getByRole("link", "Speed and cache rate per thread")
+  ).toBeHidden();
+
+  await rail.getByRole("link", /^Components/u).click();
+  await expect(browser).toHaveURL("/?kind=component");
+  await expect(
+    feed.getByRole("link", "Speed and cache rate per thread")
+  ).toBeVisible();
+
+  // Areas only describe components: choosing Themes drops the area too.
+  await rail.getByRole("link", /^Thread details/u).click();
+  await expect(browser).toHaveURL("/?kind=component&area=thread-details");
+  await rail.getByRole("link", /^Themes/u).click();
+  await expect(browser).toHaveURL("/?kind=theme");
+});
+
+test("on a phone, the kind tabs and area chips filter the feed", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  await browser.setViewport(PHONE);
+  await app.open("/");
   const areas = screen.getByRole("group", "Component area");
   await expect(areas).toBeHidden();
 
   await screen.getByRole("tab", /^Components/u).tap();
+  await expect(browser).toHaveURL("/?kind=component");
+  await expect(screen.getByRole("tab", /^Components/u)).toBeSelected();
   await expect(areas).toBeVisible();
-  await expect(areas.getByRole("button", "Any area")).toHaveAttribute(
+  await expect(areas.getByRole("button", /^Any area/u)).toHaveAttribute(
     "aria-pressed",
     "true"
   );
@@ -109,7 +157,7 @@ test("the area chips under Components narrow the feed", async ({
     feed.getByRole("link", "Speed and cache rate per thread")
   ).toBeHidden();
 
-  await areas.getByRole("button", "Any area").tap();
+  await areas.getByRole("button", /^Any area/u).tap();
   await expect(browser).toHaveURL("/?kind=component");
   await expect(
     feed.getByRole("link", "Speed and cache rate per thread")

@@ -74,7 +74,7 @@ function TabsTrigger({
         "z-10 group-data-[size=lg]/tabs-list:px-4 group-data-[variant=default]/tabs-list:px-3",
         "group-has-data-[slot=tabs-indicator]/tabs-list:after:hidden group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:border-transparent dark:group-has-data-[slot=tabs-indicator]/tabs-list:data-[selected]:bg-transparent",
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent",
-        "data-[selected]:bg-segment data-[selected]:text-foreground",
+        "data-[selected]:bg-segment data-[selected]:text-foreground dark:data-[selected]:text-foreground",
         "after:bg-foreground after:absolute after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[selected]:after:opacity-100",
         className
       )}
@@ -89,7 +89,7 @@ const tabsIndicatorVariants = cva(
     variants: {
       variant: {
         field:
-          "bg-muted border-border h-(--active-tab-height) translate-y-(--active-tab-top) rounded-full border",
+          "bg-accent border-border h-(--active-tab-height) translate-y-(--active-tab-top) rounded-full border",
         line: "bg-foreground top-auto bottom-0 h-0.5 rounded-full",
       },
     },

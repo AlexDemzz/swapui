@@ -51,7 +51,7 @@ html {
 html:has([data-sticky-filters]) {
   --sticky-chrome: calc(var(--header-height) + 7.5rem);
 
-  @media (width >= 40rem) {
+  @media (width >= 48rem) {
     --sticky-chrome: calc(var(--header-height) + 5rem);
   }
 }
