@@ -47,6 +47,8 @@ jobs:
         with:
           # T3 Code's engine, pinned in packages/capture/package.json.
           node-version: 26.14.0
+          # compat.mjs only uses Node's built-ins, so there is no pnpm here to cache for.
+          package-manager-cache: false
 
       - name: Check the listings
         id: check
