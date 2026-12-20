@@ -1,20 +1,51 @@
 #!/usr/bin/env node
-// Finds the catalog listings that don't work together: a pair's patches are applied, in both
-// orders, onto the T3 Code release the catalog targets. Patches that share no file can't clash,
-// so only pairs that share one are applied. Nothing here knows any listing.
+// Finds the catalog listings that don't work together: a pair's patches are applied onto the T3
+// Code release the catalog targets, the way `npx swapui` applies them. Patches that share no file
+// can't clash, so only pairs that share one are applied. Nothing here knows any listing.
 //   node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [--work <dir>] [catalog-origin]
 // catalog-origin defaults to http://localhost:3001. --only tests one listing against the others.
-// Prints (and with --out writes) { t3Version, checkedAt, tested, broken, conflicts: [{ a, b }] }.
+// Prints (and with --out writes) { t3Version, checkedAt, only, tested, broken, conflicts: [{ a, b }] },
+// the body POST /api/compat takes. broken lists the listings that don't apply on their own; they
+// aren't paired.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { t3codeTag, workDir } from "./config.mjs";
-import { run } from "./processes.mjs";
+import { T3CODE_REPO, t3codeVersion, workDir } from "./config.mjs";
+import { run, runChecked } from "./processes.mjs";
 import { ensureClone } from "./t3code.mjs";
 
 const DIFF_HEADER = /^diff --git a\/(?<file>\S+) b\//gmu;
+
+// What packages/cli/src/index.ts applies, and how.
+const INCLUDES = [
+  "--include=apps/web/*",
+  "--include=packages/*",
+  "--include=pnpm-lock.yaml",
+];
+const FORK_DIFF_BASE =
+  /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\./u;
+const THEME = "whole-ui";
+// The CLI applies the theme first, then the layout, then components in the order they're asked
+// for, which isn't fixed: a pair of the same rank is tested both ways.
+const KIND_RANK = new Map([
+  [THEME, 0],
+  ["layout", 1],
+]);
+const COMPONENT_RANK = 2;
+
+const rankOf = (item) => KIND_RANK.get(item.kind) ?? COMPONENT_RANK;
+
+const installOrders = (a, b) => {
+  if (rankOf(a) === rankOf(b)) {
+    return [
+      [a, b],
+      [b, a],
+    ];
+  }
+  return rankOf(a) < rankOf(b) ? [[a, b]] : [[b, a]];
+};
 
 const catalog = async (origin) => {
   const response = await fetch(`${origin}/api/trpc/frontend.list`);
@@ -25,28 +56,27 @@ const catalog = async (origin) => {
   return body.result.data.json.filter((item) => item.patchUrls?.length > 0);
 };
 
+// Null when a patch can't be downloaded: the CLI couldn't install the listing either.
 const download = async (item, dir) => {
-  const files = item.patchUrls.map((_, index) =>
-    path.join(dir, `${item.slug}-${index}.patch`)
-  );
   const texts = await Promise.all(
     item.patchUrls.map(async (url) => {
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`${item.slug}: patch ${response.status}`);
-      }
-      return response.text();
+      const response = await fetch(url).catch(() => null);
+      return response?.ok ? response.text() : null;
     })
   );
-  for (const [index, text] of texts.entries()) {
-    writeFileSync(files[index], text);
+  if (texts.includes(null)) {
+    return null;
   }
-  return files;
+  return texts.map((text, index) => {
+    const file = path.join(dir, `${item.slug}-${index}.patch`);
+    writeFileSync(file, text);
+    return { url: item.patchUrls[index], file };
+  });
 };
 
-const filesOf = (patchFiles) =>
+const filesOf = (patches) =>
   new Set(
-    patchFiles.flatMap((file) =>
+    patches.flatMap(({ file }) =>
       [...readFileSync(file, "utf-8").matchAll(DIFF_HEADER)].map(
         (match) => match.groups.file
       )
@@ -55,23 +85,69 @@ const filesOf = (patchFiles) =>
 
 const shareAFile = (a, b) => [...a].some((file) => b.has(file));
 
+const forkBaseOf = (url) => FORK_DIFF_BASE.exec(url)?.groups?.base;
+
+// The CLI fetches a fork's base before its three-way merge. Here every base is fetched up front,
+// once: a listing whose base can't be fetched doesn't install, so it counts as broken.
+const unfetchable = (checkout, items) => {
+  const fetched = new Map();
+  const fetches = (base) => {
+    if (!fetched.has(base)) {
+      const { status } = run(
+        "git",
+        ["fetch", "--quiet", "--depth=1", "origin", base],
+        { cwd: checkout }
+      );
+      fetched.set(base, status === 0);
+    }
+    return fetched.get(base);
+  };
+  const slugs = items
+    .filter((item) =>
+      item.patchUrls.map(forkBaseOf).some((base) => base && !fetches(base))
+    )
+    .map((item) => item.slug);
+  // Not one base fetched: GitHub is out of reach, and a report would clear every fork's conflicts.
+  if (fetched.size > 0 && ![...fetched.values()].some(Boolean)) {
+    throw new Error(`couldn't fetch any fork's base from ${T3CODE_REPO}`);
+  }
+  return slugs;
+};
+
+const gitApply = (checkout, env, file, extra) =>
+  run(
+    "git",
+    ["apply", "--whitespace=nowarn", "--cached", ...extra, ...INCLUDES, file],
+    { cwd: checkout, env }
+  ).status === 0;
+
+// Like the CLI: as is, else a three-way merge.
+const applyPatch = (checkout, env, { file }) =>
+  gitApply(checkout, env, file, []) ||
+  gitApply(checkout, env, file, ["--3way"]);
+
 // A throwaway index on the release commit: the checkout's files and index are never touched.
+// --cached stands in for the CLI's --index, whose work tree matches its index.
 const applies = (checkout, patchLists) => {
   const dir = mkdtempSync(path.join(tmpdir(), "swapui-compat-"));
   const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
   try {
-    run("git", ["read-tree", "HEAD"], { cwd: checkout, env });
-    return patchLists.flat().every(
-      (file) =>
-        run("git", ["apply", "--cached", "--3way", file], {
-          cwd: checkout,
-          env,
-        }).status === 0
-    );
+    runChecked("git", ["read-tree", "HEAD"], { cwd: checkout, env });
+    return patchLists.flat().every((patch) => applyPatch(checkout, env, patch));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+// Two themes never install together: the newer one takes the other's place.
+const pairsToTest = (items, only) =>
+  items.flatMap((a, index) =>
+    items
+      .slice(index + 1)
+      .filter((b) => !only || a.slug === only || b.slug === only)
+      .filter((b) => !(a.kind === THEME && b.kind === THEME))
+      .map((b) => [a, b])
+  );
 
 const main = async () => {
   const { values, positionals } = parseArgs({
@@ -86,44 +162,63 @@ const main = async () => {
   const checkout = ensureClone(workDir(values.work));
   const patchDir = mkdtempSync(path.join(tmpdir(), "swapui-compat-patches-"));
   try {
+    const checkedAt = new Date().toISOString();
     const items = await catalog(origin);
-    const patches = new Map(
-      await Promise.all(
-        items.map(async (item) => [item.slug, await download(item, patchDir)])
-      )
+    if (values.only && !items.some((item) => item.slug === values.only)) {
+      throw new Error(`${values.only} isn't in the catalog at ${origin}`);
+    }
+    const downloaded = await Promise.all(
+      items.map(async (item) => [item.slug, await download(item, patchDir)])
     );
+    const patches = new Map(downloaded.filter(([, list]) => list));
     const files = new Map(
-      items.map((item) => [item.slug, filesOf(patches.get(item.slug))])
+      [...patches].map(([slug, list]) => [slug, filesOf(list)])
     );
-    const broken = items
-      .filter((item) => !applies(checkout, [patches.get(item.slug)]))
-      .map((item) => item.slug);
+    const broken = new Set([
+      ...items
+        .filter((item) => !patches.has(item.slug))
+        .map((item) => item.slug),
+      ...unfetchable(
+        checkout,
+        items.filter((item) => patches.has(item.slug))
+      ),
+    ]);
+    for (const item of items) {
+      if (
+        !(broken.has(item.slug) || applies(checkout, [patches.get(item.slug)]))
+      ) {
+        broken.add(item.slug);
+      }
+    }
 
     const conflicts = [];
     let tested = 0;
-    for (const [index, a] of items.entries()) {
-      for (const b of items.slice(index + 1)) {
-        const skipped =
-          values.only && a.slug !== values.only && b.slug !== values.only;
-        if (skipped || !shareAFile(files.get(a.slug), files.get(b.slug))) {
-          continue;
-        }
-        tested += 1;
-        const together =
-          applies(checkout, [patches.get(a.slug), patches.get(b.slug)]) &&
-          applies(checkout, [patches.get(b.slug), patches.get(a.slug)]);
-        if (!together) {
-          const [first, second] = [a.slug, b.slug].toSorted();
-          conflicts.push({ a: first, b: second });
-        }
+    for (const [a, b] of pairsToTest(items, values.only)) {
+      const testable =
+        !(broken.has(a.slug) || broken.has(b.slug)) &&
+        shareAFile(files.get(a.slug), files.get(b.slug));
+      if (!testable) {
+        continue;
+      }
+      tested += 1;
+      const together = installOrders(a, b).every((order) =>
+        applies(
+          checkout,
+          order.map((item) => patches.get(item.slug))
+        )
+      );
+      if (!together) {
+        const [first, second] = [a.slug, b.slug].toSorted();
+        conflicts.push({ a: first, b: second });
       }
     }
 
     const result = {
-      t3Version: t3codeTag(),
-      checkedAt: new Date().toISOString(),
+      t3Version: t3codeVersion(),
+      checkedAt,
+      only: values.only ?? null,
       tested,
-      broken,
+      broken: [...broken],
       conflicts,
     };
     const text = `${JSON.stringify(result, null, 2)}\n`;

@@ -126,6 +126,8 @@ jobs:
     runs-on: ubuntu-latest
     # Mirrors PUBLISH_JOB_TIMEOUT_MINUTES in packages/api/src/capture-limits.ts.
     timeout-minutes: 3
+    outputs:
+      slug: ${{ steps.report.outputs.slug }}
     steps:
       - name: Fetch the result
         uses: actions/download-artifact@v4
@@ -135,6 +137,7 @@ jobs:
           path: capture
 
       - name: Report to swapui
+        id: report
         env:
           CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
           SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
@@ -175,6 +178,10 @@ jobs:
             status=$(post -H "content-type: image/png" -H @"$RUNNER_TEMP/result-header" \
               --data-binary @capture/cover.png)
             if answered "$status"; then
+              slug=$(jq -r '.slug // empty' "$RUNNER_TEMP/response")
+              if [[ "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+                echo "slug=$slug" >> "$GITHUB_OUTPUT"
+              fi
               exit 0
             fi
             reason="Swapui couldn't take the cover the capture made."
@@ -196,3 +203,21 @@ jobs:
           jq -n --arg error "$reason" '{ error: $error }' > "$RUNNER_TEMP/failure.json"
           status=$(post -H "content-type: application/json" --data-binary @"$RUNNER_TEMP/failure.json")
           answered "$status"
+
+  # Starts compat.yml for the published listing in a run of its own, so the check never fails
+  # this one: the capture already succeeded.
+  compat:
+    needs: publish
+    if: needs.publish.outputs.slug != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Start the compat check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ needs.publish.outputs.slug }}
+        run: |
+          gh workflow run compat.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f only="$SLUG"
