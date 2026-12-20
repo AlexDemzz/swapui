@@ -119,7 +119,7 @@ test("the builder picks one Layout and notes the areas it replaces", async ({
   await screen.getByRole("button", "Sidebar: Stock", visible).tap();
   await expect(
     screen.getByText(
-      "Workspace shell with groups, tabs and Mission Control replaces the sidebar; picks here may only show in its stock mode."
+      "Workspace shell with groups, tabs and Mission Control replaces the sidebar; picks here may not show."
     )
   ).toBeVisible();
 
@@ -132,4 +132,41 @@ test("the builder picks one Layout and notes the areas it replaces", async ({
     .tap();
   await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
   await expect(command).toHaveValue("npx swapui use quiet");
+});
+
+test("a build saved before a listing changed kind puts each pick in its kind's slot", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  await app.open("/build");
+  // Saved when workspace-shell was listed as a theme, before builds had a layout.
+  await browser.evaluate(() => {
+    localStorage.setItem(
+      "swapui.build",
+      JSON.stringify({
+        base: "workspace-shell",
+        add: ["recent-models", "quiet"],
+      })
+    );
+    return null;
+  });
+  await app.open("/build");
+  const command = screen.getByLabel("Install command", visible);
+  await expect(command).toHaveValue(
+    "npx swapui use quiet+workspace-shell+recent-models"
+  );
+  await expect(
+    screen.getByRole("button", "Theme: Quiet", visible)
+  ).toBeVisible();
+
+  await screen
+    .getByRole(
+      "button",
+      "Layout: Workspace shell with groups, tabs and Mission Control",
+      visible
+    )
+    .tap();
+  await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
+  await expect(command).toHaveValue("npx swapui use quiet+recent-models");
 });

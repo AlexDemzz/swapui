@@ -32,7 +32,7 @@ export const frontend = sqliteTable(
     // Declared by the author, or suggested by the first capture; a recapture never changes it.
     kind: text("kind", { enum: frontendKinds }).notNull(),
     area: text("area", { enum: frontendAreas }).notNull(),
-    // A Layout's word on the areas it takes over, so the builder and CLI can say so. Advisory only.
+    // The areas a Layout's author says it takes over, so the builder and the CLI can say so.
     replaces: text("replaces", { mode: "json" }).$type<ReplaceableArea[]>(),
     scope: text("scope", { enum: frontendScopes }).notNull(),
     authorHandle: text("author_handle").notNull(),

@@ -1186,7 +1186,7 @@ Usage:
   swapui update            Rebuild with the newest versions
   swapui restore           Switch T3 Code back to its bundled frontend
 
-Slugs go space- or +-separated: swapui add quiet recent-models
+Slugs go space- or +-separated: swapui add quiet usage-rings
 
 Options:
   --yes          Answer yes, except to dropping a frontend; restarts T3 Code if it's open.
@@ -1223,7 +1223,7 @@ const main = async () => {
   if (Object.hasOwn(setCommands, command) && spec) {
     if (!isSpec(spec)) {
       throw new StopError(
-        `"${args.join(" ")}" isn't a list of slugs like quiet recent-models.`
+        `"${args.join(" ")}" isn't a list of slugs like quiet usage-rings.`
       );
     }
     await setCommands[command as keyof typeof setCommands](spec, flags);

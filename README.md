@@ -6,8 +6,8 @@ Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pin
 
 Every listing is one of three kinds:
 
-- **Theme** restyles the whole interface. Stored as `whole-ui`, with the area `reskin`.
-- **Layout** restructures the whole app, such as a new shell around the threads. Stored as `layout`, with the area where the capture found its change.
+- **Theme** restyles the whole interface. Stored, and sent in install plans, as `whole-ui`, with the area `reskin`.
+- **Layout** restructures the whole app, such as a new shell around the threads. Stored as `layout`, with the area where the capture found its change, and the areas it replaces when its author lists them.
 - **Component** changes one area, such as the sidebar or the composer. Stored as `component`, with that area.
 
 An install holds at most one Theme and one Layout, and any number of Components. Patches apply in that order: Theme, then Layout, then Components.
@@ -25,10 +25,10 @@ One fork holds any number of frontends, one branch each. GitHub allows a single 
 
 A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui add <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, not used by another frontend, even a removed one. Without one, the form derives it from the title. It can change until the submission is listed and never after, so installs and links keep working.
 
-It can also declare the kind, and a Layout what it replaces. Another value in either field fails the link check with the reason.
+It can also declare the kind, and a Layout what it replaces, with these values:
 
 - `kind`, optional: `"theme"`, `"layout"` or `"component"` (`manifestKinds` in `packages/db/src/catalog-values.ts`). Without it, the capture suggests one at the first publish: a Theme when it recolours the page, a Component otherwise. A recapture never changes it; the owner changes it at `/submissions`.
-- `replaces`, optional, Layouts only: the areas the Layout takes over, among `"sidebar"`, `"composer"`, `"model-picker"`, `"thread"`, `"thread-details"`, `"right-panel"`, `"command-palette"`, `"home"`, `"usage"` and `"settings"` (`replaceableAreas`, every area but `reskin`). Advisory only: the builder shows a note on those areas' steps and the CLI prints one line when it installs a Component there. Nothing is ever blocked or dropped for it, and it's ignored on any other kind.
+- `replaces`, optional, Layouts only: the areas the Layout takes over, among `"sidebar"`, `"composer"`, `"model-picker"`, `"thread"`, `"thread-details"`, `"right-panel"`, `"command-palette"`, `"home"`, `"usage"` and `"settings"` (`replaceableAreas`, every area but `reskin`). Only a Layout keeps it. It's a note for people combining frontends: the builder shows it on those areas' steps, the CLI prints it, and every pick still installs.
 
 ```json
 {
@@ -48,7 +48,7 @@ Authors follow their submissions at `/submissions`. They edit the title, descrip
 
 | Command | What it does |
 | --- | --- |
-| `npx swapui add <slug>…` | Adds frontends to what's installed, then rebuilds. A Theme takes the installed Theme's place and a Layout the installed Layout's; a frontend that conflicts with an installed one asks before replacing it, and never does with `--yes`. A Component in an area the installed Layout replaces gets a one-line note and installs anyway. Listing pages show this command. |
+| `npx swapui add <slug>…` | Adds frontends to what's installed, then rebuilds. A Theme takes the installed Theme's place and a Layout the installed Layout's; a frontend that conflicts with an installed one asks before replacing it, and never does with `--yes`. When an install brings in a Layout, or a Component in an area the installed Layout replaces, it prints one line for each Component in those areas and installs everything. Listing pages show this command. |
 | `npx swapui use <slug>…` | Installs exactly these, replacing what's installed: at most one Theme and one Layout, any number of Components. The build page shows this command. |
 | `npx swapui remove <slug>…` | Takes frontends out, then rebuilds the rest; removing the last one restores the bundled frontend. |
 | `npx swapui status` | Lists what's installed and the folder to pick once in T3 Code's View → Use Custom Frontend…, and tells whether T3 Code or a frontend changed since the last build. |

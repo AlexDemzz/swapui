@@ -6,18 +6,29 @@ import {
   TITLE_MAX,
   TITLE_MIN,
 } from "@swapui/api/listing-input";
-import { manifestKinds, replaceableAreas } from "@swapui/db/catalog-values";
+import {
+  kindOfManifest,
+  manifestKinds,
+  replaceableAreas,
+} from "@swapui/db/catalog-values";
 
 import { CLI, SITE_NAME, installCommand, labelFor } from "./frontends";
 import type { Frontend } from "./frontends";
 
+// How install plans name each kind: `whole-ui` is a theme.
+const planKinds = () =>
+  Object.entries(kindOfManifest)
+    .map(([name, stored]) => `\`${stored}\` is a ${name}`)
+    .join(", ");
+
 const quoted = (values: readonly string[]) =>
   values.map((value) => `"${value}"`).join(", ");
 
-// A Component's area, or the areas a Layout says it replaces.
+// A Component's area, or the areas a Layout says it replaces. A former Theme has no area until
+// its next capture.
 const placeOf = (item: Frontend) => {
   if (item.kind === "component") {
-    return `, ${labelFor(item.area)}`;
+    return item.area === "reskin" ? "" : `, ${labelFor(item.area)}`;
   }
   return item.kind === "layout" && item.replaces?.length
     ? `, replaces ${item.replaces.map(labelFor).join(", ")}`
@@ -45,7 +56,7 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     "",
     "## Kinds",
     "- Theme: restyles the whole interface. One per install.",
-    "- Layout: restructures the whole app, such as a new shell around the threads. One per install. Its author may say which areas it replaces; components in those areas may only show in its stock mode.",
+    "- Layout: restructures the whole app, such as a new shell around the threads. One per install. Its author may list the areas it replaces; components there install too and may not show.",
     "- Component: changes one area, such as the sidebar or the composer. Any number per install.",
     "- An install applies the theme, then the layout, then the components.",
     "",
@@ -53,11 +64,11 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     `1. Pick a frontend from the list below. The home page and every listing page (${origin}/f/<slug>) answer \`Accept: text/markdown\` with Markdown.`,
     `2. Read its security page (${origin}/security/<slug>) and its source before installing.`,
     `3. Run \`${CLI} add <slug>\`, or \`${CLI} use <slug>+<slug>\` for a combination. Ask the user before passing --yes.`,
-    `4. To install without the CLI, \`GET ${origin}/api/install/<slug>+<slug>\` returns the install plan as JSON: each frontend's kind, what a layout replaces, its commit and patch URLs. Apply the theme first, then the layout, then the components.`,
+    `4. To install without the CLI, \`GET ${origin}/api/install/<slug>+<slug>\` returns the install plan as JSON: each frontend's kind (${planKinds()}), what a layout replaces, its commit and patch URLs. Apply the theme first, then the layout, then the components.`,
     "",
     "## Command line",
-    `- \`${CLI} add <slug>\`: adds the frontend to what's installed, builds it for the installed T3 Code version and swaps it in. A theme takes the installed theme's place and a layout the installed layout's; a frontend that conflicts with an installed one asks before replacing it. Adding a component in an area the installed layout replaces prints a note and installs it anyway. Asks before it builds.`,
-    `- \`${CLI} use <slug>+<slug>\`: installs exactly these, replacing what's installed. It's the command the build page gives, to combine at most one theme and one layout with components; it stops on two themes or two layouts. If two pieces don't apply together, it stops and prints a prompt an agent can finish with.`,
+    `- \`${CLI} add <slug>\`: adds the frontend to what's installed, builds it for the installed T3 Code version and swaps it in. A theme takes the installed theme's place and a layout the installed layout's; a frontend that conflicts with an installed one asks before replacing it. When it brings in a layout, or a component in an area the installed layout replaces, it prints one line for each component in those areas and installs everything. Asks before it builds.`,
+    `- \`${CLI} use <slug>+<slug>\`: installs exactly these, replacing what's installed. It's the command the build page gives, to combine at most one theme and one layout with any number of components. If two pieces don't apply together, it stops and prints a prompt an agent can finish with.`,
     `- \`${CLI} remove <slug>\`: takes a frontend out and rebuilds the rest.`,
     `- \`${CLI} status\`: lists what's installed, the folder the user picks once in View → Use Custom Frontend…, and whether T3 Code or a frontend changed since the last build.`,
     `- \`${CLI} update\`: rebuilds what's installed for the T3 Code version installed now. Run it after T3 Code updates.`,
@@ -71,8 +82,8 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     "- A folder can hold one frontend too: its .patch or .diff files (directly or in patches/) and an optional frontend.json, one folder per frontend in a regular repository.",
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
     `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters), a description (up to ${DESCRIPTION_MAX}) and a slug. Once the link is checked, the submit form asks for them, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…", "slug": "…", "kind": "layout", "replaces": ["sidebar"] }\`. The author can change them there.`,
-    `- \`kind\` is optional, one of ${quoted(manifestKinds)}; any other value fails the link check. Without it, the capture suggests one at the first publish: a theme when it recolours the page, a component otherwise. A recapture never changes it; the owner changes it at ${origin}/submissions.`,
-    `- \`replaces\` is optional and only counts for a layout: the areas it takes over, among ${quoted(replaceableAreas)}; any other value fails the link check. It's advisory: the build page and the CLI mention it, and never block or drop anything for it.`,
+    `- \`kind\` is optional, one of ${quoted(manifestKinds)}. Without it, the capture suggests one at the first publish: a theme when it recolours the page, a component otherwise. A recapture never changes it; the owner changes it at ${origin}/submissions.`,
+    `- \`replaces\` is optional and only counts for a layout: the areas it takes over, among ${quoted(replaceableAreas)}. It's a note for people combining frontends: the build page and the CLI show it, and every pick still installs.`,
     `- The slug is the name in \`${CLI} add <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, and not used by another frontend. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, never after.`,
     `- There's no daily limit: submissions wait in line for a preview, and people are served in turn, so someone's first frontend goes ahead of someone else's tenth. A person can have up to ${MAX_IN_REVIEW_PER_USER} waiting or in progress at once, and send about 5 a minute.`,
     `- Until it's listed, the author edits the title, description, slug, kind and replaces of a submission at ${origin}/submissions. After that, they edit the listing there (all but the slug) or remove it, logged in with the GitHub account that owns the repository.`,

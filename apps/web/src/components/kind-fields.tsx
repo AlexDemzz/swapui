@@ -1,4 +1,4 @@
-import { replaceableAreas } from "@swapui/db/catalog-values";
+import { frontendKinds, replaceableAreas } from "@swapui/db/catalog-values";
 import type { FrontendKind, ReplaceableArea } from "@swapui/db/catalog-values";
 import {
   Field,
@@ -11,8 +11,6 @@ import {
 } from "@swapui/ui/components/toggle-group";
 
 import { labelFor } from "@/lib/frontends";
-
-const kinds: FrontendKind[] = ["whole-ui", "layout", "component"];
 
 // Theme, Layout or Component. Left unset on a submission, the preview suggests one.
 export const KindField = ({
@@ -36,11 +34,11 @@ export const KindField = ({
       deselectable={optional}
       value={value ? [value] : []}
       onValueChange={([next]) =>
-        onChange(kinds.find((kind) => kind === next) ?? null)
+        onChange(frontendKinds.find((kind) => kind === next) ?? null)
       }
       className="flex-wrap"
     >
-      {kinds.map((kind) => (
+      {frontendKinds.map((kind) => (
         <ToggleGroupItem key={kind} value={kind}>
           {labelFor(kind)}
         </ToggleGroupItem>
@@ -54,7 +52,7 @@ export const KindField = ({
   </Field>
 );
 
-// What a Layout takes over, so the builder and the CLI can say so. Nothing is blocked for it.
+// What a Layout takes over, so the builder and the CLI can say so.
 export const ReplacesField = ({
   id,
   value,
@@ -85,8 +83,8 @@ export const ReplacesField = ({
       ))}
     </ToggleGroup>
     <FieldDescription id={`${id}-description`}>
-      The areas your Layout takes over. Components there may only show in its
-      stock mode; nothing is blocked.
+      The areas your Layout takes over. Components there still install and may
+      not show.
     </FieldDescription>
   </Field>
 );

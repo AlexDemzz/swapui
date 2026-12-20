@@ -8,7 +8,7 @@ import { z } from "zod";
 import { repoDescription } from "./github";
 import { patchUrlsFor } from "./install-plan";
 import { areaFor, recapturedArea } from "./listing-area";
-import { slugify } from "./listing-input";
+import { replacesFor, slugify } from "./listing-input";
 import { applyRecapture } from "./refresh-listing";
 import { ALREADY_LISTED } from "./submission-input";
 
@@ -72,7 +72,6 @@ const nextFreeSlug = async (db: Database, item: Submission) => {
 
 const isReskin = (result: CaptureResult) => result.reskin ?? result.fullFrame;
 
-// What the author declared, else what the capture suggests.
 const kindFor = (item: Submission, result: CaptureResult): FrontendKind =>
   item.kind ?? (isReskin(result) ? "whole-ui" : "component");
 
@@ -313,7 +312,7 @@ export const publishListing = async (
       description,
       kind,
       area: areaFor(kind, placeOf(result)),
-      replaces: kind === "layout" ? latest.replaces : null,
+      replaces: replacesFor(kind, latest.replaces),
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       authorHandle: item.owner,
       authorGithubId: check.ownerId,

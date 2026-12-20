@@ -192,17 +192,24 @@ test("the owner changes the kind; only a Layout keeps what it replaces", async (
     });
 
   await edit("layout", ["sidebar", "sidebar", "composer"]);
-  // A former Theme has no place yet: it waits in Home until its next capture finds one.
+  // A former Theme has no place yet: it stays out of every area until its next capture.
   expect(await listingOf("nord")).toEqual({
     kind: "layout",
-    area: "home",
+    area: "reskin",
     replaces: ["sidebar", "composer"],
   });
 
   await edit("component", ["sidebar"]);
   expect(await listingOf("nord")).toEqual({
     kind: "component",
-    area: "home",
+    area: "reskin",
+    replaces: null,
+  });
+
+  await publish("nord-again", sidebarChange, { updatesSlug: "nord" });
+  expect(await listingOf("nord")).toEqual({
+    kind: "component",
+    area: "sidebar",
     replaces: null,
   });
 

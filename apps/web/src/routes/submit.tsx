@@ -12,7 +12,7 @@ import {
   linkInput,
   submitInput,
 } from "@swapui/api/submission-input";
-import type { FrontendKind, ReplaceableArea } from "@swapui/db/catalog-values";
+import type { SubmitInput } from "@swapui/api/submission-input";
 import { Button } from "@swapui/ui/components/button";
 import {
   Field,
@@ -128,6 +128,15 @@ interface Checked {
   filled: boolean;
 }
 
+const EMPTY_SUBMISSION: SubmitInput = {
+  url: "",
+  title: "",
+  slug: "",
+  description: "",
+  kind: null,
+  replaces: [],
+};
+
 const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -152,14 +161,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   };
 
   const form = useForm({
-    defaultValues: {
-      url: "",
-      title: "",
-      slug: "",
-      description: "",
-      kind: null as FrontendKind | null,
-      replaces: [] as ReplaceableArea[],
-    },
+    defaultValues: EMPTY_SUBMISSION,
     validators: { onChange: submitInput, onSubmit: submitInput },
     // The details mount after the link was checked, so a send must validate them, not stop early.
     canSubmitWhenInvalid: true,

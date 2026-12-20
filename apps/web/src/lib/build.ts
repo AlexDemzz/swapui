@@ -99,19 +99,36 @@ export const buildActions = {
   clear: () => write(EMPTY),
 };
 
+// Each listing goes to the slot of its kind, wherever the build held it: a build saved before a
+// listing changed kind still makes a command with one Theme and one Layout at most.
 export const resolveBuild = (build: Build, items: Frontend[]) => {
   const bySlug = new Map(items.map((item) => [item.slug, item]));
-  const pick = (slug: string | null) => (slug ? bySlug.get(slug) : undefined);
-  const base = pick(build.base) ?? null;
-  const layout = pick(build.layout) ?? null;
-  const add = build.add
-    .map(pick)
-    .filter((item): item is Frontend => item !== undefined);
+  const listed = (slugs: (string | null)[]) =>
+    [...new Set(slugs)]
+      .map((slug) => (slug ? bySlug.get(slug) : undefined))
+      .filter((item): item is Frontend => item !== undefined);
+  const base =
+    listed([build.base, build.layout, ...build.add]).find(isTheme) ?? null;
+  const layout =
+    listed([build.layout, build.base, ...build.add]).find(isLayout) ?? null;
+  const add = listed([...build.add, build.base, build.layout]).filter(
+    (item) => item.kind === "component"
+  );
   const slots = [base, layout].filter(
     (item): item is Frontend => item !== null
   );
   return { base, layout, add, all: [...slots, ...add] };
 };
+
+export const toBuild = ({
+  base,
+  layout,
+  add,
+}: ReturnType<typeof resolveBuild>): Build => ({
+  base: base?.slug ?? null,
+  layout: layout?.slug ?? null,
+  add: add.map((item) => item.slug),
+});
 
 export const parseSpec = (spec: string, items: Frontend[]): Build => {
   const bySlug = new Map(items.map((item) => [item.slug, item]));

@@ -63,8 +63,8 @@ export const takeSlots = <T extends Slotted>(installed: T[], added: T[]) => {
 
 const areaName = (area: string) => area.replaceAll("-", " ");
 
-// The Layout's author says it takes over these areas: Components there may not show. Advisory
-// only, for the pairs this install brings in.
+// The Layout's author says it takes over these areas, so Components there may not show. One line
+// per such Component, when this install brings in it or the Layout.
 export const replacedAreaNotes = (plan: Slotted[], fresh: string[]) => {
   const layout = plan.find((item) => item.kind === "layout");
   if (!layout?.replaces) {
@@ -80,6 +80,6 @@ export const replacedAreaNotes = (plan: Slotted[], fresh: string[]) => {
     )
     .map(
       (item) =>
-        `${layout.title} replaces the ${areaName(item.area)}: ${item.title} may only show in its stock mode.`
+        `${layout.title} replaces the ${areaName(item.area)}; ${item.title} may not show.`
     );
 };

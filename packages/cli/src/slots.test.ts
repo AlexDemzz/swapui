@@ -64,7 +64,7 @@ test("adding a Component swaps nothing", () => {
 test("notes a Component in an area the Layout replaces, only when this install brings either in", () => {
   const plan = [nord, shell, rail, picker];
   const note =
-    "workspace-shell replaces the sidebar: project-rail-sidebar may only show in its stock mode.";
+    "workspace-shell replaces the sidebar; project-rail-sidebar may not show.";
   assert.deepEqual(replacedAreaNotes(plan, ["project-rail-sidebar"]), [note]);
   assert.deepEqual(replacedAreaNotes(plan, ["workspace-shell"]), [note]);
   assert.deepEqual(replacedAreaNotes(plan, ["recent-models"]), []);

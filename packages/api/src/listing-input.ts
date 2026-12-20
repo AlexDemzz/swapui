@@ -65,7 +65,7 @@ export const replacesField = z
 // Only a Layout says what it replaces; anything else stores nothing.
 export const replacesFor = (
   kind: FrontendKind | null,
-  replaces: readonly ReplaceableArea[] | undefined
+  replaces: readonly ReplaceableArea[] | null | undefined
 ): ReplaceableArea[] | null =>
   kind === "layout" && replaces && replaces.length > 0
     ? [...new Set(replaces)]

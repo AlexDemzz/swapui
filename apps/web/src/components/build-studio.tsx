@@ -37,7 +37,6 @@ const STOCK_COVER = "/generated/stock.png";
 // Covers in the first row of the widest grid (xl:grid-cols-3) load eagerly.
 const FIRST_ROW = 3;
 
-// The Theme or the Layout a single-pick step holds.
 const slotPick = (step: BuildStep, build: CurrentBuild) =>
   step.id === THEME_STEP ? build.base : build.layout;
 
@@ -225,7 +224,7 @@ const OptionCard = ({
   </button>
 );
 
-// The picked Layout's author says it takes this area over. Advisory: nothing here is blocked.
+// The picked Layout's author says it takes this area over; picks here still install.
 const ReplacedNote = ({
   step,
   build,
@@ -241,8 +240,8 @@ const ReplacedNote = ({
   }
   return (
     <p className="text-muted-foreground text-sm text-pretty">
-      {layout.title} replaces the {step.label.toLowerCase()}; picks here may
-      only show in its stock mode.
+      {layout.title} replaces the {step.label.toLowerCase()}; picks here may not
+      show.
     </p>
   );
 };
