@@ -4,15 +4,10 @@ export interface ReleaseMarked {
   brokenOn?: string | null;
 }
 
-const notUpdatedFor = (item: ReleaseMarked, version: string) =>
+export const notUpdatedFor = (item: ReleaseMarked, version: string) =>
   item.brokenOn === version;
 
 export const notUpdatedNote = (item: ReleaseMarked, version: string) =>
   notUpdatedFor(item, version)
-    ? `  Not updated for T3 Code ${version} yet: the author's branch needs an update. Swapui will give your agent a prompt to finish it.`
+    ? `  Not updated for T3 Code ${version} yet: the author's branch needs an update. An agent can finish the install.`
     : null;
-
-export const applyStopReason = (item: ReleaseMarked, version: string) =>
-  notUpdatedFor(item, version)
-    ? `${item.title} doesn't apply cleanly: it isn't updated for T3 Code ${version} yet.`
-    : `${item.title} doesn't apply cleanly.`;
