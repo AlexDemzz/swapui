@@ -1,6 +1,6 @@
 # Finds the listings whose patches don't apply together on the newest T3 Code release and stores
 # them in Swapui, which then keeps the builder and the CLI from combining them. The capture
-# workflow starts it for each listing it publishes, the refresh calls it when a T3 Code release
+# workflow starts it for each listing it publishes, the refresh starts it when a T3 Code release
 # comes out, and anyone with access can start it by hand, for one listing or every pair.
 name: Compat
 
@@ -12,18 +12,6 @@ on:
         required: false
         type: string
         default: ""
-  workflow_call:
-    inputs:
-      only:
-        description: Test this listing against the others instead of every pair
-        required: false
-        type: string
-        default: ""
-    secrets:
-      CAPTURE_TOKEN:
-        required: true
-      SWAPUI_URL:
-        required: true
 
 permissions:
   contents: read
@@ -37,8 +25,6 @@ jobs:
     timeout-minutes: ${{ inputs.only != '' && 10 || 30 }}
     concurrency:
       group: ${{ inputs.only != '' && format('compat-{0}', inputs.only) || 'compat-sweep' }}
-    outputs:
-      t3_version: ${{ steps.check.outputs.t3_version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -51,7 +37,6 @@ jobs:
           package-manager-cache: false
 
       - name: Check the listings
-        id: check
         env:
           SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
           ONLY: ${{ inputs.only }}
@@ -64,9 +49,6 @@ jobs:
           fi
           node packages/capture/src/compat.mjs "${args[@]}" "$SWAPUI_URL" > /dev/null
           jq -c '{ t3Version, only, tested, broken, unreachable, conflicts }' "$RUNNER_TEMP/report/compat.json"
-          version=$(jq -r .t3Version "$RUNNER_TEMP/report/compat.json")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
-          echo "t3_version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,17 +87,3 @@ jobs:
           done
           echo "Swapui answered $status: $(cat "$RUNNER_TEMP/response")"
           [[ "$status" == 2* ]]
-
-      # The refresh starts a sweep when no sweep has been saved for the newest release.
-      - name: Mark the release swept
-        if: inputs.only == ''
-        env:
-          T3_VERSION: ${{ needs.check.outputs.t3_version }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/swept"
-          printf '%s\n' "$T3_VERSION" > "$RUNNER_TEMP/swept/version"
-      - uses: actions/cache/save@v4
-        if: inputs.only == ''
-        with:
-          path: ${{ runner.temp }}/swept
-          key: compat-swept-${{ needs.check.outputs.t3_version }}

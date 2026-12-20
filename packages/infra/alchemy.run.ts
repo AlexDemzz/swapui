@@ -30,8 +30,9 @@ export const linkChecks = Cloudflare.RateLimit("LINK_CHECKS", {
 export const web = Cloudflare.Website.Vite("web", {
   rootDir: "../../apps/web",
   domain: process.env.ALCHEMY_LOCAL ? undefined : "swapui.com",
-  // Drains the capture queue (apps/web/src/server.ts), independent of GitHub's cron.
-  crons: ["*/5 * * * *"],
+  // apps/web/src/server.ts: every five minutes drains the capture queue; the hourly one is the
+  // refresh, REFRESH_CRON in apps/web/src/lib/refresh.ts.
+  crons: ["*/5 * * * *", "17 * * * *"],
   compatibility: {
     flags: ["nodejs_compat", "global_fetch_strictly_public"],
   },

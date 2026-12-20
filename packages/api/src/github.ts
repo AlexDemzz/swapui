@@ -73,9 +73,35 @@ const fail: (message: string) => never = (message) => {
 export interface GithubAccess {
   /** Sent on every GitHub call and used to dispatch captures. Empty: anonymous reads (60 an hour per IP) and captures stay queued. */
   token: string;
-  /** The repository whose capture.yml workflow builds covers. */
+  /** The repository whose capture.yml workflow builds covers and compat.yml checks patches. */
   captureRepo: string;
 }
+
+// Starts a workflow of the capture repository on main. Null when GitHub took it, else why not.
+export const dispatchWorkflow = async (
+  github: GithubAccess,
+  workflow: string,
+  inputs: Record<string, string>
+) => {
+  const response = await fetch(
+    `https://api.github.com/repos/${github.captureRepo}/actions/workflows/${workflow}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${github.token}`,
+        "content-type": "application/json",
+        "user-agent": "swapui-capture",
+        "x-github-api-version": "2022-11-28",
+      },
+      body: JSON.stringify({ ref: "main", inputs }),
+    }
+  );
+  if (response.ok) {
+    return null;
+  }
+  return `GitHub answered ${response.status}: ${await response.text()}`;
+};
 
 interface Github {
   link: GithubLink;
@@ -420,4 +446,17 @@ export const checkSource = async (link: GithubLink, token: string) => {
     checkedAt: new Date().toISOString(),
   };
   return { check, ref, path };
+};
+
+const releaseSchema = z.object({ tag_name: z.string() });
+
+// T3 Code's latest stable release, as GitHub marks it, without the tag's "v". Pre-releases
+// (nightlies, previews) are never marked latest.
+export const latestUpstreamRelease = async (token: string) => {
+  const release = await api(
+    token,
+    `/repos/${UPSTREAM}/releases/latest`,
+    releaseSchema
+  );
+  return release?.tag_name.replace(/^v/u, "") ?? null;
 };
