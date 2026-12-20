@@ -1,0 +1,95 @@
+# Finds the listings whose patches don't apply together on the newest T3 Code release and stores
+# them in Swapui, which then keeps the builder and the CLI from combining them. The capture
+# workflow calls it for each listing it publishes, the refresh when a T3 Code release comes out,
+# and anyone with access can start a full sweep by hand.
+name: Compat
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      only:
+        description: Test this listing against the others instead of every pair
+        required: false
+        type: string
+        default: ""
+    secrets:
+      CAPTURE_TOKEN:
+        required: true
+      SWAPUI_URL:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    # A single listing takes seconds on a fresh clone; a sweep tests every pair that shares a file.
+    timeout-minutes: ${{ inputs.only != '' && 10 || 30 }}
+    concurrency:
+      group: ${{ inputs.only != '' && format('compat-{0}', inputs.only) || 'compat-sweep' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          # T3 Code's engine, pinned in packages/capture/package.json.
+          node-version: 26.14.0
+
+      # Only git runs on the patches: nothing submitted is built or executed here.
+      - name: Check the listings
+        # A listing's own capture already succeeded: a failed check must not fail its run.
+        continue-on-error: ${{ inputs.only != '' }}
+        id: check
+        env:
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=(--work "$RUNNER_TEMP/compat" --out "$RUNNER_TEMP/compat.json")
+          if [ -n "$ONLY" ]; then
+            [[ "$ONLY" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "Invalid slug" >&2; exit 1; }
+            args+=(--only "$ONLY")
+          fi
+          node packages/capture/src/compat.mjs "${args[@]}" "$SWAPUI_URL" > /dev/null
+          jq -c '{ t3Version, only, tested, broken, conflicts }' "$RUNNER_TEMP/compat.json"
+          echo "t3_version=$(jq -r .t3Version "$RUNNER_TEMP/compat.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Report to swapui
+        if: steps.check.outcome == 'success'
+        continue-on-error: ${{ inputs.only != '' }}
+        env:
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+        run: |
+          umask 077
+          printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          # Retries network errors and 5xx only; any other answer is final.
+          for attempt in 1 2 3 4; do
+            status=$(curl -sS -o "$RUNNER_TEMP/response" -w '%{http_code}' \
+              -X POST -H @"$RUNNER_TEMP/auth-header" -H "content-type: application/json" \
+              --data-binary @"$RUNNER_TEMP/compat.json" "$SWAPUI_URL/api/compat") || status=000
+            if [[ "$status" != 000 && "$status" != 5* ]]; then
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 5))
+            fi
+          done
+          echo "Swapui answered $status: $(cat "$RUNNER_TEMP/response")"
+          [[ "$status" == 2* ]]
+
+      # The refresh starts a sweep when no sweep has been saved for the newest release.
+      - name: Mark the release swept
+        if: inputs.only == '' && success()
+        env:
+          T3_VERSION: ${{ steps.check.outputs.t3_version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/swept"
+          printf '%s\n' "$T3_VERSION" > "$RUNNER_TEMP/swept/version"
+      - uses: actions/cache/save@v4
+        if: inputs.only == '' && success()
+        with:
+          path: ${{ runner.temp }}/swept
+          key: compat-swept-${{ steps.check.outputs.t3_version }}

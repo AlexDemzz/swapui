@@ -1,15 +1,10 @@
-import { readFileSync, readdirSync } from "node:fs";
-
-import { createClient } from "@libsql/client";
 import type { Session } from "@swapui/auth";
 import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
-import { relations } from "@swapui/db/relations";
 import { user } from "@swapui/db/schema/auth";
 import { submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
 import { and, eq, isNull } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/libsql";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { nextQueuePosition, queuePositions, startCaptures } from "./capture";
@@ -20,8 +15,8 @@ import {
 } from "./capture-limits";
 import { REFRESH_USER_ID } from "./refresh-listing";
 import { appRouter } from "./routers/index";
+import { migratedDb } from "./test-db";
 
-const MIGRATIONS = `${import.meta.dirname}/../../db/src/migrations/`;
 const MINUTE_MS = 60_000;
 const github = { token: "test-token", captureRepo: "swapui/test" };
 
@@ -40,19 +35,6 @@ const check: SubmissionCheck = {
 
 let db: Database;
 let dispatched: string[];
-
-// Every migration the app runs on D1, on an in-memory SQLite database.
-const migratedDb = async () => {
-  const client = createClient({ url: ":memory:" });
-  const folders = readdirSync(MIGRATIONS).toSorted();
-  for (const folder of folders) {
-    // oxlint-disable-next-line no-await-in-loop -- migrations run in order
-    await client.executeMultiple(
-      readFileSync(`${MIGRATIONS}${folder}/migration.sql`, "utf-8")
-    );
-  }
-  return drizzle({ client, relations }) as unknown as Database;
-};
 
 const addUser = async (id: string) => {
   await db.insert(user).values({ id, name: id, email: `${id}@test.invalid` });
