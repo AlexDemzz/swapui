@@ -1,4 +1,5 @@
 import type { Database } from "@swapui/db";
+import { kindOfManifest } from "@swapui/db/catalog-values";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
@@ -20,7 +21,7 @@ import { MAX_IN_REVIEW_PER_USER } from "../capture-limits";
 import type { RateLimiter } from "../context";
 import { checkSource } from "../github";
 import { protectedProcedure, router } from "../index";
-import { listingFields, slugField } from "../listing-input";
+import { replacesFor, submissionFields } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
@@ -216,6 +217,8 @@ const createSubmission = async (
       title: input.title,
       description: input.description,
       slug: input.slug,
+      kind: input.kind,
+      replaces: replacesFor(input.kind, input.replaces),
       check,
     })
     .returning()
@@ -272,7 +275,7 @@ export const submissionRouter = router({
       return { ...row, queuePosition: positions?.get(row.id) ?? null };
     }),
 
-  // The submit form's first step: what frontend.json says, to fill in the title and description.
+  // The submit form's first step: what frontend.json says, to fill in the details.
   inspect: protectedProcedure
     .input(linkInput)
     .mutation(async ({ ctx, input }) => {
@@ -280,10 +283,13 @@ export const submissionRouter = router({
       await assertUnderCeiling(ctx.db, ctx.session.user.id);
       await assertLinkCheckAllowed(ctx.linkCheckLimiter, ctx.session.user.id);
       const { check } = await inspectSource(ctx.db, ctx.github.token, link);
+      const declared = check.manifest?.kind;
       return {
         title: check.manifest?.title ?? "",
         description: check.manifest?.description ?? "",
         slug: check.manifest?.slug ?? "",
+        kind: declared ? kindOfManifest[declared] : null,
+        replaces: check.manifest?.replaces ?? [],
       };
     }),
 
@@ -310,8 +316,8 @@ export const submissionRouter = router({
     .input(
       z
         .object({ id: z.string() })
-        .extend(listingFields.shape)
-        .extend({ slug: slugField.optional() })
+        .extend(submissionFields.shape)
+        .extend({ slug: submissionFields.shape.slug.optional() })
     )
     .mutation(async ({ ctx, input }) => {
       const pending = and(
@@ -340,6 +346,8 @@ export const submissionRouter = router({
         .set({
           title: input.title,
           description: input.description,
+          kind: input.kind,
+          replaces: replacesFor(input.kind, input.replaces),
           // Left out, a submission sent before slugs keeps getting one from its title.
           ...(input.slug ? { slug: input.slug } : {}),
         })

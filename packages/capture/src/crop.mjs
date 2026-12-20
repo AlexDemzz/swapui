@@ -14,15 +14,15 @@ export const CELL = 16 * SCALE;
 export const MIN_CROP_WIDTH = 480 * SCALE;
 const CELL_SHARE = 0.08;
 const PAD = 24 * SCALE;
-// A change across most of the page (a reskin) keeps the whole frame rather than a near-full crop.
+// A change across most of the page keeps the whole frame rather than a near-full crop.
 const FULL_FRAME_SHARE = 0.85;
 // A tall, narrow change (a restyled sidebar) grown to 16:10 would be the whole page and read as a
 // theme, so its crop stops at this share of the page height and shows the change's top.
 const TALL_CROP_SHARE = 0.6;
 
-// A change across most of the page's width (sidebar and main column) is a reskin. Decided on the
-// change itself: a crop grown to 16:10 around a tall change can reach full width too.
-export const spansPage = (box, image) =>
+// A change across most of the page's width (sidebar and main column) is framed whole. Decided on
+// the change itself: a crop grown to 16:10 around a tall change can reach full width too.
+const spansPage = (box, image) =>
   box.right - box.left >= image.width * FULL_FRAME_SHARE;
 
 const SAMPLE_STEP = 7;
@@ -46,7 +46,7 @@ export const dominantColor = (image) => {
   return color;
 };
 
-export const toPixels = (rect, image) => ({
+const toPixels = (rect, image) => ({
   left: Math.max(0, Math.floor(rect.left * SCALE)),
   top: Math.max(0, Math.floor(rect.top * SCALE)),
   right: Math.min(image.width, Math.ceil(rect.right * SCALE)),
@@ -155,7 +155,7 @@ export const movedPopovers = (before, beforeLayout, after, afterLayout) => {
 };
 
 // The diff works in cells, so a change inside a panel can spill one cell past its edge.
-export const covers = (outer, inner) =>
+const covers = (outer, inner) =>
   inner.left >= outer.left - CELL &&
   inner.top >= outer.top - CELL &&
   inner.right <= outer.right + CELL &&
@@ -261,7 +261,7 @@ export const isolate = (image, subject, outPath) => {
 // that whole element; anything else is cropped around the change and the element holding it.
 export const frameCover = (best, layout, outPath) => {
   const { overlays, container, surface } = layout;
-  // A reskin is framed whole, even in a scene with a popover open.
+  // A change as wide as the page is framed whole, even in a scene with a popover open.
   if (spansPage(best.box, best.after)) {
     return crop(best.after, best.box, outPath);
   }

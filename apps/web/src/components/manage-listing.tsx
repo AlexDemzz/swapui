@@ -103,7 +103,10 @@ export const LinkGithub = ({ callbackError }: { callbackError?: string }) => {
   );
 };
 
-type OwnedListing = Pick<Frontend, "slug" | "title" | "description">;
+type OwnedListing = Pick<
+  Frontend,
+  "slug" | "title" | "description" | "kind" | "replaces"
+>;
 
 const RemoveListing = ({ item }: { item: OwnedListing }) => {
   const trpc = useTRPC();
@@ -177,7 +180,12 @@ const EditListing = ({ item }: { item: OwnedListing }) => {
   const update = useMutation(trpc.listing.update.mutationOptions());
   return (
     <EditDetails
-      details={{ title: item.title, description: item.description }}
+      details={{
+        title: item.title,
+        description: item.description,
+        kind: item.kind,
+        replaces: item.replaces ?? [],
+      }}
       slug={{ kind: "listed", slug: item.slug }}
       idPrefix={item.slug}
       save={async (value) => {
@@ -185,6 +193,8 @@ const EditListing = ({ item }: { item: OwnedListing }) => {
           slug: item.slug,
           title: value.title,
           description: value.description,
+          kind: value.kind ?? item.kind,
+          replaces: value.replaces,
         });
         await refresh();
         toast.success("Listing updated");

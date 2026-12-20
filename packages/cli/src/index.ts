@@ -20,6 +20,15 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import {
+  KINDS,
+  inApplyOrder,
+  replacedAreaNotes,
+  slotClash,
+  takeSlots,
+} from "./slots.ts";
+import type { Slotted } from "./slots.ts";
+
 const SITE = (process.env.SWAPUI_URL ?? "https://swapui.com").replace(
   /\/$/u,
   ""
@@ -43,13 +52,7 @@ const QUIT_POLL_MS = 500;
 const SETTINGS_MODE = 0o644;
 const SWITCH_COMMAND = "__switch";
 const MAX_PIECES = 8;
-const KINDS = new Set(["whole-ui", "component"]);
-
-interface PlanItem {
-  slug: string;
-  title: string;
-  kind: "whole-ui" | "component";
-  area: string;
+interface PlanItem extends Slotted {
   conflictsWith: string[];
   sourceUrl: string;
   commit: string | null;
@@ -259,6 +262,12 @@ const isPatchUrl = (value: unknown) => {
 const isOptionalString = (value: unknown) =>
   value === null || typeof value === "string";
 
+// Catalogs from before Layouts don't send `replaces`.
+const isOptionalAreaList = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
+
 // The plan comes over the network, so anything that reaches a path, git or fetch gets checked first.
 const isSafe = (item: unknown): item is PlanItem => {
   if (typeof item !== "object" || item === null) {
@@ -269,6 +278,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     title,
     kind,
     area,
+    replaces,
     conflictsWith,
     sourceUrl,
     commit,
@@ -282,6 +292,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     typeof kind === "string" &&
     KINDS.has(kind) &&
     typeof area === "string" &&
+    isOptionalAreaList(replaces) &&
     Array.isArray(conflictsWith) &&
     conflictsWith.every(
       (other) => typeof other === "string" && SLUG.test(other)
@@ -930,20 +941,12 @@ interface Flags {
   t3?: string;
 }
 
-const isTheme = (item: PlanItem) => item.kind === "whole-ui";
-
-// A theme restyles everything, so it applies first and the components land on top of it.
-const themeFirst = (plan: PlanItem[]) =>
-  plan.toSorted((a, b) => Number(isTheme(b)) - Number(isTheme(a)));
-
 const specOf = (plan: PlanItem[]) => plan.map((item) => item.slug).join("+");
 
-const pickOneTheme = (plan: PlanItem[]) => {
-  const themes = plan.filter(isTheme);
-  if (themes.length > 1) {
-    throw new StopError(
-      `Pick one theme: ${themes.map((item) => item.slug).join(" and ")} are both themes.`
-    );
+const assertNoSlotClash = (plan: PlanItem[]) => {
+  const clash = slotClash(plan);
+  if (clash) {
+    throw new StopError(clash);
   }
 };
 
@@ -983,7 +986,10 @@ const install = async (
   yes: boolean,
   counted: string[]
 ) => {
-  const ordered = themeFirst(plan);
+  const ordered = inApplyOrder(plan);
+  for (const note of replacedAreaNotes(ordered, counted)) {
+    say(note);
+  }
   await build(specOf(ordered), ordered, version, yes);
   await report(counted);
   say("Done.");
@@ -992,7 +998,7 @@ const install = async (
 
 const replaceWith = async (spec: string, flags: Flags) => {
   const plan = await fetchPlan(spec);
-  pickOneTheme(plan);
+  assertNoSlotClash(plan);
   await install(plan, detectVersion(flags.t3), flags.yes, slugsOf(spec));
 };
 
@@ -1005,7 +1011,8 @@ const askToReplace = (old: PlanItem, item: PlanItem, yes: boolean) => {
   return ask(question, false);
 };
 
-// Keeps what's installed; a new theme takes the theme's place, and a conflicting pick asks first.
+// Keeps what's installed; a new Theme or Layout takes the installed one's place, and a
+// conflicting pick asks first.
 const add = async (spec: string, flags: Flags) => {
   const lock = readLock();
   if (!lock) {
@@ -1029,15 +1036,15 @@ const add = async (spec: string, flags: Flags) => {
     fresh,
   });
   const added = plan.filter((item) => fresh.includes(item.slug));
-  pickOneTheme(added);
-  const newTheme = added.find(isTheme);
+  assertNoSlotClash(added);
   const dropped = gone.map((slug) => `- ${slug} (left the catalog)`);
-  let kept = plan.filter((item) => !fresh.includes(item.slug));
-  if (newTheme) {
-    for (const old of kept.filter(isTheme)) {
-      dropped.push(`- ${old.title} (${newTheme.title} is the theme now)`);
-    }
-    kept = kept.filter((item) => !isTheme(item));
+  const slots = takeSlots(
+    plan.filter((item) => !fresh.includes(item.slug)),
+    added
+  );
+  let { kept } = slots;
+  for (const { old, by, name } of slots.swapped) {
+    dropped.push(`- ${old.title} (${by.title} is the ${name} now)`);
   }
   for (const item of added) {
     for (const old of kept.filter((k) => item.conflictsWith.includes(k.slug))) {
@@ -1183,7 +1190,7 @@ Usage:
   swapui update            Rebuild with the newest versions
   swapui restore           Switch T3 Code back to its bundled frontend
 
-Slugs go space- or +-separated: swapui add quiet recent-models
+Slugs go space- or +-separated: swapui add quiet usage-rings
 
 Options:
   --yes          Answer yes, except to dropping a frontend; restarts T3 Code if it's open.
@@ -1220,7 +1227,7 @@ const main = async () => {
   if (Object.hasOwn(setCommands, command) && spec) {
     if (!isSpec(spec)) {
       throw new StopError(
-        `"${args.join(" ")}" isn't a list of slugs like quiet recent-models.`
+        `"${args.join(" ")}" isn't a list of slugs like quiet usage-rings.`
       );
     }
     await setCommands[command as keyof typeof setCommands](spec, flags);

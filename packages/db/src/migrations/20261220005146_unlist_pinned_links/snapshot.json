@@ -1,6 +1,6 @@
 {
   "id": "76deb907-5376-413d-8606-312f9d8fec4d",
-  "prevIds": ["96bf55c1-cca5-4a9b-82ab-4d7ba0ea07ec"],
+  "prevIds": ["7322281c-2929-48b2-ab9b-bb017e83be7f"],
   "version": "7",
   "dialect": "sqlite",
   "ddl": [
@@ -462,6 +462,16 @@
     },
     {
       "table": "frontend",
+      "name": "replaces",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "frontend",
       "name": "scope",
       "type": "text",
       "notNull": true,
@@ -843,6 +853,26 @@
     {
       "table": "submission",
       "name": "slug",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "submission",
+      "name": "kind",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "submission",
+      "name": "replaces",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

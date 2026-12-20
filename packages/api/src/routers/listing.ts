@@ -6,7 +6,8 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { protectedProcedure, router } from "../index";
-import { listingFields } from "../listing-input";
+import { areaForKind } from "../listing-area";
+import { listingEditFields, replacesFor } from "../listing-input";
 
 const slugInput = z.object({ slug: z.string().min(1).max(120) });
 
@@ -41,11 +42,17 @@ export const listingRouter = router({
   }),
 
   update: protectedProcedure
-    .input(slugInput.extend(listingFields.shape))
+    .input(slugInput.extend(listingEditFields.shape))
     .mutation(async ({ ctx, input }) => {
       const [updated] = await ctx.db
         .update(frontend)
-        .set({ title: input.title, description: input.description })
+        .set({
+          title: input.title,
+          description: input.description,
+          kind: input.kind,
+          area: areaForKind(input.kind),
+          replaces: replacesFor(input.kind, input.replaces),
+        })
         .where(
           and(
             eq(frontend.slug, input.slug),

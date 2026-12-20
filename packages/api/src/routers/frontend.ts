@@ -2,6 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import type { Database } from "@swapui/db";
 import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
+import type { FrontendKind } from "@swapui/db/catalog-values";
 import {
   frontend,
   frontendConflict,
@@ -48,6 +49,14 @@ export class MissingListingsError extends Error {
     this.slugs = slugs;
   }
 }
+
+// The builder's single-pick steps, and the kind each one picks.
+const slotSteps = {
+  theme: "whole-ui",
+  layout: "layout",
+} as const satisfies Record<string, FrontendKind>;
+type SlotStep = keyof typeof slotSteps;
+const isSlotStep = (step: string): step is SlotStep => step in slotSteps;
 
 const POPULAR_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -110,30 +119,28 @@ export const frontendRouter = router({
   ),
 
   // The builder's options for one step, minus what conflicts with the current picks.
-  // A theme replaces the current one, so it only has to work with the components.
+  // A Theme or a Layout replaces the current one, so it only has to work with the rest.
   available: publicProcedure
     .input(
       z.object({
-        step: z.union([z.literal("theme"), z.enum(frontendAreas)]),
+        step: z.union([
+          z.literal("theme"),
+          z.literal("layout"),
+          z.enum(frontendAreas),
+        ]),
         picks: z.array(slug).max(MAX_PIECES),
       })
     )
     .query(async ({ ctx, input }) => {
+      const { step } = input;
+      const slotKind = isSlotStep(step) ? slotSteps[step] : null;
+      const ofStep = isSlotStep(step)
+        ? eq(frontend.kind, slotSteps[step])
+        : and(eq(frontend.kind, "component"), eq(frontend.area, step));
       const options = await ctx.db
         .select({ slug: frontend.slug })
         .from(frontend)
-        .where(
-          and(
-            listed,
-            isNotNull(frontend.changedFiles),
-            input.step === "theme"
-              ? eq(frontend.kind, "whole-ui")
-              : and(
-                  eq(frontend.kind, "component"),
-                  eq(frontend.area, input.step)
-                )
-          )
-        )
+        .where(and(listed, isNotNull(frontend.changedFiles), ofStep))
         .orderBy(desc(frontend.addedAt), frontend.slug);
       if (input.picks.length === 0) {
         return options.map((option) => option.slug);
@@ -154,9 +161,7 @@ export const frontendRouter = router({
           ),
       ]);
       const against = new Set(
-        picked
-          .filter((pick) => input.step !== "theme" || pick.kind !== "whole-ui")
-          .map((pick) => pick.slug)
+        picked.filter((pick) => pick.kind !== slotKind).map((pick) => pick.slug)
       );
       const blocked = new Set<string>();
       for (const { a, b } of conflicts) {

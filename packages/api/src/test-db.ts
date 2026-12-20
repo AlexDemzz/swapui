@@ -1,0 +1,21 @@
+import { readFileSync, readdirSync } from "node:fs";
+
+import { createClient } from "@libsql/client";
+import type { Database } from "@swapui/db";
+import { relations } from "@swapui/db/relations";
+import { drizzle } from "drizzle-orm/libsql";
+
+const MIGRATIONS = `${import.meta.dirname}/../../db/src/migrations/`;
+
+// Every migration the app runs on D1, on an in-memory SQLite database.
+export const migratedDb = async () => {
+  const client = createClient({ url: ":memory:" });
+  const folders = readdirSync(MIGRATIONS).toSorted();
+  for (const folder of folders) {
+    // oxlint-disable-next-line no-await-in-loop -- migrations run in order
+    await client.executeMultiple(
+      readFileSync(`${MIGRATIONS}${folder}/migration.sql`, "utf-8")
+    );
+  }
+  return drizzle({ client, relations }) as unknown as Database;
+};

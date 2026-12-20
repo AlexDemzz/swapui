@@ -3,6 +3,7 @@ import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { captureUsage, frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import { startCaptures, utcDay } from "./capture";
 import { REFRESH_CAPTURES_PER_DAY } from "./capture-limits";
@@ -350,14 +351,15 @@ export const refreshListings = async (db: Database, github: GithubAccess) => {
 };
 
 // A recapture's cover replaces the listing's, unless the author removed it meanwhile. The
-// previous cover stays in storage: shared links and social previews may still show it.
+// previous cover stays in storage: shared links and social previews may still show it. The kind
+// stays the author's.
 export const applyRecapture = (
   db: Database,
   slug: string,
   values: Pick<
     typeof frontend.$inferInsert,
-    "coverUrl" | "builtFor" | "kind" | "area" | "coverCommit"
-  >
+    "coverUrl" | "builtFor" | "coverCommit"
+  > & { area: SQL }
 ) =>
   db
     .update(frontend)

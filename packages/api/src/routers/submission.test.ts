@@ -1,19 +1,14 @@
-import { readFileSync, readdirSync } from "node:fs";
-
-import { createClient } from "@libsql/client";
 import type { Session } from "@swapui/auth";
 import type { Database } from "@swapui/db";
-import { relations } from "@swapui/db/relations";
 import { user } from "@swapui/db/schema/auth";
 import { frontend } from "@swapui/db/schema/catalog";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/libsql";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { ALREADY_LISTED, SLUG_TAKEN } from "../submission-input";
+import { migratedDb } from "../test-db";
 import { appRouter } from "./index";
 
-const MIGRATIONS = `${import.meta.dirname}/../../../db/src/migrations/`;
 const HEAD = "a".repeat(40);
 const PATCH = `diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
 --- a/apps/web/src/main.tsx
@@ -24,17 +19,6 @@ const PATCH = `diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
 `;
 
 let db: Database;
-
-const migratedDb = async () => {
-  const client = createClient({ url: ":memory:" });
-  for (const folder of readdirSync(MIGRATIONS).toSorted()) {
-    // oxlint-disable-next-line no-await-in-loop -- migrations run in order
-    await client.executeMultiple(
-      readFileSync(`${MIGRATIONS}${folder}/migration.sql`, "utf-8")
-    );
-  }
-  return drizzle({ client, relations }) as unknown as Database;
-};
 
 // A public, non-fork repository whose main branch holds the patches.
 const fakeGithub = (url: string) => {
@@ -79,6 +63,8 @@ const submit = (url: string, slug: string) =>
     title: "Recent models in the picker",
     description: "The model picker leads with your most-used models.",
     slug,
+    kind: null,
+    replaces: [],
   });
 
 beforeEach(async () => {

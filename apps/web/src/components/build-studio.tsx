@@ -19,10 +19,10 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { buildActions } from "@/lib/build";
-import { THEME_STEP, buildSteps } from "@/lib/build-steps";
+import { THEME_STEP, buildSteps, isSlotStep } from "@/lib/build-steps";
 import type { BuildStep } from "@/lib/build-steps";
 import type { Frontend } from "@/lib/frontends";
-import { buildCommand, isTheme } from "@/lib/mix";
+import { buildCommand } from "@/lib/mix";
 import type { useCurrentBuild } from "@/lib/use-current-build";
 import { useTRPC } from "@/utils/trpc";
 
@@ -37,12 +37,21 @@ const STOCK_COVER = "/generated/stock.png";
 // Covers in the first row of the widest grid (xl:grid-cols-3) load eagerly.
 const FIRST_ROW = 3;
 
+const slotPick = (step: BuildStep, build: CurrentBuild) =>
+  step.id === THEME_STEP ? build.base : build.layout;
+
 const picksFor = (step: BuildStep, build: CurrentBuild): Frontend[] => {
-  if (step.id === THEME_STEP) {
-    return build.base ? [build.base] : [];
+  if (isSlotStep(step.id)) {
+    const pick = slotPick(step, build);
+    return pick ? [pick] : [];
   }
   return build.add.filter((item) => item.area === step.id);
 };
+
+const setSlot = (step: BuildStep, slug: string | null) =>
+  step.id === THEME_STEP
+    ? buildActions.setBase(slug)
+    : buildActions.setLayout(slug);
 
 const stepValue = (step: BuildStep, picks: Frontend[]) => {
   const [first] = picks;
@@ -215,7 +224,29 @@ const OptionCard = ({
   </button>
 );
 
-export const PickStep = ({
+// The picked Layout's author says it takes this area over; picks here still install.
+const ReplacedNote = ({
+  step,
+  build,
+}: {
+  step: BuildStep;
+  build: CurrentBuild;
+}) => {
+  const { layout } = build;
+  const replaced =
+    !isSlotStep(step.id) && layout?.replaces?.some((area) => area === step.id);
+  if (!(layout && replaced)) {
+    return null;
+  }
+  return (
+    <p className="text-muted-foreground text-sm text-pretty">
+      {layout.title} replaces the {step.label.toLowerCase()}; picks here may not
+      show.
+    </p>
+  );
+};
+
+const StepOptions = ({
   step,
   build,
 }: {
@@ -223,7 +254,7 @@ export const PickStep = ({
   build: CurrentBuild;
 }) => {
   const trpc = useTRPC();
-  const theme = step.id === THEME_STEP;
+  const slot = isSlotStep(step.id);
   const { data: available } = useQuery({
     ...trpc.frontend.available.queryOptions({
       step: step.id,
@@ -233,13 +264,13 @@ export const PickStep = ({
   });
   const open = new Set(available);
   const isPicked = (item: Frontend) =>
-    theme
-      ? build.base?.slug === item.slug
+    slot
+      ? slotPick(step, build)?.slug === item.slug
       : build.add.some((entry) => entry.slug === item.slug);
   const shown = step.options.filter(
     (item) => isPicked(item) || open.has(item.slug)
   );
-  if (!theme && step.options.length === 0) {
+  if (!slot && step.options.length === 0) {
     return (
       <Empty className="min-h-[50vh]">
         <h2 className="sr-only">{step.label}</h2>
@@ -256,7 +287,7 @@ export const PickStep = ({
       </Empty>
     );
   }
-  if (!theme && shown.length === 0) {
+  if (!slot && shown.length === 0) {
     return available ? (
       <Empty className="min-h-[50vh]">
         <h2 className="sr-only">{step.label}</h2>
@@ -274,15 +305,17 @@ export const PickStep = ({
     <div className="flex flex-col gap-5">
       <h2 className="sr-only">{step.label}</h2>
       <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-        {theme ? (
+        {slot ? (
           <OptionCard
             title="Stock T3 Code"
             cover={STOCK_COVER}
-            selected={build.base === null}
-            onToggle={() => buildActions.setBase(null)}
+            selected={slotPick(step, build) === null}
+            onToggle={() => setSlot(step, null)}
             eager
             note={
-              <span className="text-muted-foreground text-sm">No theme</span>
+              <span className="text-muted-foreground text-sm">
+                No {step.label.toLowerCase()}
+              </span>
             }
           />
         ) : null}
@@ -302,8 +335,8 @@ export const PickStep = ({
                 </span>
               }
               onToggle={() =>
-                isTheme(item)
-                  ? buildActions.setBase(selected ? null : item.slug)
+                slot
+                  ? setSlot(step, selected ? null : item.slug)
                   : buildActions.toggle(item.slug)
               }
             />
@@ -313,6 +346,19 @@ export const PickStep = ({
     </div>
   );
 };
+
+export const PickStep = ({
+  step,
+  build,
+}: {
+  step: BuildStep;
+  build: CurrentBuild;
+}) => (
+  <div className="flex flex-col gap-5">
+    <ReplacedNote step={step} build={build} />
+    <StepOptions step={step} build={build} />
+  </div>
+);
 
 export const BuildStudio = ({
   build,

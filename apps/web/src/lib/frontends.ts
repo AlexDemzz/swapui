@@ -18,7 +18,7 @@ export const SITE_TAGLINE = "Custom frontends for T3 Code";
 export const builtFor = (item: Frontend) =>
   item.coverCommit === item.commitSha ? item.builtFor : null;
 
-export const feedKinds = ["theme", "component"] as const;
+export const feedKinds = ["theme", "layout", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
 
 // Popular comes first and is the default, so it stays out of the URL.
@@ -36,6 +36,7 @@ export type FeedSearch = z.infer<typeof feedSearchSchema>;
 
 export const valueLabels: Record<string, string> = {
   "whole-ui": "Theme",
+  layout: "Layout",
   component: "Component",
   sidebar: "Sidebar",
   composer: "Composer",
@@ -54,8 +55,14 @@ export const valueLabels: Record<string, string> = {
 
 export const labelFor = (value: string) => valueLabels[value] ?? value;
 
+const feedKindOfKind: Record<Frontend["kind"], FeedKind> = {
+  "whole-ui": "theme",
+  layout: "layout",
+  component: "component",
+};
+
 export const feedKindOf = (item: Pick<Frontend, "kind">): FeedKind =>
-  item.kind === "whole-ui" ? "theme" : "component";
+  feedKindOfKind[item.kind];
 
 const matchesQuery = (item: Frontend, query: string | undefined) => {
   if (!query) {
@@ -76,7 +83,8 @@ export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
     (item) =>
       matchesQuery(item, search.q) &&
       (!search.kind || feedKindOf(item) === search.kind) &&
-      (!search.area || item.area === search.area)
+      // Areas describe components: a Theme or a Layout sits in none of them.
+      (!search.area || (item.kind === "component" && item.area === search.area))
   );
 
 // Popular counts installs over the last 30 days. The list arrives newest first, and a

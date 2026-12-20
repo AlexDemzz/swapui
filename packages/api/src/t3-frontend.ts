@@ -1,3 +1,4 @@
+import { manifestKinds, replaceableAreas } from "@swapui/db/catalog-values";
 import { z } from "zod";
 
 import { DESCRIPTION_MAX, TITLE_MAX, TITLE_MIN } from "./listing-input";
@@ -195,6 +196,19 @@ export const frontendManifest = z.object({
   description: z.string().trim().max(DESCRIPTION_MAX).optional(),
   // Checked by the submit form, which shows what's wrong with it, not by the link check.
   slug: z.string().trim().optional().catch(undefined),
+  kind: z
+    .enum(manifestKinds, {
+      error: `kind is one of ${manifestKinds.join(", ")}.`,
+    })
+    .optional(),
+  // Only a Layout's counts; the submission drops it for any other kind.
+  replaces: z
+    .array(
+      z.enum(replaceableAreas, {
+        error: `replaces lists areas among ${replaceableAreas.join(", ")}.`,
+      })
+    )
+    .optional(),
 });
 
 export const describeIssues = (error: z.ZodError) =>

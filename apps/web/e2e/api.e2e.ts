@@ -19,8 +19,9 @@ import { test } from "./support/fixtures";
 const PlanItem = z.object({
   slug: z.string(),
   title: z.string(),
-  kind: z.enum(["whole-ui", "component"]),
+  kind: z.enum(["whole-ui", "layout", "component"]),
   area: z.string(),
+  replaces: z.array(z.string()).nullable(),
   conflictsWith: z.array(z.string()),
   sourceUrl: z.string().url(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
