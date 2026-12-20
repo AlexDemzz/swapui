@@ -20,6 +20,7 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { applyStopReason, notUpdatedNote } from "./release.ts";
 import {
   KINDS,
   inApplyOrder,
@@ -57,6 +58,7 @@ interface PlanItem extends Slotted {
   sourceUrl: string;
   commit: string | null;
   testedOn: string | null;
+  brokenOn?: string | null;
   patches: string[];
 }
 
@@ -262,6 +264,10 @@ const isPatchUrl = (value: unknown) => {
 const isOptionalString = (value: unknown) =>
   value === null || typeof value === "string";
 
+// Older catalogs don't send `brokenOn`.
+const isOptionalRelease = (value: unknown) =>
+  value === undefined || isOptionalString(value);
+
 // Catalogs from before Layouts don't send `replaces`.
 const isOptionalAreaList = (value: unknown) =>
   value === undefined ||
@@ -283,6 +289,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     sourceUrl,
     commit,
     testedOn,
+    brokenOn,
     patches,
   } = item as Record<keyof PlanItem, unknown>;
   return (
@@ -299,6 +306,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     ) &&
     typeof sourceUrl === "string" &&
     isOptionalString(testedOn) &&
+    isOptionalRelease(brokenOn) &&
     (commit === null || (typeof commit === "string" && COMMIT.test(commit))) &&
     Array.isArray(patches) &&
     patches.every(isPatchUrl)
@@ -362,6 +370,10 @@ const describe = (item: PlanItem, version: string) => {
     item.testedOn === version || item.testedOn?.startsWith(`${version} `);
   if (item.testedOn && !sameVersion) {
     say(`  Tested on T3 Code ${item.testedOn}, you have ${version}`);
+  }
+  const note = notUpdatedNote(item, version);
+  if (note) {
+    say(note);
   }
   say(`  Applies ${item.patches.length} diff(s) to T3 Code`);
 };
@@ -456,6 +468,7 @@ const applyDiff = (
 const applyPatches = async (
   plan: PlanItem[],
   checkout: string,
+  version: string,
   prompt: (reason: string) => string
 ) => {
   const diffs = await Promise.all(
@@ -469,7 +482,7 @@ const applyPatches = async (
   for (const { item, patches } of diffs) {
     for (const { url, text } of patches) {
       say(`Applying ${item.title}…`);
-      const reason = `${item.title} doesn't apply cleanly.`;
+      const reason = applyStopReason(item, version);
       must(
         applyDiff(checkout, url, text, prompt(reason)),
         reason,
@@ -931,7 +944,7 @@ const build = async (
   const base = `a T3 Code checkout started from the ${tag} release tag`;
   const prompt = (reason: string) => agentPrompt(plan, base, reason);
   const checkout = prepareCheckout(tag);
-  await applyPatches(plan, checkout, prompt);
+  await applyPatches(plan, checkout, version, prompt);
   publish(buildWeb(checkout, prompt("The build failed.")));
   writeLock(spec, plan, version);
 };

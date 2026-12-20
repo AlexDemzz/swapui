@@ -59,7 +59,7 @@ Authors follow their submissions at `/submissions`. They edit the title, descrip
 
 Every build reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches (Theme, then Layout, then Components), builds `apps/web` and copies it to `~/.swapui/active`. What's installed is kept in `~/.swapui/swapui-lock.json`. Slugs go space- or `+`-separated.
 
-The plan gives each frontend the T3 Code release its commit was built on (`testedOn`) and a release it doesn't apply on (`brokenOn`, null when none is known). When `testedOn` isn't the installed T3 Code version, the CLI prints "Tested on T3 Code <x>, you have <y>" under that frontend, then builds every frontend asked for.
+The plan gives each frontend the T3 Code release its commit was built on (`testedOn`) and a release it doesn't apply on (`brokenOn`, null when none is known). When `testedOn` isn't the installed T3 Code version, the CLI prints "Tested on T3 Code <x>, you have <y>" under that frontend. When `brokenOn` is the installed version, it also prints "Not updated for T3 Code <y> yet" and, if that frontend's patches then don't apply, gives that cause in the prompt it prints for the user's agent. It builds every frontend asked for.
 
 The CLI only downloads patches from `github.com` and `raw.githubusercontent.com`, and runs a plan when its slugs are the ones asked. When a patch doesn't apply, it stops and prints a prompt the user's agent can finish with. Point it at another catalog with `SWAPUI_URL`, for example `SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts add quiet`.
 
