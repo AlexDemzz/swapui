@@ -101,3 +101,35 @@ test("a shared build link skips slugs that aren't in the catalog", async ({
     screen.getByRole("button", "Theme: Stock T3 Code", visible)
   ).toBeVisible();
 });
+
+test("the builder picks one Layout and notes the areas it replaces", async ({
+  app,
+  screen,
+}) => {
+  await app.open("/build/quiet");
+  const command = screen.getByLabel("Install command", visible);
+  await expect(command).toHaveValue("npx swapui use quiet");
+
+  await screen.getByRole("button", "Layout: Stock", visible).tap();
+  const shell = screen.getByRole("button", /^Preview of Workspace shell/u);
+  await shell.tap();
+  await expect(shell).toHaveAttribute("aria-pressed", "true");
+  await expect(command).toHaveValue("npx swapui use quiet+workspace-shell");
+
+  await screen.getByRole("button", "Sidebar: Stock", visible).tap();
+  await expect(
+    screen.getByText(
+      "Workspace shell with groups, tabs and Mission Control replaces the sidebar; picks here may only show in its stock mode."
+    )
+  ).toBeVisible();
+
+  await screen
+    .getByRole(
+      "button",
+      "Layout: Workspace shell with groups, tabs and Mission Control",
+      visible
+    )
+    .tap();
+  await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
+  await expect(command).toHaveValue("npx swapui use quiet");
+});

@@ -15,7 +15,7 @@ import {
   frontendScopes,
   submissionStatuses,
 } from "../catalog-values";
-import type { SubmissionCheck } from "../catalog-values";
+import type { ReplaceableArea, SubmissionCheck } from "../catalog-values";
 import { user } from "./auth";
 
 const createdAt = () =>
@@ -29,8 +29,11 @@ export const frontend = sqliteTable(
     slug: text("slug").primaryKey(),
     title: text("title").notNull(),
     description: text("description").notNull(),
+    // Declared by the author, or suggested by the first capture; a recapture never changes it.
     kind: text("kind", { enum: frontendKinds }).notNull(),
     area: text("area", { enum: frontendAreas }).notNull(),
+    // A Layout's word on the areas it takes over, so the builder and CLI can say so. Advisory only.
+    replaces: text("replaces", { mode: "json" }).$type<ReplaceableArea[]>(),
     scope: text("scope", { enum: frontendScopes }).notNull(),
     authorHandle: text("author_handle").notNull(),
     // GitHub's numeric user id: handles change, ids don't. A GitHub sign-in with this id owns the listing.
@@ -114,6 +117,9 @@ export const submission = sqliteTable(
     description: text("description"),
     // The slug the author picked; null on submissions sent before they could.
     slug: text("slug"),
+    // The kind the author declared; null lets the capture suggest one.
+    kind: text("kind", { enum: frontendKinds }),
+    replaces: text("replaces", { mode: "json" }).$type<ReplaceableArea[]>(),
     status: text("status", { enum: submissionStatuses })
       .default("in-review")
       .notNull(),

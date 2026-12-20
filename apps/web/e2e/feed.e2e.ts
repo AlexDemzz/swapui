@@ -78,12 +78,29 @@ test("the rail filters the feed by kind and drives ?kind=", async ({
     feed.getByRole("link", "Recent models in the picker")
   ).toBeHidden();
 
+  await rail.getByRole("link", /^Layouts/u).click();
+  await expect(browser).toHaveURL("/?kind=layout");
+  await expect(
+    feed.getByRole(
+      "link",
+      "Workspace shell with groups, tabs and Mission Control"
+    )
+  ).toBeVisible();
+  await expect(feed.getByRole("link", "Quiet")).toBeHidden();
+
   await rail.getByRole("link", /^Components/u).click();
   await expect(browser).toHaveURL("/?kind=component");
   await expect(feed.getByRole("link", "Quiet")).toBeHidden();
   await expect(
     feed.getByRole("link", "Recent models in the picker")
   ).toBeVisible();
+  // A Layout sits in no component area, even the one it replaces.
+  await expect(
+    feed.getByRole(
+      "link",
+      "Workspace shell with groups, tabs and Mission Control"
+    )
+  ).toBeHidden();
 
   await rail.getByRole("link", /^All/u).click();
   await expect(browser).toHaveURL("/");

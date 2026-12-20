@@ -9,6 +9,7 @@ import type { FeedKind } from "@/lib/frontends";
 export interface FeedRailCounts {
   all: number;
   theme: number;
+  layout: number;
   component: number;
   areas: { area: FrontendArea; count: number }[];
 }
@@ -91,6 +92,14 @@ export const FeedRail = ({
             count={counts.theme}
             to={{ kind: "theme" }}
             current={kind === "theme"}
+          />
+        </li>
+        <li>
+          <RailLink
+            label="Layouts"
+            count={counts.layout}
+            to={{ kind: "layout" }}
+            current={kind === "layout"}
           />
         </li>
         <li>

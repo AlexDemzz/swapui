@@ -12,6 +12,7 @@ import {
   linkInput,
   submitInput,
 } from "@swapui/api/submission-input";
+import type { FrontendKind, ReplaceableArea } from "@swapui/db/catalog-values";
 import { Button } from "@swapui/ui/components/button";
 import {
   Field,
@@ -48,6 +49,7 @@ import { TRPCClientError } from "@trpc/client";
 import { useState } from "react";
 
 import { FrontendCover } from "@/components/frontend-card";
+import { KindField, ReplacesField } from "@/components/kind-fields";
 import { readyIn } from "@/components/submission-status";
 import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
@@ -150,7 +152,14 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
   };
 
   const form = useForm({
-    defaultValues: { url: "", title: "", slug: "", description: "" },
+    defaultValues: {
+      url: "",
+      title: "",
+      slug: "",
+      description: "",
+      kind: null as FrontendKind | null,
+      replaces: [] as ReplaceableArea[],
+    },
     validators: { onChange: submitInput, onSubmit: submitInput },
     // The details mount after the link was checked, so a send must validate them, not stop early.
     canSubmitWhenInvalid: true,
@@ -216,7 +225,13 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
     try {
       const found = await inspect.mutateAsync(parsed.data);
       // A new link starts its details over, errors from the last one included.
-      for (const name of ["title", "slug", "description"] as const) {
+      for (const name of [
+        "title",
+        "slug",
+        "description",
+        "kind",
+        "replaces",
+      ] as const) {
         form.resetField(name);
       }
       // Untouched, so an empty field only says so once the author sends.
@@ -228,9 +243,12 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
       form.setFieldValue("description", found.description, {
         dontUpdateMeta: true,
       });
+      form.setFieldValue("kind", found.kind, { dontUpdateMeta: true });
+      form.setFieldValue("replaces", found.replaces, { dontUpdateMeta: true });
       setChecked({
         url,
-        filled: found.title !== "" || found.description !== "",
+        filled:
+          found.title !== "" || found.description !== "" || found.kind !== null,
       });
       goTo(2, "title");
     } catch (error) {
@@ -441,6 +459,29 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
                     </Field>
                   );
                 }}
+              </form.Field>
+              <form.Field name="kind">
+                {(field) => (
+                  <>
+                    <KindField
+                      id={field.name}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      optional
+                    />
+                    {field.state.value === "layout" ? (
+                      <form.Field name="replaces">
+                        {(replaces) => (
+                          <ReplacesField
+                            id={replaces.name}
+                            value={replaces.state.value}
+                            onChange={replaces.handleChange}
+                          />
+                        )}
+                      </form.Field>
+                    ) : null}
+                  </>
+                )}
               </form.Field>
             </FieldGroup>
           </div>

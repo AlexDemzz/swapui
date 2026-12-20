@@ -1,6 +1,7 @@
 import type {
   FrontendArea,
   FrontendKind,
+  ReplaceableArea,
   SubmissionCheck,
 } from "@swapui/db/catalog-values";
 import type { frontend, submission } from "@swapui/db/schema/catalog";
@@ -62,6 +63,8 @@ export interface PlanItem {
   title: string;
   kind: FrontendKind;
   area: FrontendArea;
+  /** A Layout's areas it takes over, as its author says. Advisory: nothing is dropped for it. */
+  replaces: ReplaceableArea[] | null;
   /** The other slugs in the same request whose patches don't apply together with this one. */
   conflictsWith: string[];
   sourceUrl: string;
@@ -81,6 +84,7 @@ export const planFor = (
   title: row.title,
   kind: row.kind,
   area: row.area,
+  replaces: row.kind === "layout" ? row.replaces : null,
   conflictsWith,
   sourceUrl: row.sourceUrl ?? "",
   // The release the cover was captured on, which only vouches for the commit it shows.

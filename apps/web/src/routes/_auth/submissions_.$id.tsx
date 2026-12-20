@@ -97,7 +97,12 @@ const EditSubmission = ({ item }: { item: Submission }) => {
   const update = useMutation(trpc.submission.update.mutationOptions());
   return (
     <EditDetails
-      details={{ title: item.title, description: item.description ?? "" }}
+      details={{
+        title: item.title,
+        description: item.description ?? "",
+        kind: item.kind,
+        replaces: item.replaces ?? [],
+      }}
       slug={{ kind: "editable", slug: item.slug }}
       idPrefix={item.id}
       save={async (value) => {
@@ -105,6 +110,8 @@ const EditSubmission = ({ item }: { item: Submission }) => {
           id: item.id,
           title: value.title,
           description: value.description,
+          kind: value.kind,
+          replaces: value.replaces,
           // Left empty, a submission sent before slugs gets one from its title when listed.
           ...(value.slug ? { slug: value.slug } : {}),
         });
