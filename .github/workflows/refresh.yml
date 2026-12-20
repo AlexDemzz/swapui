@@ -1,5 +1,6 @@
 # Every hour, swapui checks a few listings' sources: installs follow the newest commit that passes
-# the submission checks, and a listing whose cover shows an older commit gets a new capture.
+# the submission checks, and a listing whose cover shows an older commit gets a new capture. When
+# T3 Code ships a release no compat sweep has run on yet, every pair of listings is checked again.
 name: Refresh
 
 on:
@@ -27,3 +28,36 @@ jobs:
           # No retry: a run that timed out may still be queueing recaptures.
           curl --fail-with-body --silent --show-error --max-time 120 \
             -X POST -H @"$RUNNER_TEMP/auth-header" "$SWAPUI_URL/api/refresh"
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      swept: ${{ steps.swept.outputs.cache-hit }}
+    steps:
+      # The newest stable tag, as packages/capture/src/config.mjs picks it.
+      - name: Read the newest T3 Code release
+        id: release
+        run: |
+          tag=$(git ls-remote --tags --refs https://github.com/pingdotgg/t3code.git \
+            | sed -n 's|.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | sort -V | tail -n 1)
+          [ -n "$tag" ] || { echo "No T3 Code release found" >&2; exit 1; }
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      # compat.yml saves this key after a sweep of that release.
+      - name: Look for a sweep of it
+        id: swept
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/swept
+          key: compat-swept-${{ steps.release.outputs.version }}
+          lookup-only: true
+
+  sweep:
+    needs: release
+    if: needs.release.outputs.swept != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/compat.yml
+    secrets:
+      CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+      SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
