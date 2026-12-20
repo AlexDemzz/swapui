@@ -6,6 +6,8 @@ import { submissionFields } from "./listing-input";
 export const ALREADY_LISTED = "This frontend is already on swapui.";
 export const SLUG_TAKEN =
   "Another frontend uses this slug already. Pick another one.";
+export const LINK_A_BRANCH =
+  "Link a branch, or a file or folder on a branch, so the listing follows T3 Code releases.";
 
 const GITHUB_LINK =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>[^?#]+?))?\/?(?:[?#].*)?$/u;
@@ -58,6 +60,17 @@ export const parseGithubLink = (url: string): GithubLink | null => {
   };
 };
 
+const FULL_SHA = /^[0-9a-f]{40}$/iu;
+const SHORT_SHA = /^[0-9a-f]{7,40}$/iu;
+
+// A full SHA can only name a commit, so the link is answered before GitHub is asked.
+export const pinsCommit = (link: GithubLink) =>
+  link.view !== "repo" && FULL_SHA.test(link.segments[0] ?? "");
+
+// A branch may be named like a short SHA: only a ref that resolved to the commit it spells names one.
+export const namesCommit = (ref: string, commit: string) =>
+  SHORT_SHA.test(ref) && commit.toLowerCase().startsWith(ref.toLowerCase());
+
 export const encodePath = (path: string) =>
   path.split("/").map(encodeURIComponent).join("/");
 
@@ -86,7 +99,14 @@ export const githubLink = z
   .refine((value) => parseGithubLink(value) !== null, {
     message:
       "Only GitHub links work: a repository, a branch, a folder or a .patch file.",
-  });
+  })
+  .refine(
+    (value) => {
+      const link = parseGithubLink(value);
+      return !(link && pinsCommit(link));
+    },
+    { message: LINK_A_BRANCH }
+  );
 
 export const linkInput = z.object({ url: githubLink });
 export const submitInput = submissionFields.extend(linkInput.shape);

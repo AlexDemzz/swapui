@@ -68,12 +68,12 @@ test("llms.txt lists the catalog and the CLI commands", async ({
 test("the install API returns a plan with patches, in the order asked", async ({
   request,
 }) => {
-  const response = await request.get("/api/install/quiet+recent-models");
+  const response = await request.get("/api/install/quiet+usage-rings");
   expect(response).toBeOK();
   expect(response.headers["content-type"]).toContain("application/json");
   expect(response.headers["cache-control"]).toBe("no-store");
   const { plan } = expect(await response.json()).toMatchSchema(InstallPlan);
-  expect(plan.map((item) => item.slug)).toEqual(["quiet", "recent-models"]);
+  expect(plan.map((item) => item.slug)).toEqual(["quiet", "usage-rings"]);
   expect(plan[0]).toMatchObject({
     title: "Quiet",
     kind: "whole-ui",
@@ -87,12 +87,12 @@ test("the install API returns a plan with patches, in the order asked", async ({
 test("the install API names the slugs a pick conflicts with", async ({
   request,
 }) => {
-  const forget = recordConflict("quiet", "recent-models");
+  const forget = recordConflict("quiet", "usage-rings");
   try {
-    const response = await request.get("/api/install/quiet+recent-models");
+    const response = await request.get("/api/install/quiet+usage-rings");
     const { plan } = expect(await response.json()).toMatchSchema(InstallPlan);
     expect(plan.map((item) => item.conflictsWith)).toEqual([
-      ["recent-models"],
+      ["usage-rings"],
       ["quiet"],
     ]);
   } finally {

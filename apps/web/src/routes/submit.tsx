@@ -297,7 +297,7 @@ const SubmitFlow = ({ signedIn }: { signedIn: boolean }) => {
                       <FieldDescription id={descriptionId}>
                         A branch of your pingdotgg/t3code fork, or .patch or
                         .diff files that change apps/web, or a folder holding
-                        them.
+                        them, on a branch.
                       </FieldDescription>
                       {invalid ? (
                         <FieldError

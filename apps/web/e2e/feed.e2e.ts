@@ -75,21 +75,21 @@ test("the rail filters the feed by kind and drives ?kind=", async ({
   );
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeHidden();
 
   await rail.getByRole("link", /^Components/u).click();
   await expect(browser).toHaveURL("/?kind=component");
   await expect(feed.getByRole("link", "Quiet")).toBeHidden();
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeVisible();
 
   await rail.getByRole("link", /^All/u).click();
   await expect(browser).toHaveURL("/");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeVisible();
 });
 
@@ -98,34 +98,35 @@ test("the rail's component areas narrow the feed", async ({
   screen,
   browser,
 }) => {
-  await app.open("/");
-  const feed = screen.getByRole("region", "Themes and components");
-  const rail = screen.getByRole("navigation", "Browse the catalog");
+  const elsewhere = createListing({ githubId: uniqueId("e2e-gh") });
+  try {
+    await app.open("/");
+    const feed = screen.getByRole("region", "Themes and components");
+    const rail = screen.getByRole("navigation", "Browse the catalog");
 
-  await rail.getByRole("link", /^Model picker/u).click();
-  await expect(browser).toHaveURL("/?kind=component&area=model-picker");
-  await expect(rail.getByRole("link", /^Model picker/u)).toHaveAttribute(
-    "aria-current",
-    "page"
-  );
-  await expect(
-    feed.getByRole("link", "Recent models in the picker")
-  ).toBeVisible();
-  await expect(
-    feed.getByRole("link", "Speed and cache rate per thread")
-  ).toBeHidden();
+    await rail.getByRole("link", /^Sidebar/u).click();
+    await expect(browser).toHaveURL("/?kind=component&area=sidebar");
+    await expect(rail.getByRole("link", /^Sidebar/u)).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    await expect(
+      feed.getByRole("link", "Usage rings in the sidebar")
+    ).toBeVisible();
+    await expect(feed.getByRole("link", elsewhere.title)).toBeHidden();
 
-  await rail.getByRole("link", /^Components/u).click();
-  await expect(browser).toHaveURL("/?kind=component");
-  await expect(
-    feed.getByRole("link", "Speed and cache rate per thread")
-  ).toBeVisible();
+    await rail.getByRole("link", /^Components/u).click();
+    await expect(browser).toHaveURL("/?kind=component");
+    await expect(feed.getByRole("link", elsewhere.title)).toBeVisible();
 
-  // Areas only describe components: choosing Themes drops the area too.
-  await rail.getByRole("link", /^Thread details/u).click();
-  await expect(browser).toHaveURL("/?kind=component&area=thread-details");
-  await rail.getByRole("link", /^Themes/u).click();
-  await expect(browser).toHaveURL("/?kind=theme");
+    // Areas only describe components: choosing Themes drops the area too.
+    await rail.getByRole("link", /^Home and boards/u).click();
+    await expect(browser).toHaveURL("/?kind=component&area=home");
+    await rail.getByRole("link", /^Themes/u).click();
+    await expect(browser).toHaveURL("/?kind=theme");
+  } finally {
+    deleteListing(elsewhere.slug);
+  }
 });
 
 test("on a phone, the kind tabs and area chips filter the feed", async ({
@@ -133,42 +134,43 @@ test("on a phone, the kind tabs and area chips filter the feed", async ({
   screen,
   browser,
 }) => {
-  await browser.setViewport(PHONE);
-  await app.open("/");
-  const areas = screen.getByRole("group", "Component area");
-  await expect(areas).toBeHidden();
+  const elsewhere = createListing({ githubId: uniqueId("e2e-gh") });
+  try {
+    await browser.setViewport(PHONE);
+    await app.open("/");
+    const areas = screen.getByRole("group", "Component area");
+    await expect(areas).toBeHidden();
 
-  await screen.getByRole("tab", /^Components/u).tap();
-  await expect(browser).toHaveURL("/?kind=component");
-  await expect(screen.getByRole("tab", /^Components/u)).toBeSelected();
-  await expect(areas).toBeVisible();
-  await expect(areas.getByRole("button", /^Any area/u)).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+    await screen.getByRole("tab", /^Components/u).tap();
+    await expect(browser).toHaveURL("/?kind=component");
+    await expect(screen.getByRole("tab", /^Components/u)).toBeSelected();
+    await expect(areas).toBeVisible();
+    await expect(areas.getByRole("button", /^Any area/u)).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
 
-  await areas.getByRole("button", /^Model picker/u).tap();
-  await expect(browser).toHaveURL("/?kind=component&area=model-picker");
-  const feed = screen.getByRole("region", "Themes and components");
-  await expect(
-    feed.getByRole("link", "Recent models in the picker")
-  ).toBeVisible();
-  await expect(
-    feed.getByRole("link", "Speed and cache rate per thread")
-  ).toBeHidden();
+    await areas.getByRole("button", /^Sidebar/u).tap();
+    await expect(browser).toHaveURL("/?kind=component&area=sidebar");
+    const feed = screen.getByRole("region", "Themes and components");
+    await expect(
+      feed.getByRole("link", "Usage rings in the sidebar")
+    ).toBeVisible();
+    await expect(feed.getByRole("link", elsewhere.title)).toBeHidden();
 
-  await areas.getByRole("button", /^Any area/u).tap();
-  await expect(browser).toHaveURL("/?kind=component");
-  await expect(
-    feed.getByRole("link", "Speed and cache rate per thread")
-  ).toBeVisible();
+    await areas.getByRole("button", /^Any area/u).tap();
+    await expect(browser).toHaveURL("/?kind=component");
+    await expect(feed.getByRole("link", elsewhere.title)).toBeVisible();
 
-  // Areas only describe components: leaving the tab drops the area too.
-  await areas.getByRole("button", /^Thread details/u).tap();
-  await expect(browser).toHaveURL("/?kind=component&area=thread-details");
-  await screen.getByRole("tab", /^Themes/u).tap();
-  await expect(browser).toHaveURL("/?kind=theme");
-  await expect(areas).toBeHidden();
+    // Areas only describe components: leaving the tab drops the area too.
+    await areas.getByRole("button", /^Home and boards/u).tap();
+    await expect(browser).toHaveURL("/?kind=component&area=home");
+    await screen.getByRole("tab", /^Themes/u).tap();
+    await expect(browser).toHaveURL("/?kind=theme");
+    await expect(areas).toBeHidden();
+  } finally {
+    deleteListing(elsewhere.slug);
+  }
 });
 
 test("search filters the feed and drives ?q=", async ({
@@ -181,10 +183,10 @@ test("search filters the feed and drives ?q=", async ({
   const feed = screen.getByRole("region", "Themes and components");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
 
-  await search.fill("speed and cache");
-  await expect(browser).toHaveURL("/?q=speed+and+cache");
+  await search.fill("usage rings");
+  await expect(browser).toHaveURL("/?q=usage+rings");
   await expect(
-    feed.getByRole("link", "Speed and cache rate per thread")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeVisible();
   await expect(feed.getByRole("link", /^/u)).toHaveCount(1);
 
@@ -193,18 +195,18 @@ test("search filters the feed and drives ?q=", async ({
   await expect(browser).toHaveURL("/?q=HiteshRohira");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeHidden();
 });
 
 test("a shared ?q= link fills the search field", async ({ app, screen }) => {
-  await app.open("/?q=recent");
+  await app.open("/?q=juliobsz");
   await expect(
     screen.getByRole("searchbox", "Search themes and components")
-  ).toHaveValue("recent");
+  ).toHaveValue("juliobsz");
   const feed = screen.getByRole("region", "Themes and components");
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeVisible();
   await expect(feed.getByRole("link", "Quiet")).toBeHidden();
 });
@@ -253,7 +255,7 @@ test("a search with no match shows the empty state, and Show everything resets i
   const feed = screen.getByRole("region", "Themes and components");
   await expect(feed.getByRole("link", "Quiet")).toBeVisible();
   await expect(
-    feed.getByRole("link", "Recent models in the picker")
+    feed.getByRole("link", "Usage rings in the sidebar")
   ).toBeVisible();
 });
 
