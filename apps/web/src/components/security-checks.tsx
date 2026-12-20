@@ -6,7 +6,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 
-import { releaseLabel } from "@/lib/frontends";
+import { releaseVerdict } from "@/lib/frontends";
 import type { Frontend, ReleaseStatus } from "@/lib/frontends";
 import { securityChecks, statusLabel } from "@/lib/security";
 import type { CheckStatus } from "@/lib/security";
@@ -42,12 +42,22 @@ const releaseCheck: Record<ReleaseStatus["state"], CheckStatus> = {
   broken: "warn",
 };
 
-export const ReleaseBadge = ({ status }: { status: ReleaseStatus }) => (
-  <CheckBadge
-    status={releaseCheck[status.state]}
-    label={releaseLabel(status)}
-  />
-);
+// Wraps on a narrow row, in balanced lines, with the icon on the first one.
+export const ReleaseBadge = ({ status }: { status: ReleaseStatus }) => {
+  const style = statusStyle[releaseCheck[status.state]];
+  return (
+    <span
+      className={`${style.className} flex min-w-0 items-start gap-1 text-xs font-medium`}
+    >
+      <HugeiconsIcon
+        icon={style.icon}
+        strokeWidth={2}
+        className="mt-0.5 size-3.5 shrink-0"
+      />
+      <span className="text-balance">{releaseVerdict(status)}</span>
+    </span>
+  );
+};
 
 export const SectionLabel = ({
   id,
