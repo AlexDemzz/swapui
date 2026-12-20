@@ -17,9 +17,9 @@ A `frontend.json` holds the same fields as the form: a title of 2 to 80 characte
 
 ```json
 {
-  "title": "Recent models in the picker",
-  "description": "The Favorites tab of the model picker leads with your most-used models.",
-  "slug": "recent-models"
+  "title": "Orca model picker",
+  "description": "The model picker groups models by provider and leads with the ones you use most.",
+  "slug": "orca-model-picker"
 }
 ```
 

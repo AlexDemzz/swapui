@@ -24,11 +24,9 @@ import { listingFields, slugField } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
 import {
   ALREADY_LISTED,
-  LINK_A_BRANCH,
   SLUG_TAKEN,
   encodePath,
   linkInput,
-  namesCommit,
   parseGithubLink,
   sourceKey,
   submitInput,
@@ -181,10 +179,6 @@ const assertSlugFree = async (
 // Reads the link on GitHub and refuses what can't be submitted; nothing is stored.
 const inspectSource = async (db: Database, token: string, link: GithubLink) => {
   const { check, ref, path } = await checkSource(link, token);
-  // A listing follows its ref's head; a commit never moves, so it couldn't follow a release.
-  if (namesCommit(ref, check.commit)) {
-    throw badRequest(LINK_A_BRANCH);
-  }
   const key = sourceKey({ ...link, ref, path, source: check.source });
   await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
   return { check, ref, path, key };

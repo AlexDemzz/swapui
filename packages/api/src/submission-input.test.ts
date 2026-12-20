@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { LINK_A_BRANCH, linkInput, namesCommit } from "./submission-input";
+import {
+  LINK_A_BRANCH,
+  linkInput,
+  refIsCommitPrefix,
+} from "./submission-input";
 
 const SHA = "789e13a19c3ecdfb5e3fb5c9a6daf0d4be649c35";
 
@@ -56,10 +60,11 @@ test("a repository link follows its default branch and is accepted", () => {
   ).toEqual([]);
 });
 
-test("a short SHA names a commit only when it resolved to that commit", () => {
-  expect(namesCommit("789e13a", SHA)).toBe(true);
-  expect(namesCommit("789E13A19C", SHA)).toBe(true);
-  expect(namesCommit("cafe1234", SHA)).toBe(false);
-  expect(namesCommit("main", SHA)).toBe(false);
-  expect(namesCommit("789e13", SHA)).toBe(false);
+test("a resolved ref names a commit when the commit starts with it, from 4 hex digits", () => {
+  expect(refIsCommitPrefix("789e", SHA)).toBe(true);
+  expect(refIsCommitPrefix("789E13A19C", SHA)).toBe(true);
+  expect(refIsCommitPrefix(SHA, SHA)).toBe(true);
+  expect(refIsCommitPrefix("789", SHA)).toBe(false);
+  expect(refIsCommitPrefix("cafe1234", SHA)).toBe(false);
+  expect(refIsCommitPrefix("main", SHA)).toBe(false);
 });

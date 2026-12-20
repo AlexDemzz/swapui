@@ -7,7 +7,11 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import type { GithubLink } from "./submission-input";
-import { encodePath } from "./submission-input";
+import {
+  LINK_A_BRANCH,
+  encodePath,
+  refIsCommitPrefix,
+} from "./submission-input";
 import {
   PATCH_FILE,
   describeIssues,
@@ -388,6 +392,10 @@ export const checkSource = async (link: GithubLink, token: string) => {
   const resolved = await resolveRef(github, repo.default_branch);
   if (!resolved) {
     fail("That branch, tag or commit wasn't found in the repository.");
+  }
+  // A listing follows its ref's head; a commit never moves, so it couldn't follow a release.
+  if (refIsCommitPrefix(resolved.ref, resolved.commit)) {
+    fail(LINK_A_BRANCH);
   }
   const forkOf = repo.source?.full_name ?? repo.parent?.full_name ?? null;
   const found = await findFrontend(
