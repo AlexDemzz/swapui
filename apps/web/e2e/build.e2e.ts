@@ -35,24 +35,20 @@ test("the builder adds and removes pieces and shows the command", async ({
     screen.getByRole("button", "Theme: Quiet", visible)
   ).toBeVisible();
 
-  await screen.getByRole("button", "Model picker: Stock", visible).tap();
-  const recent = screen.getByRole(
+  await screen.getByRole("button", "Sidebar: Stock", visible).tap();
+  const rings = screen.getByRole(
     "button",
-    /^Preview of Recent models in the picker/u
+    /^Preview of Usage rings in the sidebar/u
   );
-  await recent.tap();
-  await expect(recent).toHaveAttribute("aria-pressed", "true");
-  await expect(command).toHaveValue("npx swapui use quiet+recent-models");
+  await rings.tap();
+  await expect(rings).toHaveAttribute("aria-pressed", "true");
+  await expect(command).toHaveValue("npx swapui use quiet+usage-rings");
   await expect(
-    screen.getByRole(
-      "button",
-      "Model picker: Recent models in the picker",
-      visible
-    )
+    screen.getByRole("button", "Sidebar: Usage rings in the sidebar", visible)
   ).toBeVisible();
 
-  await recent.tap();
-  await expect(recent).toHaveAttribute("aria-pressed", "false");
+  await rings.tap();
+  await expect(rings).toHaveAttribute("aria-pressed", "false");
   await expect(command).toHaveValue("npx swapui use quiet");
 
   await screen.getByRole("button", "Theme: Quiet", visible).tap();
@@ -69,20 +65,16 @@ test("a shared build link loads its pieces", async ({
   screen,
   browser,
 }) => {
-  await app.open("/build/quiet+recent-models");
+  await app.open("/build/quiet+usage-rings");
   await expect(browser).toHaveURL("/build");
   await expect(screen.getByLabel("Install command", visible)).toHaveValue(
-    "npx swapui use quiet+recent-models"
+    "npx swapui use quiet+usage-rings"
   );
   await expect(
     screen.getByRole("button", "Theme: Quiet", visible)
   ).toBeVisible();
   await expect(
-    screen.getByRole(
-      "button",
-      "Model picker: Recent models in the picker",
-      visible
-    )
+    screen.getByRole("button", "Sidebar: Usage rings in the sidebar", visible)
   ).toBeVisible();
   await expect(
     screen.getByRole("button", /^Preview of Quiet/u)
@@ -93,9 +85,9 @@ test("a shared build link skips slugs that aren't in the catalog", async ({
   app,
   screen,
 }) => {
-  await app.open("/build/recent-models+no-such-listing");
+  await app.open("/build/usage-rings+no-such-listing");
   await expect(screen.getByLabel("Install command", visible)).toHaveValue(
-    "npx swapui use recent-models"
+    "npx swapui use usage-rings"
   );
   await expect(
     screen.getByRole("button", "Theme: Stock T3 Code", visible)
@@ -146,7 +138,7 @@ test("a build saved before a listing changed kind puts each pick in its kind's s
       "swapui.build",
       JSON.stringify({
         base: "workspace-shell",
-        add: ["recent-models", "quiet"],
+        add: ["usage-rings", "quiet"],
       })
     );
     return null;
@@ -154,7 +146,7 @@ test("a build saved before a listing changed kind puts each pick in its kind's s
   await app.open("/build");
   const command = screen.getByLabel("Install command", visible);
   await expect(command).toHaveValue(
-    "npx swapui use quiet+workspace-shell+recent-models"
+    "npx swapui use quiet+workspace-shell+usage-rings"
   );
   await expect(
     screen.getByRole("button", "Theme: Quiet", visible)
@@ -168,5 +160,5 @@ test("a build saved before a listing changed kind puts each pick in its kind's s
     )
     .tap();
   await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
-  await expect(command).toHaveValue("npx swapui use quiet+recent-models");
+  await expect(command).toHaveValue("npx swapui use quiet+usage-rings");
 });

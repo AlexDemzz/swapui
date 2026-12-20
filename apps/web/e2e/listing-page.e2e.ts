@@ -39,11 +39,11 @@ test("the feed card opens its listing page", async ({
   await app.open("/");
   await screen
     .getByRole("region", "Themes and components")
-    .getByRole("link", "Recent models in the picker")
+    .getByRole("link", "Usage rings in the sidebar")
     .tap();
-  await expect(browser).toHaveURL("/f/recent-models");
+  await expect(browser).toHaveURL("/f/usage-rings");
   await expect(
-    screen.getByRole("heading", "Recent models in the picker", { level: 1 })
+    screen.getByRole("heading", "Usage rings in the sidebar", { level: 1 })
   ).toBeVisible();
-  await expect(screen.getByText("npx swapui add recent-models")).toBeVisible();
+  await expect(screen.getByText("npx swapui add usage-rings")).toBeVisible();
 });

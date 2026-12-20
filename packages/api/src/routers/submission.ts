@@ -70,10 +70,6 @@ const isQueued = (
 const conflict = (message: string) =>
   new TRPCError({ code: "CONFLICT", message });
 
-const COMMIT_REF = /^[0-9a-f]{7,40}$/iu;
-const LINK_THE_BRANCH =
-  "That link names a commit. Link the branch of your fork instead, like https://github.com/<you>/t3code/tree/<branch>.";
-
 interface Candidate {
   key: string;
   owner: string;
@@ -184,13 +180,6 @@ const assertSlugFree = async (
 // Reads the link on GitHub and refuses what can't be submitted; nothing is stored.
 const inspectSource = async (db: Database, token: string, link: GithubLink) => {
   const { check, ref, path } = await checkSource(link, token);
-  // A branch may be named like a hex string; only a link to the commit itself is refused.
-  const linksCommit =
-    COMMIT_REF.test(ref) &&
-    check.commit.toLowerCase().startsWith(ref.toLowerCase());
-  if (check.source === "fork-branch" && linksCommit) {
-    throw badRequest(LINK_THE_BRANCH);
-  }
   const key = sourceKey({ ...link, ref, path, source: check.source });
   await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
   return { check, ref, path, key };

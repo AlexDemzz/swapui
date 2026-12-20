@@ -9,6 +9,7 @@ ALTER TABLE `frontend` ADD `broken_on` text;--> statement-breakpoint
 ALTER TABLE `frontend` ADD `broken_reason` text;--> statement-breakpoint
 ALTER TABLE `frontend` ADD `conflicts_checked_at` integer;--> statement-breakpoint
 ALTER TABLE `submission` ADD `for_release` text;--> statement-breakpoint
+
 -- Every stable release a listing was already built on, so the newest is known before the first sweep.
 INSERT OR IGNORE INTO `t3_release` (`version`) SELECT DISTINCT `built_for` FROM `frontend` WHERE `built_for` GLOB '[0-9]*.[0-9]*.[0-9]*' AND `built_for` NOT GLOB '*[^0-9.]*';--> statement-breakpoint
 -- Every release compat already stored conflicts for, so the builder and installs keep reading them.

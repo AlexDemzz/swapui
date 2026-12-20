@@ -13,6 +13,7 @@ import { beforeEach, expect, test } from "vitest";
 import { publishListing } from "./publish-listing";
 import type { CaptureResult } from "./publish-listing";
 import { appRouter } from "./routers/index";
+import { LINK_A_BRANCH } from "./submission-input";
 import { frontendManifest } from "./t3-frontend";
 import { migratedDb } from "./test-db";
 
@@ -239,4 +240,88 @@ test("frontend.json declares a kind and areas by name, and refuses anything else
       replaces: ["reskin"],
     }).success
   ).toBe(false);
+});
+
+const PINNED = "789e13a19c3ecdfb5e3fb5c9a6daf0d4be649c35";
+const PATCH = "data/patches/pinned.patch";
+
+// A .patch submission whose capture is running, sent with this ref.
+const submitPatch = async (id: string, ref: string) => {
+  const [row] = await db
+    .insert(submission)
+    .values({
+      id,
+      userId: "ada",
+      owner: "ada",
+      repo: "frontends",
+      ref,
+      path: PATCH,
+      sourceUrl: `https://github.com/ada/frontends/blob/${ref}/${PATCH}`,
+      sourceKey: `ada/frontends/${PATCH}@${id}`,
+      title: `Listing ${id}`,
+      description: "What it changes.",
+      slug: id,
+      check: { ...check, source: "patch", commit: PINNED, patches: [PATCH] },
+      captureStartedAt: new Date(),
+    })
+    .returning();
+  if (!row) {
+    throw new Error("The submission wasn't inserted.");
+  }
+  return row;
+};
+
+const statusOf = async (id: string) => {
+  const [row] = await db
+    .select({
+      status: submission.status,
+      coverState: submission.coverState,
+      reviewerNote: submission.reviewerNote,
+    })
+    .from(submission)
+    .where(eq(submission.id, id));
+  return row;
+};
+
+test("a submission sent at a full commit fails with the branch message instead of publishing", async () => {
+  const item = await submitPatch("full", PINNED);
+  expect(await publishListing(db, "", item, sidebarChange)).toEqual({
+    error: LINK_A_BRANCH,
+    coverInUse: false,
+  });
+  expect(await statusOf("full")).toEqual({
+    status: "not-selected",
+    coverState: "failed",
+    reviewerNote: LINK_A_BRANCH,
+  });
+  expect(await listingOf("full")).toBeUndefined();
+});
+
+test("a submission sent at a short commit fails the same way", async () => {
+  const item = await submitPatch("short", PINNED.slice(0, 7));
+  expect(await publishListing(db, "", item, sidebarChange)).toEqual({
+    error: LINK_A_BRANCH,
+    coverInUse: false,
+  });
+  expect(await listingOf("short")).toBeUndefined();
+});
+
+test("a submission sent on a branch publishes", async () => {
+  const item = await submitPatch("branch", "main");
+  expect(await publishListing(db, "", item, sidebarChange)).toEqual({
+    slug: "branch",
+  });
+  expect(await statusOf("branch")).toMatchObject({ status: "selected" });
+});
+
+test("a retried report keeps the listing an earlier report published", async () => {
+  const item = await submitPatch("retried", PINNED);
+  await db
+    .update(submission)
+    .set({ coverState: "generated", status: "selected" })
+    .where(eq(submission.id, "retried"));
+  expect(await publishListing(db, "", item, sidebarChange)).toMatchObject({
+    coverInUse: true,
+  });
+  expect(await statusOf("retried")).toMatchObject({ status: "selected" });
 });

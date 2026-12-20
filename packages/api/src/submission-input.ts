@@ -6,6 +6,8 @@ import { submissionFields } from "./listing-input";
 export const ALREADY_LISTED = "This frontend is already on swapui.";
 export const SLUG_TAKEN =
   "Another frontend uses this slug already. Pick another one.";
+export const LINK_A_BRANCH =
+  "Link a branch, or a file or folder on a branch, so the listing follows T3 Code releases.";
 
 const GITHUB_LINK =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>[^?#]+?))?\/?(?:[?#].*)?$/u;
@@ -58,6 +60,31 @@ export const parseGithubLink = (url: string): GithubLink | null => {
   };
 };
 
+const FULL_SHA = /^[0-9a-f]{40}$/iu;
+// Git and GitHub resolve a commit from as few as 4 hex digits.
+const SHA_PREFIX = /^[0-9a-f]{4,40}$/iu;
+
+// A full SHA can only name a commit, so the link text answers before GitHub is asked.
+const linkHasFullSha = (link: GithubLink) =>
+  link.view !== "repo" && FULL_SHA.test(link.segments[0] ?? "");
+
+// A branch may be named like a short SHA: once resolved, only a ref the commit starts with names it.
+export const refIsCommitPrefix = (ref: string, commit: string) =>
+  SHA_PREFIX.test(ref) && commit.toLowerCase().startsWith(ref.toLowerCase());
+
+// A submission sent before links had to name a branch: its stored link or resolved ref is a commit.
+export const submittedAtCommit = (item: {
+  sourceUrl: string;
+  ref: string;
+  check: { commit: string };
+}) => {
+  const link = parseGithubLink(item.sourceUrl);
+  return (
+    Boolean(link && linkHasFullSha(link)) ||
+    refIsCommitPrefix(item.ref, item.check.commit)
+  );
+};
+
 export const encodePath = (path: string) =>
   path.split("/").map(encodeURIComponent).join("/");
 
@@ -83,9 +110,19 @@ export const githubLink = z
   .string()
   .trim()
   .min(1, { error: "Paste a link to your frontend on GitHub.", abort: true })
-  .refine((value) => parseGithubLink(value) !== null, {
-    message:
-      "Only GitHub links work: a repository, a branch, a folder or a .patch file.",
+  .superRefine((value, ctx) => {
+    const link = parseGithubLink(value);
+    if (!link) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Only GitHub links work: a repository, a branch, a folder or a .patch file.",
+      });
+      return;
+    }
+    if (linkHasFullSha(link)) {
+      ctx.addIssue({ code: "custom", message: LINK_A_BRANCH });
+    }
   });
 
 export const linkInput = z.object({ url: githubLink });

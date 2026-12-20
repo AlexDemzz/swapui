@@ -11,7 +11,11 @@ import { areaFor, recapturedArea } from "./listing-area";
 import { replacesFor, slugify } from "./listing-input";
 import { applyRecapture } from "./refresh-listing";
 import { recordRelease } from "./release-status";
-import { ALREADY_LISTED } from "./submission-input";
+import {
+  ALREADY_LISTED,
+  LINK_A_BRANCH,
+  submittedAtCommit,
+} from "./submission-input";
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
 const MAX_VERSION_LENGTH = 32;
@@ -160,6 +164,28 @@ const refuseDuplicate = (db: Database, item: Submission) =>
     })
     .where(eq(submission.id, item.id));
 
+// Only while its capture holds it: a retried report after publishing must not undo the listing.
+const refuseCommitLink = async (db: Database, item: Submission) => {
+  const [refused] = await db
+    .update(submission)
+    .set({
+      coverState: "failed",
+      coverUrl: null,
+      status: "not-selected",
+      frontendSlug: null,
+      reviewerNote: LINK_A_BRANCH,
+    })
+    .where(
+      and(
+        eq(submission.id, item.id),
+        eq(submission.coverState, "pending"),
+        isNotNull(submission.captureStartedAt)
+      )
+    )
+    .returning({ id: submission.id });
+  return Boolean(refused);
+};
+
 const coverUrlOf = (item: Submission) => `/covers/${item.id}.png`;
 
 interface Refused {
@@ -295,6 +321,10 @@ export const publishListing = async (
   await recordRelease(db, result.builtFor);
   if (item.updatesSlug) {
     return publishRecapture(db, item, item.updatesSlug, result);
+  }
+  // Sent before /submit asked for a branch, so it couldn't follow T3 Code releases once listed.
+  if (submittedAtCommit(item) && (await refuseCommitLink(db, item))) {
+    return { error: LINK_A_BRANCH, coverInUse: false };
   }
   const coverUrl = coverUrlOf(item);
   // Claimed before the slug is picked, so the listing gets the details the author saved last.
