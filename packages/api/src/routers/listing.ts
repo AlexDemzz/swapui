@@ -8,6 +8,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../index";
 import { areaForKind } from "../listing-area";
 import { listingEditFields, replacesFor } from "../listing-input";
+import { withReleaseStatus } from "../release-status";
 
 const slugInput = z.object({ slug: z.string().min(1).max(120) });
 
@@ -38,7 +39,10 @@ export const listingRouter = router({
         .where(ownedBy(ctx.db, userId))
         .orderBy(desc(frontend.addedAt), frontend.slug),
     ]);
-    return { githubLinked: githubAccounts.length > 0, listings };
+    return {
+      githubLinked: githubAccounts.length > 0,
+      listings: await withReleaseStatus(ctx.db, listings),
+    };
   }),
 
   update: protectedProcedure

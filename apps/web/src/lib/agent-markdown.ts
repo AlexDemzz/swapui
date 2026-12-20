@@ -12,7 +12,13 @@ import {
   replaceableAreas,
 } from "@swapui/db/catalog-values";
 
-import { CLI, SITE_NAME, installCommand, labelFor } from "./frontends";
+import {
+  CLI,
+  SITE_NAME,
+  installCommand,
+  labelFor,
+  releaseLabel,
+} from "./frontends";
 import type { Frontend } from "./frontends";
 
 // How install plans name each kind: `whole-ui` is a theme.
@@ -35,12 +41,19 @@ const placeOf = (item: Frontend) => {
     : "";
 };
 
+const statusOf = (item: Frontend) =>
+  item.release ? ` T3 Code: ${releaseLabel(item.release)}.` : "";
+
 const catalogEntry = (origin: string, item: Frontend) =>
-  `- [${item.title}](${origin}/f/${item.slug}) (slug: \`${item.slug}\`) by @${item.authorHandle}, ${labelFor(item.kind)}${placeOf(item)}, ${labelFor(item.scope)}. ${item.description} Source: ${item.sourceUrl ?? "unknown"}. Security: ${origin}/security/${item.slug}`;
+  `- [${item.title}](${origin}/f/${item.slug}) (slug: \`${item.slug}\`) by @${item.authorHandle}, ${labelFor(item.kind)}${placeOf(item)}, ${labelFor(item.scope)}. ${item.description}${statusOf(item)} Source: ${item.sourceUrl ?? "unknown"}. Security: ${origin}/security/${item.slug}`;
+
+const currentReleaseOf = (items: Frontend[]) =>
+  items.find((item) => item.release)?.release?.release ?? null;
 
 // The body of /llms.txt, and of the home page for agents that ask for Markdown.
-export const catalogMarkdown = (origin: string, items: Frontend[]) =>
-  [
+export const catalogMarkdown = (origin: string, items: Frontend[]) => {
+  const release = currentReleaseOf(items);
+  return [
     `# ${SITE_NAME}`,
     "",
     "> Custom frontends for the T3 Code desktop app. Unofficial, not affiliated with T3 Tools.",
@@ -64,7 +77,7 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     `1. Pick a frontend from the list below. The home page and every listing page (${origin}/f/<slug>) answer \`Accept: text/markdown\` with Markdown.`,
     `2. Read its security page (${origin}/security/<slug>) and its source before installing.`,
     `3. Run \`${CLI} add <slug>\`, or \`${CLI} use <slug>+<slug>\` for a combination. Ask the user before passing --yes.`,
-    `4. To install without the CLI, \`GET ${origin}/api/install/<slug>+<slug>\` returns the install plan as JSON: each frontend's kind (${planKinds()}), what a layout replaces, its commit and patch URLs. Apply the theme first, then the layout, then the components.`,
+    `4. To install without the CLI, \`GET ${origin}/api/install/<slug>+<slug>\` returns the install plan as JSON: each frontend's kind (${planKinds()}), what a layout replaces, its commit and patch URLs, the T3 Code release it was built on (testedOn) and a release it doesn't apply on (brokenOn). Apply the theme first, then the layout, then the components.`,
     "",
     "## Command line",
     `- \`${CLI} add <slug>\`: adds the frontend to what's installed, builds it for the installed T3 Code version and swaps it in. A theme takes the installed theme's place and a layout the installed layout's; a frontend that conflicts with an installed one asks before replacing it. When it brings in a layout, or a component in an area the installed layout replaces, it prints one line for each component in those areas and installs everything. Asks before it builds.`,
@@ -74,24 +87,33 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     `- \`${CLI} update\`: rebuilds what's installed for the T3 Code version installed now. Run it after T3 Code updates.`,
     `- \`${CLI} restore\`: switches T3 Code back to its bundled frontend and forgets what was installed.`,
     "",
+    "## Works on T3 Code",
+    `- A listing works on a T3 Code release when ${SITE_NAME}'s capture built apps/web with the commit that installs on that release and took its preview from that build, and the compat check, which applies the same patch URLs the CLI downloads, as is or else with a three-way merge, found they apply on it. The capture diffs a fork from its base itself and tries a three-way merge first, so the compat check is the one that matches the CLI. Each listing below says "Works on <version>", "Not yet verified on <version>", or "Doesn't work on <version> yet", with the release it last worked on when that release built the same commit.`,
+    `- When T3 Code ships a release, ${SITE_NAME} checks every listing on it within about a day: a listing whose patches apply is built again on it, gets a new preview and then works on it; one whose patches don't apply, or whose build fails, shows "Doesn't work on <version> yet". A capture that times out or hits an outage is tried once more an hour later. Until its check is done, a listing shows "Not yet verified on <version>".`,
+    `- Under a frontend built on another release than the installed one, the CLI prints "Tested on T3 Code <x>, you have <y>", then builds every frontend asked for. Before running it, check each frontend's status in the list below against the user's T3 Code version, and tell the user when one doesn't apply on it.`,
+    `- Authors keep a listing working by updating its branch (merge or rebase the new T3 Code release tag) or its patches: the listing follows the branch, and its next build runs on the newest release.`,
+    "",
     "## Submitting a frontend",
     `- Submit it at ${origin}/submit, logged in with GitHub or X. Paste one GitHub link: a branch of a fork of pingdotgg/t3code, or a .patch file, .diff file or folder holding them (directly or in a patches/ subfolder) on a branch, so the listing follows T3 Code releases.`,
-    "- It must change apps/web and leave apps/server and apps/desktop alone. Only frontends for stock T3 Code are accepted.",
+    "- It must change apps/web and leave apps/server and apps/desktop alone. Frontends are built for stock T3 Code.",
     "- One fork holds any number of frontends, one branch each: GitHub allows a single fork of pingdotgg/t3code per account, and a frontend is its fork and branch. Link the branch itself (https://github.com/<you>/t3code/tree/<branch>) and give each branch its own commits: two branches at the same commit count as one frontend.",
-    "- Start each branch from the latest T3 Code release tag, which the preview is built on, or from main; never from another of your branches. The listing takes every commit the branch adds since it left T3 Code's main.",
+    "- Start each branch from the latest T3 Code release tag, which the preview is built on, or from main. The listing takes every commit the branch adds since it left T3 Code's main.",
     "- A folder can hold one frontend too: its .patch or .diff files (directly or in patches/) and an optional frontend.json, one folder per frontend in a regular repository.",
     `- ${SITE_NAME} builds it on the latest T3 Code release, captures the preview itself and lists the frontend as soon as the preview is ready. No screenshot needed.`,
     `- Every listing needs a title (${TITLE_MIN} to ${TITLE_MAX} characters), a description (up to ${DESCRIPTION_MAX}) and a slug. Once the link is checked, the submit form asks for them, filled in from a frontend.json at the root of the fork's branch or in the folder when there is one: \`{ "title": "…", "description": "…", "slug": "…", "kind": "layout", "replaces": ["sidebar"] }\`. The author can change them there.`,
-    `- \`kind\` is optional, one of ${quoted(manifestKinds)}. Without it, the capture suggests one at the first publish: a theme when it recolours the page, a component otherwise. A recapture never changes it; the owner changes it at ${origin}/submissions.`,
+    `- \`kind\` is optional, one of ${quoted(manifestKinds)}. Without it, the capture suggests one at the first publish: a theme when it recolours the page, a component otherwise. A recapture keeps it; the owner changes it at ${origin}/submissions.`,
     `- \`replaces\` is optional and only counts for a layout: the areas it takes over, among ${quoted(replaceableAreas)}. It's a note for people combining frontends: the build page and the CLI show it, and every pick still installs.`,
-    `- The slug is the name in \`${CLI} add <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, and not used by another frontend. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, never after.`,
+    `- The slug is the name in \`${CLI} add <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, that no other frontend uses. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, then stays fixed.`,
     `- There's no daily limit: submissions wait in line for a preview, and people are served in turn, so someone's first frontend goes ahead of someone else's tenth. A person can have up to ${MAX_IN_REVIEW_PER_USER} waiting or in progress at once, and send about 5 a minute.`,
     `- Until it's listed, the author edits the title, description, slug, kind and replaces of a submission at ${origin}/submissions. After that, they edit the listing there (all but the slug) or remove it, logged in with the GitHub account that owns the repository.`,
     "",
-    "## Frontends",
+    release
+      ? `## Frontends, with their status on T3 Code ${release}`
+      : "## Frontends",
     ...items.map((item) => catalogEntry(origin, item)),
     "",
   ].join("\n");
+};
 
 export const frontendMarkdown = (origin: string, item: Frontend) =>
   [
@@ -102,6 +124,7 @@ export const frontendMarkdown = (origin: string, item: Frontend) =>
     `- Author: @${item.authorHandle} (https://github.com/${item.authorHandle})`,
     `- Kind: ${labelFor(item.kind)}${placeOf(item)}`,
     `- Changes: ${labelFor(item.scope)}`,
+    ...(item.release ? [`- T3 Code: ${releaseLabel(item.release)}`] : []),
     `- Source: ${item.sourceUrl ?? "unknown"}`,
     `- Security checks: ${origin}/security/${item.slug}`,
     "",

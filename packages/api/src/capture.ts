@@ -11,6 +11,7 @@ import {
   lt,
   lte,
   max,
+  or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -19,8 +20,10 @@ import {
   CAPTURE_STALE_AFTER_MS,
   CAPTURE_STARTS_PER_DAY,
   MAX_RUNNING_CAPTURES,
+  MAX_RUNNING_RECAPTURES,
 } from "./capture-limits";
 import type { GithubAccess } from "./github";
+import { markNotWorking } from "./release-status";
 
 const WORKFLOW = "capture.yml";
 const STALE_REASON =
@@ -62,8 +65,17 @@ const dispatchCapture = async (github: GithubAccess, id: string) => {
   return `GitHub answered ${response.status}: ${await response.text()}`;
 };
 
-const failStaleCaptures = (db: Database) =>
-  db
+// What markNotWorking needs from a failed capture.
+const failedRecaptureColumns = {
+  id: submission.id,
+  updatesSlug: submission.updatesSlug,
+  forRelease: submission.forRelease,
+  commit: sql<string>`json_extract(${submission.check}, '$.commit')`,
+  reason: submission.reviewerNote,
+};
+
+const failStaleCaptures = async (db: Database) => {
+  const rows = await db
     .update(submission)
     .set({
       coverState: "failed",
@@ -78,10 +90,14 @@ const failStaleCaptures = (db: Database) =>
           new Date(Date.now() - CAPTURE_STALE_AFTER_MS)
         )
       )
-    );
+    )
+    .returning(failedRecaptureColumns);
+  await markNotWorking(db, rows);
+};
 
 // Claims the next queued job in one statement, only while fewer than MAX_RUNNING_CAPTURES run and
-// fewer than CAPTURE_STARTS_PER_DAY started today. A dispatch that fails clears its start, so it
+// fewer than CAPTURE_STARTS_PER_DAY started today, and a recapture only while fewer than
+// MAX_RUNNING_RECAPTURES do, so a slot stays free for people. A dispatch that fails clears its start, so it
 // doesn't count. People go before recaptures, and the person served longest ago goes first: someone
 // with many submissions waits their turn behind everyone else's next one.
 const claimNextCapture = async (db: Database) => {
@@ -100,6 +116,10 @@ const claimNextCapture = async (db: Database) => {
     .select({ count: sql`count(*)` })
     .from(submission)
     .where(isRunning);
+  const runningRecaptures = db
+    .select({ count: sql`count(*)` })
+    .from(submission)
+    .where(and(isRunning, isNotNull(submission.updatesSlug)));
   const startedToday = db
     .select({ count: sql`count(*)` })
     .from(submission)
@@ -121,7 +141,11 @@ const claimNextCapture = async (db: Database) => {
       and(
         eq(submission.id, sql`(${next})`),
         sql`(${running}) < ${MAX_RUNNING_CAPTURES}`,
-        sql`(${startedToday}) < ${CAPTURE_STARTS_PER_DAY}`
+        sql`(${startedToday}) < ${CAPTURE_STARTS_PER_DAY}`,
+        or(
+          isNull(submission.updatesSlug),
+          sql`(${runningRecaptures}) < ${MAX_RUNNING_RECAPTURES}`
+        )
       )
     )
     .returning({ id: submission.id });
@@ -262,8 +286,13 @@ export const runningCapture = async (db: Database, id: string) => {
   return row ?? null;
 };
 
-export const failCapture = (db: Database, id: string, reason: string) =>
-  db
+// A release recapture that fails because of the listing also marks it as not working on that
+// release; see markNotWorking.
+export const failCapture = async (db: Database, id: string, reason: string) => {
+  const rows = await db
     .update(submission)
     .set({ coverState: "failed", status: "not-selected", reviewerNote: reason })
-    .where(and(eq(submission.id, id), isRunning));
+    .where(and(eq(submission.id, id), isRunning))
+    .returning(failedRecaptureColumns);
+  await markNotWorking(db, rows);
+};

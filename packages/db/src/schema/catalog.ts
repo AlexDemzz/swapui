@@ -57,7 +57,18 @@ export const frontend = sqliteTable(
     sourceCheck: text("source_check", {
       mode: "json",
     }).$type<SubmissionCheck>(),
+    // The T3 Code release the cover was built on: what the listing was last verified on.
     builtFor: text("built_for"),
+    // A T3 Code release the listing's commit doesn't apply or build on, from the compat sweep or a
+    // failed recapture on that release. Cleared when the commit moves or a recapture of it succeeds.
+    brokenOn: text("broken_on"),
+    // Why, shown to the author only.
+    brokenReason: text("broken_reason"),
+    // When the compat run that last tested this listing against every other one read the catalog.
+    // A report read earlier never changes this listing's pairs.
+    conflictsCheckedAt: integer("conflicts_checked_at", {
+      mode: "timestamp_ms",
+    }),
     changedFiles: text("changed_files", { mode: "json" }).$type<string[]>(),
     // Diff URLs resolved when the frontend was accepted, so installs don't call the GitHub API.
     patchUrls: text("patch_urls", { mode: "json" }).$type<string[]>(),
@@ -73,6 +84,17 @@ export const frontend = sqliteTable(
     uniqueIndex("frontend_source_key_idx").on(table.sourceKey),
   ]
 );
+
+// The T3 Code releases Swapui has built on or swept. The newest is the one listings are
+// verified against.
+export const t3Release = sqliteTable("t3_release", {
+  version: text("version").primaryKey(),
+  // When a compat run on this release last reported; conflicts are read for the newest such release.
+  compatAt: integer("compat_at", { mode: "timestamp_ms" }),
+  // When the compat sweep of every listing on this release reported; null until it does.
+  sweptAt: integer("swept_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
 
 // Two listings whose patches don't apply together on the target T3 Code release.
 // Only conflicts are stored: every other pair is compatible. Slugs are in alphabetical order (a < b).
@@ -131,6 +153,8 @@ export const submission = sqliteTable(
     frontendSlug: text("frontend_slug"),
     // Set on a recapture: the listing whose cover it replaces once it succeeds.
     updatesSlug: text("updates_slug"),
+    // Set on a release recapture: the T3 Code release it verifies the listing on.
+    forRelease: text("for_release"),
     createdAt: createdAt(),
   },
   (table) => [

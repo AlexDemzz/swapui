@@ -11,7 +11,7 @@ import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
-import { SITE_NAME, builtFor, formatDay } from "@/lib/frontends";
+import { SITE_NAME, formatDay, releaseLabel } from "@/lib/frontends";
 import {
   installedCodeUrl,
   overallLabel,
@@ -159,8 +159,8 @@ const SecurityPage = () => {
               )}
             </MetaRow>
           ) : null}
-          {builtFor(item) ? (
-            <MetaRow label="Built for">{builtFor(item)}</MetaRow>
+          {item.release ? (
+            <MetaRow label="T3 Code">{releaseLabel(item.release)}</MetaRow>
           ) : null}
           <MetaRow label="Listed">{formatDay(item.addedAt)}</MetaRow>
         </dl>

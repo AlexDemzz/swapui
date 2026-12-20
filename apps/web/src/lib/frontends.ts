@@ -13,10 +13,21 @@ export const SITE_NAME = "swapUI";
 export const SITE_URL = "https://swapui.com";
 export const SITE_TAGLINE = "Custom frontends for T3 Code";
 
-// The T3 Code release the cover was built on, which only vouches for the commit that installs
-// while the cover shows that commit.
-export const builtFor = (item: Frontend) =>
-  item.coverCommit === item.commitSha ? item.builtFor : null;
+export type ReleaseStatus = NonNullable<Frontend["release"]>;
+
+// Whether the commit that installs works on the newest T3 Code release, as facts about the listing.
+export const releaseLabel = (status: ReleaseStatus) => {
+  if (status.state === "works") {
+    return `Works on ${status.release}`;
+  }
+  if (status.state === "unverified") {
+    return `Not yet verified on ${status.release}`;
+  }
+  const { lastWorked } = status;
+  return lastWorked && lastWorked !== status.release
+    ? `Doesn't work on ${status.release} yet, last worked on ${lastWorked}`
+    : `Doesn't work on ${status.release} yet`;
+};
 
 export const feedKinds = ["theme", "layout", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];

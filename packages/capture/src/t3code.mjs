@@ -233,7 +233,7 @@ export const buildListing = async (dir, source, runDir, dest) => {
       await buildWeb(dir, dest);
     } catch (error) {
       throw new Error(
-        `build failed: ${error.message.split("\n").slice(1).join(" ").slice(-400)}`,
+        `build failed on T3 Code ${t3codeTag()}: ${error.message.split("\n").slice(1).join(" ").slice(-400)}`,
         { cause: error }
       );
     }

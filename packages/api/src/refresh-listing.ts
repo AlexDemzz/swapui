@@ -2,19 +2,37 @@ import type { Database } from "@swapui/db";
 import type { SubmissionCheck } from "@swapui/db/catalog-values";
 import { captureUsage, frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import { startCaptures, utcDay } from "./capture";
-import { REFRESH_CAPTURES_PER_DAY } from "./capture-limits";
+import {
+  REFRESH_CAPTURES_PER_DAY,
+  RELEASE_CAPTURES_PER_DAY,
+} from "./capture-limits";
 import { checkSource, filesChanged, headCommit } from "./github";
 import type { GithubAccess } from "./github";
 import { patchUrlsFor } from "./install-plan";
+import { sweptRelease, worksOn } from "./release-status";
 import { parseGithubLink, sourceKey } from "./submission-input";
 import type { GithubLink } from "./submission-input";
 
 // Recaptures belong to this user, seeded by a migration: nobody can sign in as it.
 export const REFRESH_USER_ID = "swapui-refresh";
+// The capture_usage row that counts release recaptures, apart from the refresh's.
+const RELEASE_BUDGET_ID = "swapui-release";
 
 const MINUTE_MS = 60_000;
 // A listing's source is checked at most this often, by an install or the scheduled refresh.
@@ -117,6 +135,9 @@ const moveTo = async (
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       sourceCheck: check,
       sourceHead: check.commit,
+      // Whether the new commit works is unknown until it's captured.
+      brokenOn: null,
+      brokenReason: null,
     })
     .where(
       and(
@@ -200,8 +221,18 @@ export const refreshSource = async (
   }
 };
 
+const HOUR_MS = 60 * MINUTE_MS;
+// A release recapture that failed for a reason that says nothing about the listing (a timeout,
+// an outage) is tried once more after this long.
+const RELEASE_RETRY_AFTER_MS = HOUR_MS;
+const RELEASE_ATTEMPTS = 2;
+
+const sameCommit = (commit: string) =>
+  sql`json_extract(${submission.check}, '$.commit') = ${commit}`;
+
 // One recapture per listing at a time, and one per commit: a failed one isn't retried until the
-// listing moves again.
+// listing moves again. The unique index on in-review recaptures keeps two refreshes from queueing
+// the same listing at once: the second insert fails and gives its reservation back.
 const recaptureTaken = async (db: Database, slug: string, commit: string) => {
   const [found] = await db
     .select({ id: submission.id })
@@ -209,30 +240,80 @@ const recaptureTaken = async (db: Database, slug: string, commit: string) => {
     .where(
       and(
         eq(submission.updatesSlug, slug),
-        or(
-          eq(submission.status, "in-review"),
-          sql`json_extract(${submission.check}, '$.commit') = ${commit}`
-        )
+        or(eq(submission.status, "in-review"), sameCommit(commit))
       )
     )
     .limit(1);
   return Boolean(found);
 };
 
+// A release recapture runs once per commit and release, twice when the first failed over an hour
+// ago without the listing being marked: markNotWorking marks it after a second failure.
+const releaseRecaptureTaken = async (
+  db: Database,
+  slug: string,
+  commit: string,
+  release: string
+) => {
+  const attempts = await db
+    .select({
+      status: submission.status,
+      coverState: submission.coverState,
+      startedAt: submission.captureStartedAt,
+    })
+    .from(submission)
+    .where(
+      and(
+        eq(submission.updatesSlug, slug),
+        or(
+          eq(submission.status, "in-review"),
+          and(sameCommit(commit), eq(submission.forRelease, release))
+        )
+      )
+    );
+  const [only] = attempts;
+  if (attempts.length !== 1 || !only) {
+    return attempts.length >= RELEASE_ATTEMPTS;
+  }
+  const retryFrom = Date.now() - RELEASE_RETRY_AFTER_MS;
+  return !(
+    only.coverState === "failed" &&
+    only.startedAt !== null &&
+    only.startedAt.getTime() < retryFrom
+  );
+};
+
+interface Budget {
+  // The capture_usage row it counts on.
+  id: string;
+  perDay: number;
+}
+
+const refreshBudget: Budget = {
+  id: REFRESH_USER_ID,
+  perDay: REFRESH_CAPTURES_PER_DAY,
+};
+const releaseBudget: Budget = {
+  id: RELEASE_BUDGET_ID,
+  perDay: RELEASE_CAPTURES_PER_DAY,
+};
+
 interface RecaptureReservation {
   day: string;
+  budget: Budget;
 }
 
 // Takes one recapture from today's budget in a single statement, so parallel refreshes can't
 // overshoot. People's submissions don't draw from it, nor it from theirs.
 const reserveRecapture = async (
-  db: Database
+  db: Database,
+  budget: Budget
 ): Promise<RecaptureReservation> => {
   const day = utcDay();
   const [, reserved] = await db.batch([
     db
       .insert(captureUsage)
-      .values({ day, userId: REFRESH_USER_ID, captures: 0 })
+      .values({ day, userId: budget.id, captures: 0 })
       .onConflictDoNothing(),
     db
       .update(captureUsage)
@@ -240,8 +321,8 @@ const reserveRecapture = async (
       .where(
         and(
           eq(captureUsage.day, day),
-          eq(captureUsage.userId, REFRESH_USER_ID),
-          lt(captureUsage.captures, REFRESH_CAPTURES_PER_DAY)
+          eq(captureUsage.userId, budget.id),
+          lt(captureUsage.captures, budget.perDay)
         )
       )
       .returning({ captures: captureUsage.captures }),
@@ -249,35 +330,44 @@ const reserveRecapture = async (
   if (reserved.length === 0) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message: `The refresh queued its ${REFRESH_CAPTURES_PER_DAY} recaptures for today.`,
+      message: `${budget.perDay} recaptures were queued today.`,
     });
   }
-  return { day };
+  return { day, budget };
 };
 
-const refundRecapture = (db: Database, { day }: RecaptureReservation) =>
+const refundRecapture = (db: Database, { day, budget }: RecaptureReservation) =>
   db
     .update(captureUsage)
     .set({ captures: sql`${captureUsage.captures} - 1` })
     .where(
       and(
         eq(captureUsage.day, day),
-        eq(captureUsage.userId, REFRESH_USER_ID),
+        eq(captureUsage.userId, budget.id),
         gt(captureUsage.captures, 0)
       )
     );
 
-const queueRecapture = async (db: Database, listing: Listing) => {
+const queueRecapture = async (
+  db: Database,
+  listing: Listing,
+  forRelease: string | null = null
+) => {
   const check = listing.sourceCheck;
   const link = parseGithubLink(listing.sourceUrl ?? "");
   if (
     !(check && link && listing.sourceKey) ||
     check.commit !== listing.commitSha ||
-    (await recaptureTaken(db, listing.slug, check.commit))
+    (forRelease
+      ? await releaseRecaptureTaken(db, listing.slug, check.commit, forRelease)
+      : await recaptureTaken(db, listing.slug, check.commit))
   ) {
     return false;
   }
-  const reservation = await reserveRecapture(db);
+  const reservation = await reserveRecapture(
+    db,
+    forRelease ? releaseBudget : refreshBudget
+  );
   try {
     await db.insert(submission).values({
       id: crypto.randomUUID(),
@@ -289,12 +379,36 @@ const queueRecapture = async (db: Database, listing: Listing) => {
       title: listing.title,
       check,
       updatesSlug: listing.slug,
+      forRelease,
     });
   } catch (error) {
     await refundRecapture(db, reservation);
     throw error;
   }
   return true;
+};
+
+// Queues one by one, each reservation seeing the previous one, until today's budget runs out.
+const queueEach = async (
+  db: Database,
+  listings: Listing[],
+  forRelease: string | null = null
+) => {
+  let queued = 0;
+  for (const listing of listings) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
+      if (await queueRecapture(db, listing, forRelease)) {
+        queued += 1;
+      }
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS") {
+        break;
+      }
+      console.warn(`[refresh] no recapture for ${listing.slug}`, error);
+    }
+  }
+  return queued;
 };
 
 const listed = and(
@@ -304,12 +418,27 @@ const listed = and(
   eq(frontend.coverState, "generated")
 );
 
+// Verifies the catalog on a swept release: every listing the sweep found applying, whose commit
+// wasn't built on that release yet, gets a recapture there, most installed first, within the
+// release recaptures' daily budget. The hourly refresh queues what's left on later days.
+export const queueReleaseRecaptures = async (db: Database, release: string) => {
+  const rows = await db
+    .select()
+    .from(frontend)
+    .where(and(listed, isNotNull(frontend.sourceCheck)))
+    .orderBy(desc(frontend.installs), asc(frontend.slug));
+  const due = rows.filter(
+    (row) => row.brokenOn !== release && !worksOn(row, release)
+  );
+  return queueEach(db, due, release);
+};
+
 // The scheduled refresh: follows the sources checked longest ago, then queues a recapture for
 // each listing whose cover shows an older commit than the one it installs, within the refresh's
-// own daily budget. Sequential recaptures: each one reserves from the same budget.
+// own daily budget, and the release recaptures today's budget still allows.
 export const refreshListings = async (db: Database, github: GithubAccess) => {
   if (!github.token) {
-    return { checked: 0, recaptures: 0 };
+    return { checked: 0, recaptures: 0, releaseRecaptures: 0 };
   }
   const due = await db
     .select()
@@ -332,37 +461,36 @@ export const refreshListings = async (db: Database, github: GithubAccess) => {
       )
     )
     .orderBy(asc(frontend.sourceCheckedAt), asc(frontend.slug));
-  let recaptures = 0;
-  for (const listing of stale) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
-      if (await queueRecapture(db, listing)) {
-        recaptures += 1;
-      }
-    } catch (error) {
-      if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS") {
-        break;
-      }
-      console.warn(`[refresh] no recapture for ${listing.slug}`, error);
-    }
-  }
+  const recaptures = await queueEach(db, stale);
+  const release = await sweptRelease(db);
+  const releaseRecaptures = release
+    ? await queueReleaseRecaptures(db, release)
+    : 0;
   await startCaptures(db, github);
-  return { checked: due.length, recaptures };
+  return { checked: due.length, recaptures, releaseRecaptures };
 };
 
 // A recapture's cover replaces the listing's, unless the author removed it meanwhile. The
 // previous cover stays in storage: shared links and social previews may still show it. The kind
-// stays the author's.
+// stays the author's. A recapture of the commit that installs proves it works on its release.
 export const applyRecapture = (
   db: Database,
   slug: string,
-  values: Pick<
-    typeof frontend.$inferInsert,
-    "coverUrl" | "builtFor" | "coverCommit"
-  > & { area: SQL }
-) =>
-  db
+  values: Pick<typeof frontend.$inferInsert, "coverUrl" | "builtFor"> & {
+    area: SQL;
+    coverCommit: string;
+  }
+) => {
+  const clearedForThisCommit = (column: SQLiteColumn) =>
+    sql`case when ${frontend.commitSha} = ${values.coverCommit} then null else ${column} end`;
+  return db
     .update(frontend)
-    .set({ ...values, coverState: "generated" })
+    .set({
+      ...values,
+      coverState: "generated",
+      brokenOn: clearedForThisCommit(frontend.brokenOn),
+      brokenReason: clearedForThisCommit(frontend.brokenReason),
+    })
     .where(and(eq(frontend.slug, slug), isNull(frontend.removedAt)))
     .returning({ slug: frontend.slug });
+};

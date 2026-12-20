@@ -18,6 +18,12 @@ export const MAX_RUNNING_CAPTURES = 6;
 export const CAPTURE_STARTS_PER_DAY = 200;
 // Recaptures of listings whose source moved on, on a budget of their own.
 export const REFRESH_CAPTURES_PER_DAY = 6;
+// Recaptures that verify listings on a new T3 Code release, on a budget of their own so a release
+// never holds back a listing whose source moved. Enough for the whole catalog (22 listings in
+// December 2026) in one UTC day; past it, the rest go the next day.
+export const RELEASE_CAPTURES_PER_DAY = 50;
+// Recaptures of either kind running at once: the other slots stay free for people's submissions.
+export const MAX_RUNNING_RECAPTURES = 4;
 // Against spam only: anyone can queue as many frontends as they like below it.
 export const MAX_IN_REVIEW_PER_USER = 25;
 // A successful capture.yml run, dispatch to report, took 6 to 7 minutes in December 2026.

@@ -61,7 +61,7 @@ jobs:
             args+=(--only "$ONLY")
           fi
           node packages/capture/src/compat.mjs "${args[@]}" "$SWAPUI_URL" > /dev/null
-          jq -c '{ t3Version, only, tested, broken, conflicts }' "$RUNNER_TEMP/report/compat.json"
+          jq -c '{ t3Version, only, tested, broken, unreachable, conflicts }' "$RUNNER_TEMP/report/compat.json"
           version=$(jq -r .t3Version "$RUNNER_TEMP/report/compat.json")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version" >&2; exit 1; }
           echo "t3_version=$version" >> "$GITHUB_OUTPUT"

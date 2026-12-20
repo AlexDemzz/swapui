@@ -51,6 +51,7 @@ const report = (fields: Partial<CompatReport>): CompatReport => ({
   only: null,
   tested: 0,
   broken: [],
+  unreachable: [],
   conflicts: [],
   ...fields,
 });
@@ -111,15 +112,86 @@ test("conflicts checked on another release are dropped, even ones the run didn't
   expect(await stored()).toEqual([`alpha+charlie@${RELEASE}`]);
 });
 
-test("a result for an older release than the stored conflicts is refused and changes nothing", async () => {
+test("a result for an older release than the one Swapui targets is refused and changes nothing", async () => {
   await addConflicts([
     { a: "alpha", b: "bravo", t3Version: "1.10.0", checkedAt: ago(60) },
   ]);
+  await storeCompat(
+    db,
+    report({
+      t3Version: "1.10.0",
+      checkedAt: ago(60),
+      conflicts: [{ a: "alpha", b: "bravo" }],
+    })
+  );
 
   const result = await storeCompat(db, report({ t3Version: "1.9.9" }));
 
   expect(result).toMatchObject({ reason: "older-release" });
   expect(await stored()).toEqual(["alpha+bravo@1.10.0"]);
+});
+
+test("a late report from the previous release is refused even when the new one has no conflicts", async () => {
+  await addConflicts([{ a: "alpha", b: "bravo", checkedAt: ago(90) }]);
+  // The sweep of the new release found nothing: no conflict row names it.
+  await storeCompat(db, report({ t3Version: "1.5.0", checkedAt: ago(10) }));
+
+  const late = await storeCompat(
+    db,
+    report({ checkedAt: ago(60), conflicts: [{ a: "alpha", b: "bravo" }] })
+  );
+
+  expect(late).toMatchObject({ reason: "older-release" });
+  expect(await stored()).toEqual([]);
+});
+
+test("a sweep that read the catalog before a run --only one listing leaves that listing's pairs as the later run found them", async () => {
+  await addConflicts([{ a: "alpha", b: "bravo", checkedAt: ago(90) }]);
+  // At T10 a run --only alpha finds alpha and bravo apply together now, and alpha and charlie don't.
+  await storeCompat(
+    db,
+    report({
+      only: "alpha",
+      checkedAt: ago(20),
+      conflicts: [{ a: "alpha", b: "charlie" }],
+    })
+  );
+
+  // At T30 the sweep that read the catalog at T0 reports what it saw then.
+  await storeCompat(
+    db,
+    report({
+      checkedAt: ago(30),
+      conflicts: [
+        { a: "alpha", b: "bravo" },
+        { a: "charlie", b: "delta" },
+      ],
+    })
+  );
+
+  expect(await stored()).toEqual([
+    `alpha+charlie@${RELEASE}`,
+    `charlie+delta@${RELEASE}`,
+  ]);
+});
+
+test("of two runs --only two listings, the one that read the catalog later decides their pair", async () => {
+  // A run --only alpha reads the catalog first and finds the pair; one --only bravo reads it later
+  // and doesn't, and reports first.
+  await storeCompat(
+    db,
+    report({ only: "bravo", checkedAt: ago(5), conflicts: [] })
+  );
+  await storeCompat(
+    db,
+    report({
+      only: "alpha",
+      checkedAt: ago(10),
+      conflicts: [{ a: "alpha", b: "bravo" }],
+    })
+  );
+
+  expect(await stored()).toEqual([]);
 });
 
 test("a run never replaces a conflict found by a run that read the catalog after it", async () => {
@@ -168,6 +240,11 @@ test.each([
   ["a tag instead of a version", report({ t3Version: "v1.4.0" })],
   ["a check in the future", report({ checkedAt: "2999-01-01T00:00:00.000Z" })],
   ["a missing field", { t3Version: RELEASE, conflicts: [] }],
+  [
+    "a listing both broken and unreachable",
+    report({ broken: ["alpha"], unreachable: ["alpha"] }),
+  ],
+  ["a pre-release", report({ t3Version: "1.5.0-nightly.1" })],
 ])("the report shape refuses %s", (_, body) => {
   expect(compatReport.safeParse(body).success).toBe(false);
 });
@@ -184,5 +261,6 @@ test("the report shape takes what compat.mjs printed for real listings", () => {
       { a: "orca-model-picker", b: "recent-models" },
     ],
   };
-  expect(compatReport.parse(printed)).toEqual(printed);
+  // A runner from before unreachable was reported sends none: nothing was out of reach.
+  expect(compatReport.parse(printed)).toEqual({ ...printed, unreachable: [] });
 });

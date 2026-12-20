@@ -8,6 +8,7 @@ import type { frontend, submission } from "@swapui/db/schema/catalog";
 
 import { UPSTREAM } from "./github";
 import { replacesFor } from "./listing-input";
+import { verifiedOn } from "./release-status";
 import { encodePath } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
@@ -70,7 +71,10 @@ export interface PlanItem {
   conflictsWith: string[];
   sourceUrl: string;
   commit: string | null;
+  /** The T3 Code release this commit was built and captured on. */
   testedOn: string | null;
+  /** A T3 Code release this commit doesn't apply or build on. */
+  brokenOn: string | null;
   /** Diff URLs to apply onto T3 Code, in order. */
   patches: string[];
 }
@@ -88,8 +92,8 @@ export const planFor = (
   replaces: replacesFor(row.kind, row.replaces),
   conflictsWith,
   sourceUrl: row.sourceUrl ?? "",
-  // The release the cover was captured on, which only vouches for the commit it shows.
-  testedOn: row.coverCommit === row.commitSha ? row.builtFor : null,
+  testedOn: verifiedOn(row),
+  brokenOn: row.brokenOn,
   commit: row.commitSha,
   patches: row.commitSha ? (row.patchUrls ?? []) : [],
 });

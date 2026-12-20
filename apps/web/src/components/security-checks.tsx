@@ -6,7 +6,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 
-import type { Frontend } from "@/lib/frontends";
+import { releaseLabel } from "@/lib/frontends";
+import type { Frontend, ReleaseStatus } from "@/lib/frontends";
 import { securityChecks, statusLabel } from "@/lib/security";
 import type { CheckStatus } from "@/lib/security";
 
@@ -33,6 +34,19 @@ export const CheckBadge = ({
     />
     {label}
   </span>
+);
+
+const releaseCheck: Record<ReleaseStatus["state"], CheckStatus> = {
+  works: "pass",
+  unverified: "none",
+  broken: "warn",
+};
+
+export const ReleaseBadge = ({ status }: { status: ReleaseStatus }) => (
+  <CheckBadge
+    status={releaseCheck[status.state]}
+    label={releaseLabel(status)}
+  />
 );
 
 export const SectionLabel = ({
