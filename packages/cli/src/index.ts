@@ -262,6 +262,12 @@ const isPatchUrl = (value: unknown) => {
 const isOptionalString = (value: unknown) =>
   value === null || typeof value === "string";
 
+// Catalogs from before Layouts don't send `replaces`.
+const isOptionalAreaList = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
+
 // The plan comes over the network, so anything that reaches a path, git or fetch gets checked first.
 const isSafe = (item: unknown): item is PlanItem => {
   if (typeof item !== "object" || item === null) {
@@ -286,9 +292,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     typeof kind === "string" &&
     KINDS.has(kind) &&
     typeof area === "string" &&
-    (replaces === null ||
-      (Array.isArray(replaces) &&
-        replaces.every((entry) => typeof entry === "string"))) &&
+    isOptionalAreaList(replaces) &&
     Array.isArray(conflictsWith) &&
     conflictsWith.every(
       (other) => typeof other === "string" && SLUG.test(other)
