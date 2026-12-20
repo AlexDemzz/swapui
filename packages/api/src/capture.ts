@@ -22,6 +22,7 @@ import {
   MAX_RUNNING_CAPTURES,
   MAX_RUNNING_RECAPTURES,
 } from "./capture-limits";
+import { dispatchWorkflow } from "./github";
 import type { GithubAccess } from "./github";
 import { markNotWorking } from "./release-status";
 
@@ -43,27 +44,6 @@ const served = alias(submission, "served");
 const lastServedAt = sql<
   number | null
 >`(select max(${served.captureStartedAt}) from ${submission} as ${sql.identifier("served")} where ${served.userId} = ${submission.userId})`;
-
-const dispatchCapture = async (github: GithubAccess, id: string) => {
-  const response = await fetch(
-    `https://api.github.com/repos/${github.captureRepo}/actions/workflows/${WORKFLOW}/dispatches`,
-    {
-      method: "POST",
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${github.token}`,
-        "content-type": "application/json",
-        "user-agent": "swapui-capture",
-        "x-github-api-version": "2022-11-28",
-      },
-      body: JSON.stringify({ ref: "main", inputs: { submission_id: id } }),
-    }
-  );
-  if (response.ok) {
-    return null;
-  }
-  return `GitHub answered ${response.status}: ${await response.text()}`;
-};
 
 // What markNotWorking needs from a failed capture.
 const failedRecaptureColumns = {
@@ -165,9 +145,9 @@ const claimCaptures = async (
 };
 
 const startCapture = async (db: Database, github: GithubAccess, id: string) => {
-  const failure = await dispatchCapture(github, id).catch(
-    (error: unknown) => `GitHub didn't answer: ${String(error)}`
-  );
+  const failure = await dispatchWorkflow(github, WORKFLOW, {
+    submission_id: id,
+  }).catch((error: unknown) => `GitHub didn't answer: ${String(error)}`);
   if (!failure) {
     return;
   }
