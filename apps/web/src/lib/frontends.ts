@@ -15,18 +15,47 @@ export const SITE_TAGLINE = "Custom frontends for T3 Code";
 
 export type ReleaseStatus = NonNullable<Frontend["release"]>;
 
-// Whether the commit that installs works on the newest T3 Code release, as facts about the listing.
-export const releaseLabel = (status: ReleaseStatus) => {
+// The newest release it last worked on, when that isn't the newest release itself.
+const lastWorkedBefore = (status: ReleaseStatus) =>
+  status.state === "broken" &&
+  status.lastWorked &&
+  status.lastWorked !== status.release
+    ? status.lastWorked
+    : null;
+
+// Whether the commit that installs works on the newest T3 Code release, in one clause.
+export const releaseVerdict = (status: ReleaseStatus) => {
   if (status.state === "works") {
     return `Works on ${status.release}`;
   }
   if (status.state === "unverified") {
     return `Not yet verified on ${status.release}`;
   }
-  const { lastWorked } = status;
-  return lastWorked && lastWorked !== status.release
-    ? `Doesn't work on ${status.release} yet, last worked on ${lastWorked}`
-    : `Doesn't work on ${status.release} yet`;
+  return `Doesn't work on ${status.release} yet`;
+};
+
+// Whether the commit that installs works on the newest T3 Code release, as facts about the listing.
+export const releaseLabel = (status: ReleaseStatus) => {
+  const lastWorked = lastWorkedBefore(status);
+  return lastWorked
+    ? `${releaseVerdict(status)}, last worked on ${lastWorked}`
+    : releaseVerdict(status);
+};
+
+// The listing page leads with a release it works on, in the foreground, and keeps the rest muted.
+export const releaseSummary = (
+  status: ReleaseStatus
+): { fact: string | null; rest: string | null } => {
+  const lastWorked = lastWorkedBefore(status);
+  if (lastWorked) {
+    return {
+      fact: `Works on ${lastWorked}`,
+      rest: `not ${status.release} yet`,
+    };
+  }
+  return status.state === "works"
+    ? { fact: releaseVerdict(status), rest: null }
+    : { fact: null, rest: releaseVerdict(status) };
 };
 
 export const feedKinds = ["theme", "layout", "component"] as const;

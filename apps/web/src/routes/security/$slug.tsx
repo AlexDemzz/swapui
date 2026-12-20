@@ -31,7 +31,7 @@ const MetaRow = ({
     <dt className="text-muted-foreground font-mono text-xs uppercase">
       {label}
     </dt>
-    <dd className="font-mono text-sm break-all">{children}</dd>
+    <dd className="font-mono text-sm break-words">{children}</dd>
   </div>
 );
 

@@ -32,8 +32,9 @@ import {
   formatDay,
   installCommand,
   numberFormat,
+  releaseSummary,
 } from "@/lib/frontends";
-import type { Frontend } from "@/lib/frontends";
+import type { Frontend, ReleaseStatus } from "@/lib/frontends";
 import { isMixable } from "@/lib/mix";
 import {
   installedCodeUrl,
@@ -46,7 +47,7 @@ import { DetailPage, DetailPageBody, DetailPageMedia } from "./detail-page";
 import { AuthorAvatar, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
 import { OwnerEdit } from "./manage-listing";
-import { CheckBadge, ReleaseBadge } from "./security-checks";
+import { CheckBadge } from "./security-checks";
 
 const Crumbs = ({ item }: { item: Frontend }) => (
   <Breadcrumb>
@@ -225,20 +226,43 @@ const Trust = ({ item }: { item: Frontend }) => {
   );
 };
 
-const Row = ({ term, children }: { term: string; children: ReactNode }) => (
-  <div className="flex items-center justify-between gap-3 py-2">
-    <dt className="text-muted-foreground">{term}</dt>
-    <dd className="text-end tabular-nums">{children}</dd>
+const Row = ({
+  term,
+  className = "text-end",
+  children,
+}: {
+  term: string;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <div className="flex items-baseline justify-between gap-3 py-2">
+    <dt className="text-muted-foreground shrink-0 whitespace-nowrap">{term}</dt>
+    <dd className={`min-w-0 tabular-nums ${className}`}>{children}</dd>
   </div>
 );
+
+// Breaks only between the release it works on and the rest, never inside either.
+const ReleaseValue = ({ status }: { status: ReleaseStatus }) => {
+  const { fact, rest } = releaseSummary(status);
+  return (
+    <>
+      {fact ? <span className="whitespace-nowrap">{fact}</span> : null}
+      {rest ? (
+        <span className="text-muted-foreground whitespace-nowrap">
+          {fact ? `· ${rest}` : rest}
+        </span>
+      ) : null}
+    </>
+  );
+};
 
 const Facts = ({ item }: { item: Frontend }) => (
   <dl className="flex flex-col text-sm">
     <Trust item={item} />
     <Row term="Installs">{numberFormat.format(item.installs)}</Row>
     {item.release ? (
-      <Row term="T3 Code">
-        <ReleaseBadge status={item.release} />
+      <Row term="T3 Code" className="flex flex-wrap justify-end gap-x-1.5">
+        <ReleaseValue status={item.release} />
       </Row>
     ) : null}
     <Row term="Added">{formatDay(item.addedAt)}</Row>
