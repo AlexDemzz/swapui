@@ -2,7 +2,17 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import { FrontendPage } from "@/components/frontend-detail";
-import { SITE_NAME, SITE_URL } from "@/lib/frontends";
+import { SITE_URL } from "@/lib/frontends";
+import {
+  OG_HEIGHT,
+  OG_WIDTH,
+  itemMetaDescription,
+  itemOgImageAlt,
+  itemOgImageUrl,
+  itemPageTitle,
+  itemSocialTitle,
+  itemStructuredData,
+} from "@/lib/og-meta";
 import { useTRPC } from "@/utils/trpc";
 
 const FrontendRoute = () => {
@@ -24,30 +34,41 @@ export const Route = createFileRoute("/f/$slug")({
       throw notFound();
     }
     return {
-      title: `${item.title} by @${item.authorHandle}`,
-      description: item.description,
-      cover: item.coverUrl,
+      pageTitle: itemPageTitle(item),
+      socialTitle: itemSocialTitle(item),
+      description: itemMetaDescription(item),
+      url: `${SITE_URL}/f/${item.slug}`,
+      ogImage: itemOgImageUrl(item),
+      ogImageAlt: itemOgImageAlt(item),
+      structuredData: itemStructuredData(item),
     };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
       ? [
-          { title: `${loaderData.title} · ${SITE_NAME}` },
+          { title: loaderData.pageTitle },
           { name: "description", content: loaderData.description },
-          { property: "og:title", content: loaderData.title },
+          { property: "og:url", content: loaderData.url },
+          { property: "og:title", content: loaderData.socialTitle },
           { property: "og:description", content: loaderData.description },
-          ...(loaderData.cover
-            ? [
-                {
-                  property: "og:image",
-                  content: new URL(loaderData.cover, SITE_URL).href,
-                },
-                {
-                  property: "og:image:alt",
-                  content: `Preview of ${loaderData.title}`,
-                },
-              ]
-            : []),
+          { property: "og:image", content: loaderData.ogImage },
+          { property: "og:image:width", content: String(OG_WIDTH) },
+          { property: "og:image:height", content: String(OG_HEIGHT) },
+          { property: "og:image:type", content: "image/png" },
+          { property: "og:image:alt", content: loaderData.ogImageAlt },
+          { name: "twitter:card", content: "summary_large_image" },
+          { name: "twitter:title", content: loaderData.socialTitle },
+          { name: "twitter:description", content: loaderData.description },
+          { name: "twitter:image", content: loaderData.ogImage },
+          { name: "twitter:image:alt", content: loaderData.ogImageAlt },
+        ]
+      : [],
+    scripts: loaderData
+      ? [
+          {
+            type: "application/ld+json",
+            children: JSON.stringify(loaderData.structuredData),
+          },
         ]
       : [],
   }),

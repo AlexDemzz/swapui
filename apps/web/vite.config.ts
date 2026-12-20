@@ -14,6 +14,10 @@ export default defineConfig({
       external: [
         // resolved by workerd at runtime; node builds cannot bundle it
         "cloudflare:workers",
+        // Alchemy's Cloudflare plugin bundles .wasm?module as WebAssembly.Module; standalone vite build skips it.
+        ...(process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1"
+          ? []
+          : [/\.wasm\?module$/u]),
       ],
     },
   },

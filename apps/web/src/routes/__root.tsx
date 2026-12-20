@@ -14,12 +14,15 @@ import { ThemeProvider } from "next-themes";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader, repoStarsQueryOptions } from "../components/site-header";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "../lib/frontends";
+import { OG_HEIGHT, OG_WIDTH } from "../lib/og-meta";
 
 import appCss from "../index.css?url";
 
 const DESCRIPTION =
   "Explore, build and install custom frontends for the T3 Code desktop app, or submit your own. Unofficial, not affiliated with T3 Tools.";
 const SOCIAL_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
+const DEFAULT_OG_IMAGE = `${SITE_URL}/og.png?v=5`;
+const DEFAULT_OG_ALT = `${SITE_NAME}: ${SITE_TAGLINE}`;
 // Index routes like /build/ match with a trailing slash; the site's links have none.
 const TRAILING_SLASH = /(?<=.)\/$/u;
 
@@ -73,11 +76,21 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         { name: "description", content: DESCRIPTION },
         { property: "og:type", content: "website" },
         { property: "og:site_name", content: SITE_NAME },
+        ...(notFound
+          ? []
+          : [{ property: "og:url", content: `${SITE_URL}${path}` }]),
         { property: "og:title", content: SOCIAL_TITLE },
         { property: "og:description", content: DESCRIPTION },
-        { property: "og:image", content: `${SITE_URL}/og.png?v=5` },
-        { property: "og:image:alt", content: `${SITE_NAME}: ${SITE_TAGLINE}` },
+        { property: "og:image", content: DEFAULT_OG_IMAGE },
+        { property: "og:image:width", content: String(OG_WIDTH) },
+        { property: "og:image:height", content: String(OG_HEIGHT) },
+        { property: "og:image:type", content: "image/png" },
+        { property: "og:image:alt", content: DEFAULT_OG_ALT },
         { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: SOCIAL_TITLE },
+        { name: "twitter:description", content: DESCRIPTION },
+        { name: "twitter:image", content: DEFAULT_OG_IMAGE },
+        { name: "twitter:image:alt", content: DEFAULT_OG_ALT },
       ],
       links: [
         { rel: "stylesheet", href: appCss },
