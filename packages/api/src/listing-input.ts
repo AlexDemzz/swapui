@@ -1,3 +1,5 @@
+import { frontendKinds, replaceableAreas } from "@swapui/db/catalog-values";
+import type { FrontendKind, ReplaceableArea } from "@swapui/db/catalog-values";
 import { z } from "zod";
 
 export const TITLE_MIN = 2;
@@ -55,5 +57,30 @@ export const listingFields = z.object({
   description: description.min(1, "Describe what it changes."),
 });
 
-// A submission's details: its slug can change until it's listed, never after.
-export const submissionFields = listingFields.extend({ slug: slugField });
+export const kindField = z.enum(frontendKinds);
+export const replacesField = z
+  .array(z.enum(replaceableAreas))
+  .max(replaceableAreas.length);
+
+// Only a Layout says what it replaces; anything else stores nothing.
+export const replacesFor = (
+  kind: FrontendKind | null,
+  replaces: readonly ReplaceableArea[] | null | undefined
+): ReplaceableArea[] | null =>
+  kind === "layout" && replaces && replaces.length > 0
+    ? [...new Set(replaces)]
+    : null;
+
+// A submission's details: its slug can change until it's listed, never after. Without a kind,
+// the capture suggests one.
+export const submissionFields = listingFields.extend({
+  slug: slugField,
+  kind: kindField.nullable(),
+  replaces: replacesField,
+});
+
+// The owner's edit of a listing: its kind can change, its slug can't.
+export const listingEditFields = listingFields.extend({
+  kind: kindField,
+  replaces: replacesField,
+});

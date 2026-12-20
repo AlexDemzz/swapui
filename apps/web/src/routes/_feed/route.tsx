@@ -55,6 +55,7 @@ const ANY_AREA = "any";
 const kindOptions: { value: FeedKind | typeof ALL; label: string }[] = [
   { value: ALL, label: "All" },
   { value: "theme", label: "Themes" },
+  { value: "layout", label: "Layouts" },
   { value: "component", label: "Components" },
 ];
 
@@ -90,9 +91,12 @@ const revealChip = (
 const prefersReducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Areas belong to components: a hand-edited theme or reskin area filters nothing.
+// Areas belong to components: a hand-edited area next to another kind, or a reskin area,
+// filters nothing.
 const componentAreaOf = ({ kind, area }: FeedSearchParams) =>
-  kind === "theme" ? undefined : componentAreas.find((entry) => entry === area);
+  kind && kind !== "component"
+    ? undefined
+    : componentAreas.find((entry) => entry === area);
 
 const sortLabels: Record<FeedSort, string> = {
   popular: "Popular",
@@ -186,11 +190,13 @@ const FeedLayout = () => {
   );
   // Counts promise what a filter returns, so they follow the search.
   const matched = filterFrontends(items, { q: search.q });
+  const countOf = (kind: FeedKind) =>
+    matched.filter((item) => feedKindOf(item) === kind).length;
   const counts = {
     all: matched.length,
-    theme: matched.filter((item) => feedKindOf(item) === "theme").length,
-    component: matched.filter((item) => feedKindOf(item) === "component")
-      .length,
+    theme: countOf("theme"),
+    layout: countOf("layout"),
+    component: countOf("component"),
   };
   const components = matched.filter((item) => feedKindOf(item) === "component");
   const areas = componentAreas.map((value) => ({

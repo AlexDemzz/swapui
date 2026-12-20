@@ -1,6 +1,16 @@
 # Swapui
 
-Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pingdotgg/t3code) desktop app, served at [swapui.com](https://swapui.com). People browse themes and components, combine them in the builder, and install them with one command. Swapui is unofficial and not affiliated with T3 Tools.
+Swapui is a catalog of custom frontends for the [T3 Code](https://github.com/pingdotgg/t3code) desktop app, served at [swapui.com](https://swapui.com). People browse themes, layouts and components, combine them in the builder, and install them with one command. Swapui is unofficial and not affiliated with T3 Tools.
+
+## Kinds
+
+Every listing is one of three kinds:
+
+- **Theme** restyles the whole interface. Stored, and sent in install plans, as `whole-ui`, with the area `reskin`.
+- **Layout** restructures the whole app, such as a new shell around the threads. Stored as `layout`, with the area where the capture found its change, and the areas it replaces when its author lists them.
+- **Component** changes one area, such as the sidebar or the composer. Stored as `component`, with that area.
+
+An install holds at most one Theme and one Layout, and any number of Components. Patches apply in that order: Theme, then Layout, then Components.
 
 ## From submission to listing
 
@@ -15,15 +25,22 @@ One fork holds any number of frontends, one branch each. GitHub allows a single 
 
 A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui add <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, not used by another frontend, even a removed one. Without one, the form derives it from the title. It can change until the submission is listed and never after, so installs and links keep working.
 
+It can also declare the kind, and a Layout what it replaces, with these values:
+
+- `kind`, optional: `"theme"`, `"layout"` or `"component"` (`manifestKinds` in `packages/db/src/catalog-values.ts`). Without it, the capture suggests one at the first publish: a Theme when it recolours the page, a Component otherwise. A recapture never changes it; the owner changes it at `/submissions`.
+- `replaces`, optional, Layouts only: the areas the Layout takes over, among `"sidebar"`, `"composer"`, `"model-picker"`, `"thread"`, `"thread-details"`, `"right-panel"`, `"command-palette"`, `"home"`, `"usage"` and `"settings"` (`replaceableAreas`, every area but `reskin`). Only a Layout keeps it. It's a note for people combining frontends: the builder shows it on those areas' steps, the CLI prints it, and every pick still installs.
+
 ```json
 {
-  "title": "Recent models in the picker",
-  "description": "The Favorites tab of the model picker leads with your most-used models.",
-  "slug": "recent-models"
+  "title": "Workspace shell",
+  "description": "Replaces the thread sidebar with project groups, tabs and Mission Control.",
+  "slug": "workspace-shell",
+  "kind": "layout",
+  "replaces": ["sidebar"]
 }
 ```
 
-Authors follow their submissions at `/submissions`. They edit the title, description and slug until a submission is listed, then edit or remove the listing there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
+Authors follow their submissions at `/submissions`. They edit the title, description, slug, kind and replaces until a submission is listed, then edit the listing (all but the slug) or remove it there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
 
 ## CLI
 
@@ -31,14 +48,14 @@ Authors follow their submissions at `/submissions`. They edit the title, descrip
 
 | Command | What it does |
 | --- | --- |
-| `npx swapui add <slug>…` | Adds frontends to what's installed, then rebuilds. A theme takes the installed theme's place; a frontend that conflicts with an installed one asks before replacing it, and never does with `--yes`. Listing pages show this command. |
-| `npx swapui use <slug>…` | Installs exactly these, replacing what's installed. The build page shows this command. |
+| `npx swapui add <slug>…` | Adds frontends to what's installed, then rebuilds. A Theme takes the installed Theme's place and a Layout the installed Layout's; a frontend that conflicts with an installed one asks before replacing it, and never does with `--yes`. When an install brings in a Layout, or a Component in an area the installed Layout replaces, it prints one line for each Component in those areas and installs everything. Listing pages show this command. |
+| `npx swapui use <slug>…` | Installs exactly these, replacing what's installed: at most one Theme and one Layout, any number of Components. The build page shows this command. |
 | `npx swapui remove <slug>…` | Takes frontends out, then rebuilds the rest; removing the last one restores the bundled frontend. |
 | `npx swapui status` | Lists what's installed and the folder to pick once in T3 Code's View → Use Custom Frontend…, and tells whether T3 Code or a frontend changed since the last build. |
 | `npx swapui update` | Rebuilds what's installed for the T3 Code version installed now. |
 | `npx swapui restore` | Switches T3 Code back to its bundled frontend and forgets what was installed. |
 
-Every build reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches with the theme first, builds `apps/web` and copies it to `~/.swapui/active`. What's installed is kept in `~/.swapui/swapui-lock.json`. Slugs go space- or `+`-separated.
+Every build reads the install plan from `/api/install/<spec>`, shows what will run and asks, clones T3 Code at the installed version's tag into `~/.swapui`, applies the patches (Theme, then Layout, then Components), builds `apps/web` and copies it to `~/.swapui/active`. What's installed is kept in `~/.swapui/swapui-lock.json`. Slugs go space- or `+`-separated.
 
 The CLI only downloads patches from `github.com` and `raw.githubusercontent.com`, and refuses a plan whose slugs differ from the ones asked. When a patch doesn't apply, it stops and prints a prompt the user's agent can finish with. Point it at another catalog with `SWAPUI_URL`, for example `SWAPUI_URL=http://localhost:3001 node packages/cli/src/index.ts add quiet`.
 

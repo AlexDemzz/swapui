@@ -1,4 +1,6 @@
-export const frontendKinds = ["whole-ui", "component"] as const;
+// A Theme ("whole-ui") restyles everything, a Layout restructures the whole app, a Component
+// changes one area. An install holds at most one Theme and one Layout.
+export const frontendKinds = ["whole-ui", "layout", "component"] as const;
 export const frontendScopes = ["web-only", "web-and-repo"] as const;
 export const frontendAreas = [
   "sidebar",
@@ -24,6 +26,21 @@ export type FrontendScope = (typeof frontendScopes)[number];
 export type FrontendArea = (typeof frontendAreas)[number];
 export type SubmissionStatus = (typeof submissionStatuses)[number];
 
+// What authors write in frontend.json, and the stored kind each one maps to.
+export const manifestKinds = ["theme", "layout", "component"] as const;
+export type ManifestKind = (typeof manifestKinds)[number];
+export const kindOfManifest: Record<ManifestKind, FrontendKind> = {
+  theme: "whole-ui",
+  layout: "layout",
+  component: "component",
+};
+
+// The areas a Layout can say it takes over; a reskin isn't a place in the app.
+export const replaceableAreas = frontendAreas.filter(
+  (area): area is Exclude<FrontendArea, "reskin"> => area !== "reskin"
+);
+export type ReplaceableArea = (typeof replaceableAreas)[number];
+
 export const coverStates = [
   "pending",
   "placeholder",
@@ -44,6 +61,8 @@ export interface FrontendManifest {
   title: string;
   description?: string;
   slug?: string;
+  kind?: ManifestKind;
+  replaces?: ReplaceableArea[];
 }
 
 export interface SubmissionCheck {

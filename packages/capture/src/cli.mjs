@@ -21,13 +21,10 @@ import { ensureChrome, openBrowser } from "./browser.mjs";
 import { checkoutDir, t3codeVersion, workDir } from "./config.mjs";
 import {
   changeBox,
-  covers,
   crop,
   dominantColor,
   frameCover,
   movedPopovers,
-  spansPage,
-  toPixels,
 } from "./crop.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
@@ -180,14 +177,6 @@ const capture = async ({ source, out, work, runDir }) => {
   mkdirSync(out, { recursive: true });
   const coverPath = path.join(out, "cover.png");
   const layoutOf = (scene) => readLayout(listingDir, scene);
-  // A wide change inside one dialog, such as Settings, restyles that dialog, not the page.
-  const inOverlay = (change) =>
-    layoutOf(change.scene).overlays.some((rect) =>
-      covers(toPixels(rect, change.after), change.box)
-    );
-  const spans = best
-    ? spansPage(best.box, best.after) && !inOverlay(best)
-    : false;
   // A theme's cover is the whole hero thread. Its biggest change can land in another scene,
   // such as a popover, or the command palette whose dimmed backdrop spans the page.
   const scene = recolored ? "thread" : best.scene;
@@ -206,7 +195,9 @@ const capture = async ({ source, out, work, runDir }) => {
   const result = {
     scene,
     fullFrame,
-    reskin: recolored || spans,
+    // Only a recoloured page suggests a Theme: a change as wide as the page can be a Layout or a
+    // sidebar. The author's declared kind wins over this suggestion.
+    reskin: recolored,
     changedFiles,
     region: layout.region ?? null,
     sceneArea: scenes[scene].area,

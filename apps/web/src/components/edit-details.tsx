@@ -5,9 +5,12 @@ import {
   SLUG_MAX,
   SLUG_REQUIRED,
   TITLE_MAX,
+  kindField,
   listingFields,
+  replacesField,
   slugField,
 } from "@swapui/api/listing-input";
+import type { FrontendKind, ReplaceableArea } from "@swapui/db/catalog-values";
 import { Button } from "@swapui/ui/components/button";
 import {
   Dialog,
@@ -32,12 +35,15 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { z } from "zod";
 
+import { KindField, ReplacesField } from "@/components/kind-fields";
 import { CLI } from "@/lib/frontends";
 
 interface Details {
   title: string;
   description: string;
   slug: string;
+  kind: FrontendKind | null;
+  replaces: ReplaceableArea[];
 }
 
 // A listed slug only shows; a submission's slug can change until it's listed.
@@ -45,11 +51,19 @@ type SlugMode =
   | { kind: "listed"; slug: string }
   | { kind: "editable"; slug: string | null };
 
-const fieldNames = ["title", "slug", "description"] as const;
+const fieldNames = [
+  "title",
+  "slug",
+  "description",
+  "kind",
+  "replaces",
+] as const;
 
 // Only a submission sent before slugs may leave it empty, and a listed slug isn't checked again.
 const detailsFields = (mode: SlugMode) =>
   listingFields.extend({
+    kind: kindField.nullable(),
+    replaces: replacesField,
     slug: z.string().superRefine((value, context) => {
       if (mode.kind === "listed") {
         return;
@@ -66,7 +80,8 @@ const detailsFields = (mode: SlugMode) =>
     }),
   });
 
-// The title and description of a listing or a submission, edited in a dialog from its page.
+// The details of a listing or a submission, edited in a dialog from its page. A listing always
+// has a kind; a submission may leave it to the preview.
 export const EditDetails = ({
   details,
   slug,
@@ -277,6 +292,29 @@ export const EditDetails = ({
                   </Field>
                 );
               }}
+            </form.Field>
+            <form.Field name="kind">
+              {(field) => (
+                <>
+                  <KindField
+                    id={fieldId("kind")}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    optional={slug.kind === "editable"}
+                  />
+                  {field.state.value === "layout" ? (
+                    <form.Field name="replaces">
+                      {(replaces) => (
+                        <ReplacesField
+                          id={fieldId("replaces")}
+                          value={replaces.state.value}
+                          onChange={replaces.handleChange}
+                        />
+                      )}
+                    </form.Field>
+                  ) : null}
+                </>
+              )}
             </form.Field>
           </FieldGroup>
           {error ? <FieldError>{error}</FieldError> : null}
