@@ -204,14 +204,20 @@ jobs:
           status=$(post -H "content-type: application/json" --data-binary @"$RUNNER_TEMP/failure.json")
           answered "$status"
 
-  # The published listing against every other one. A failed check doesn't fail this run: the
-  # capture already succeeded.
+  # Starts compat.yml for the published listing in a run of its own, so the check never fails
+  # this one: the capture already succeeded.
   compat:
     needs: publish
     if: needs.publish.outputs.slug != ''
-    uses: ./.github/workflows/compat.yml
-    with:
-      only: ${{ needs.publish.outputs.slug }}
-    secrets:
-      CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
-      SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Start the compat check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ needs.publish.outputs.slug }}
+        run: |
+          gh workflow run compat.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f only="$SLUG"

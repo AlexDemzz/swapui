@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { t3codeVersion, workDir } from "./config.mjs";
+import { T3CODE_REPO, t3codeVersion, workDir } from "./config.mjs";
 import { run, runChecked } from "./processes.mjs";
 import { ensureClone } from "./t3code.mjs";
 
@@ -56,16 +56,17 @@ const catalog = async (origin) => {
   return body.result.data.json.filter((item) => item.patchUrls?.length > 0);
 };
 
+// Null when a patch can't be downloaded: the CLI couldn't install the listing either.
 const download = async (item, dir) => {
   const texts = await Promise.all(
     item.patchUrls.map(async (url) => {
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`${item.slug}: patch ${response.status}`);
-      }
-      return response.text();
+      const response = await fetch(url).catch(() => null);
+      return response?.ok ? response.text() : null;
     })
   );
+  if (texts.includes(null)) {
+    return null;
+  }
   return texts.map((text, index) => {
     const file = path.join(dir, `${item.slug}-${index}.patch`);
     writeFileSync(file, text);
@@ -84,16 +85,33 @@ const filesOf = (patches) =>
 
 const shareAFile = (a, b) => [...a].some((file) => b.has(file));
 
-// The CLI fetches a fork's base before its three-way merge; once per run is enough here.
-const fetchedBases = new Set();
-const fetchBase = (checkout, url) => {
-  const base = FORK_DIFF_BASE.exec(url)?.groups?.base;
-  if (base && !fetchedBases.has(base)) {
-    runChecked("git", ["fetch", "--quiet", "--depth=1", "origin", base], {
-      cwd: checkout,
-    });
-    fetchedBases.add(base);
+const forkBaseOf = (url) => FORK_DIFF_BASE.exec(url)?.groups?.base;
+
+// The CLI fetches a fork's base before its three-way merge. Here every base is fetched up front,
+// once: a listing whose base can't be fetched doesn't install, so it counts as broken.
+const unfetchable = (checkout, items) => {
+  const fetched = new Map();
+  const fetches = (base) => {
+    if (!fetched.has(base)) {
+      const { status } = run(
+        "git",
+        ["fetch", "--quiet", "--depth=1", "origin", base],
+        { cwd: checkout }
+      );
+      fetched.set(base, status === 0);
+    }
+    return fetched.get(base);
+  };
+  const slugs = items
+    .filter((item) =>
+      item.patchUrls.map(forkBaseOf).some((base) => base && !fetches(base))
+    )
+    .map((item) => item.slug);
+  // Not one base fetched: GitHub is out of reach, and a report would clear every fork's conflicts.
+  if (fetched.size > 0 && ![...fetched.values()].some(Boolean)) {
+    throw new Error(`couldn't fetch any fork's base from ${T3CODE_REPO}`);
   }
+  return slugs;
 };
 
 const gitApply = (checkout, env, file, extra) =>
@@ -103,14 +121,10 @@ const gitApply = (checkout, env, file, extra) =>
     { cwd: checkout, env }
   ).status === 0;
 
-// Like the CLI: as is, else a three-way merge, from the fork's base when it has one.
-const applyPatch = (checkout, env, { url, file }) => {
-  if (gitApply(checkout, env, file, [])) {
-    return true;
-  }
-  fetchBase(checkout, url);
-  return gitApply(checkout, env, file, ["--3way"]);
-};
+// Like the CLI: as is, else a three-way merge.
+const applyPatch = (checkout, env, { file }) =>
+  gitApply(checkout, env, file, []) ||
+  gitApply(checkout, env, file, ["--3way"]);
 
 // A throwaway index on the release commit: the checkout's files and index are never touched.
 // --cached stands in for the CLI's --index, whose work tree matches its index.
@@ -153,19 +167,29 @@ const main = async () => {
     if (values.only && !items.some((item) => item.slug === values.only)) {
       throw new Error(`${values.only} isn't in the catalog at ${origin}`);
     }
-    const patches = new Map(
-      await Promise.all(
-        items.map(async (item) => [item.slug, await download(item, patchDir)])
-      )
+    const downloaded = await Promise.all(
+      items.map(async (item) => [item.slug, await download(item, patchDir)])
     );
+    const patches = new Map(downloaded.filter(([, list]) => list));
     const files = new Map(
-      items.map((item) => [item.slug, filesOf(patches.get(item.slug))])
+      [...patches].map(([slug, list]) => [slug, filesOf(list)])
     );
-    const broken = new Set(
-      items
-        .filter((item) => !applies(checkout, [patches.get(item.slug)]))
-        .map((item) => item.slug)
-    );
+    const broken = new Set([
+      ...items
+        .filter((item) => !patches.has(item.slug))
+        .map((item) => item.slug),
+      ...unfetchable(
+        checkout,
+        items.filter((item) => patches.has(item.slug))
+      ),
+    ]);
+    for (const item of items) {
+      if (
+        !(broken.has(item.slug) || applies(checkout, [patches.get(item.slug)]))
+      ) {
+        broken.add(item.slug);
+      }
+    }
 
     const conflicts = [];
     let tested = 0;

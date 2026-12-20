@@ -3,7 +3,6 @@ import { frontend, frontendConflict } from "@swapui/db/schema/catalog";
 import { and, eq, lte, ne, or } from "drizzle-orm";
 import { z } from "zod";
 
-// What packages/capture/src/compat.mjs prints, posted by the capture runner to /api/compat.
 const RELEASE = /^\d+\.\d+\.\d+$/u;
 const MAX_SLUG_LENGTH = 120;
 const MAX_LISTED_SLUGS = 2000;
@@ -14,6 +13,7 @@ const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
 const slug = z.string().min(1).max(MAX_SLUG_LENGTH);
 
+// What packages/capture/src/compat.mjs prints, posted by the capture runner to /api/compat.
 export const compatReport = z
   .strictObject({
     t3Version: z.string().regex(RELEASE),
@@ -61,9 +61,9 @@ export type CompatReport = z.infer<typeof compatReport>;
 const releaseParts = (version: string) => version.split(".").map(Number);
 
 const isNewerRelease = (version: string, than: string) => {
-  const [x, y] = [releaseParts(version), releaseParts(than)];
-  for (const [index, part] of x.entries()) {
-    const other = y[index] ?? 0;
+  const [parts, otherParts] = [releaseParts(version), releaseParts(than)];
+  for (const [index, part] of parts.entries()) {
+    const other = otherParts[index] ?? 0;
     if (part !== other) {
       return part > other;
     }
@@ -115,7 +115,7 @@ export const storeCompat = async (
   }
 
   const checkedAt = new Date(report.checkedAt);
-  const tested = report.only
+  const replacedRows = report.only
     ? or(
         eq(frontendConflict.a, report.only),
         eq(frontendConflict.b, report.only)
@@ -133,7 +133,7 @@ export const storeCompat = async (
       .where(ne(frontendConflict.t3Version, report.t3Version)),
     db
       .delete(frontendConflict)
-      .where(and(tested, lte(frontendConflict.checkedAt, checkedAt))),
+      .where(and(replacedRows, lte(frontendConflict.checkedAt, checkedAt))),
     ...chunks(rows, ROWS_PER_INSERT).map((chunk) =>
       db
         .insert(frontendConflict)
