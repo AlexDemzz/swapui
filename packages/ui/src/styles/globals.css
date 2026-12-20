@@ -452,6 +452,57 @@
   }
 }
 
+/* scroll-fade-y for a horizontal scroller: a command too long for a phone fades at the edges it continues past. */
+@property --scroll-fade-s {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-e {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes scroll-fade-s {
+  from {
+    --scroll-fade-s: 0px;
+  }
+  to {
+    --scroll-fade-s: var(--scroll-fade-size, 3rem);
+  }
+}
+
+@keyframes scroll-fade-e {
+  from {
+    --scroll-fade-e: var(--scroll-fade-size, 3rem);
+  }
+  to {
+    --scroll-fade-e: 0px;
+  }
+}
+
+@utility scroll-fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--scroll-fade-s),
+    black calc(100% - var(--scroll-fade-e)),
+    transparent
+  );
+
+  @supports (animation-timeline: scroll()) {
+    animation:
+      scroll-fade-s linear both,
+      scroll-fade-e linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range:
+      0 var(--scroll-fade-size, 3rem),
+      calc(100% - var(--scroll-fade-size, 3rem)) 100%;
+  }
+}
+
 /* The build page's dock on phones keeps its controls clear of the home indicator and the notch; the page scrolls clear of the dock. */
 @theme {
   --spacing-build-dock: calc(12rem + env(safe-area-inset-bottom, 0px));
