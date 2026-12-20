@@ -15,9 +15,13 @@ import {
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { currentRelease, isNewerRelease, recordCompat } from "./release-status";
+import {
+  STABLE_RELEASE,
+  currentRelease,
+  isNewerRelease,
+  recordCompat,
+} from "./release-status";
 
-const RELEASE = /^\d+\.\d+\.\d+$/u;
 const MAX_SLUG_LENGTH = 120;
 const MAX_LISTED_SLUGS = 2000;
 const MAX_CONFLICTS = 5000;
@@ -31,7 +35,7 @@ const slug = z.string().min(1).max(MAX_SLUG_LENGTH);
 // What packages/capture/src/compat.mjs prints, posted by the capture runner to /api/compat.
 export const compatReport = z
   .strictObject({
-    t3Version: z.string().regex(RELEASE),
+    t3Version: z.string().regex(STABLE_RELEASE),
     // When the run read the catalog: a row from a run that read it later is never replaced.
     checkedAt: z.iso
       .datetime()
@@ -42,7 +46,11 @@ export const compatReport = z
     // Set when the run tested one listing against the others; null for a full sweep.
     only: slug.nullable(),
     tested: z.number().int().nonnegative(),
+    // Listings whose patches don't apply on their own on the release.
     broken: z.array(slug).max(MAX_LISTED_SLUGS),
+    // Listings whose patches or fork base couldn't be downloaded: not checked, so not marked.
+    // Runners from before it was reported send none.
+    unreachable: z.array(slug).max(MAX_LISTED_SLUGS).default([]),
     conflicts: z
       .array(
         z
@@ -60,6 +68,13 @@ export const compatReport = z
         code: "custom",
         path: ["conflicts"],
         message: "a pair appears twice",
+      });
+    }
+    if (report.unreachable.some((entry) => report.broken.includes(entry))) {
+      context.addIssue({
+        code: "custom",
+        path: ["unreachable"],
+        message: "a listing is either broken or unreachable",
       });
     }
     const { only } = report;
@@ -140,6 +155,7 @@ export const storeCompat = async (
   const mentioned = new Set([
     ...(report.only ? [report.only] : []),
     ...report.broken,
+    ...report.unreachable,
     ...report.conflicts.flatMap(({ a, b }) => [a, b]),
   ]);
   const unknown = [...mentioned].filter((entry) => !known.has(entry));

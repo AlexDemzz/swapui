@@ -66,7 +66,8 @@ const dispatchCapture = async (github: GithubAccess, id: string) => {
 };
 
 // What markNotWorking needs from a failed capture.
-const failed = {
+const failedRecaptureColumns = {
+  id: submission.id,
   updatesSlug: submission.updatesSlug,
   forRelease: submission.forRelease,
   commit: sql<string>`json_extract(${submission.check}, '$.commit')`,
@@ -90,7 +91,7 @@ const failStaleCaptures = async (db: Database) => {
         )
       )
     )
-    .returning(failed);
+    .returning(failedRecaptureColumns);
   await markNotWorking(db, rows);
 };
 
@@ -285,12 +286,13 @@ export const runningCapture = async (db: Database, id: string) => {
   return row ?? null;
 };
 
-// A release recapture that fails also marks its listing as not working on that release.
+// A release recapture that fails because of the listing also marks it as not working on that
+// release; see markNotWorking.
 export const failCapture = async (db: Database, id: string, reason: string) => {
   const rows = await db
     .update(submission)
     .set({ coverState: "failed", status: "not-selected", reviewerNote: reason })
     .where(and(eq(submission.id, id), isRunning))
-    .returning(failed);
+    .returning(failedRecaptureColumns);
   await markNotWorking(db, rows);
 };

@@ -31,6 +31,7 @@ import {
   compatRelease,
   currentRelease,
   releaseStatus,
+  withReleaseStatus,
 } from "../release-status";
 
 const slug = z.string().min(1).max(120);
@@ -130,20 +131,16 @@ const conflictsAmong = async (db: Database, where: SQL | undefined) => {
 };
 
 export const frontendRouter = router({
-  list: publicProcedure.query(async ({ ctx }) => {
-    const [rows, release] = await Promise.all([
-      ctx.db
+  list: publicProcedure.query(async ({ ctx }) =>
+    withReleaseStatus(
+      ctx.db,
+      await ctx.db
         .select({ ...catalogColumns, recentInstalls: recentInstalls() })
         .from(frontend)
         .where(listed)
-        .orderBy(desc(frontend.addedAt), frontend.slug),
-      currentRelease(ctx.db),
-    ]);
-    return rows.map((row) => ({
-      ...row,
-      release: releaseStatus(row, release),
-    }));
-  }),
+        .orderBy(desc(frontend.addedAt), frontend.slug)
+    )
+  ),
 
   // The builder's options for one step, minus what conflicts with the current picks.
   // A Theme or a Layout replaces the current one, so it only has to work with the rest.
@@ -203,20 +200,20 @@ export const frontendRouter = router({
     }),
 
   bySlug: publicProcedure.input(slugInput).query(async ({ ctx, input }) => {
-    const [[row], release] = await Promise.all([
-      ctx.db
-        .select(catalogColumns)
-        .from(frontend)
-        .where(and(eq(frontend.slug, input.slug), listed)),
-      currentRelease(ctx.db),
-    ]);
+    const [row] = await ctx.db
+      .select(catalogColumns)
+      .from(frontend)
+      .where(and(eq(frontend.slug, input.slug), listed));
     if (!row) {
       throw new TRPCError({
         code: "NOT_FOUND",
         message: "This frontend doesn't exist.",
       });
     }
-    return { ...row, release: releaseStatus(row, release) };
+    return {
+      ...row,
+      release: releaseStatus(row, await currentRelease(ctx.db)),
+    };
   }),
 
   // The CLI reads this before installing.

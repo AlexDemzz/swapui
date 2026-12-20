@@ -15,6 +15,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import { startCaptures, utcDay } from "./capture";
 import {
@@ -220,31 +221,66 @@ export const refreshSource = async (
   }
 };
 
+const HOUR_MS = 60 * MINUTE_MS;
+// A release recapture that failed for a reason that says nothing about the listing (a timeout,
+// an outage) is tried once more after this long.
+const RELEASE_RETRY_AFTER_MS = HOUR_MS;
+const RELEASE_ATTEMPTS = 2;
+
+const sameCommit = (commit: string) =>
+  sql`json_extract(${submission.check}, '$.commit') = ${commit}`;
+
 // One recapture per listing at a time, and one per commit: a failed one isn't retried until the
-// listing moves again. A release recapture is once per commit and release.
-const recaptureTaken = async (
-  db: Database,
-  slug: string,
-  commit: string,
-  forRelease: string | null
-) => {
-  const sameCommit = sql`json_extract(${submission.check}, '$.commit') = ${commit}`;
+// listing moves again. The unique index on in-review recaptures keeps two refreshes from queueing
+// the same listing at once: the second insert fails and gives its reservation back.
+const recaptureTaken = async (db: Database, slug: string, commit: string) => {
   const [found] = await db
     .select({ id: submission.id })
     .from(submission)
     .where(
       and(
         eq(submission.updatesSlug, slug),
-        or(
-          eq(submission.status, "in-review"),
-          forRelease
-            ? and(sameCommit, eq(submission.forRelease, forRelease))
-            : sameCommit
-        )
+        or(eq(submission.status, "in-review"), sameCommit(commit))
       )
     )
     .limit(1);
   return Boolean(found);
+};
+
+// A release recapture runs once per commit and release, twice when the first failed over an hour
+// ago without the listing being marked: markNotWorking marks it after a second failure.
+const releaseRecaptureTaken = async (
+  db: Database,
+  slug: string,
+  commit: string,
+  release: string
+) => {
+  const attempts = await db
+    .select({
+      status: submission.status,
+      coverState: submission.coverState,
+      startedAt: submission.captureStartedAt,
+    })
+    .from(submission)
+    .where(
+      and(
+        eq(submission.updatesSlug, slug),
+        or(
+          eq(submission.status, "in-review"),
+          and(sameCommit(commit), eq(submission.forRelease, release))
+        )
+      )
+    );
+  const [only] = attempts;
+  if (attempts.length !== 1 || !only) {
+    return attempts.length >= RELEASE_ATTEMPTS;
+  }
+  const retryFrom = Date.now() - RELEASE_RETRY_AFTER_MS;
+  return !(
+    only.coverState === "failed" &&
+    only.startedAt !== null &&
+    only.startedAt.getTime() < retryFrom
+  );
 };
 
 interface Budget {
@@ -322,7 +358,9 @@ const queueRecapture = async (
   if (
     !(check && link && listing.sourceKey) ||
     check.commit !== listing.commitSha ||
-    (await recaptureTaken(db, listing.slug, check.commit, forRelease))
+    (forRelease
+      ? await releaseRecaptureTaken(db, listing.slug, check.commit, forRelease)
+      : await recaptureTaken(db, listing.slug, check.commit))
   ) {
     return false;
   }
@@ -443,15 +481,15 @@ export const applyRecapture = (
     coverCommit: string;
   }
 ) => {
-  const stillBroken = <T>(column: T) =>
+  const clearedForThisCommit = (column: SQLiteColumn) =>
     sql`case when ${frontend.commitSha} = ${values.coverCommit} then null else ${column} end`;
   return db
     .update(frontend)
     .set({
       ...values,
       coverState: "generated",
-      brokenOn: stillBroken(frontend.brokenOn),
-      brokenReason: stillBroken(frontend.brokenReason),
+      brokenOn: clearedForThisCommit(frontend.brokenOn),
+      brokenReason: clearedForThisCommit(frontend.brokenReason),
     })
     .where(and(eq(frontend.slug, slug), isNull(frontend.removedAt)))
     .returning({ slug: frontend.slug });

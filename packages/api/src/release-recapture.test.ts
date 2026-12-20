@@ -21,7 +21,7 @@ import { storeCompat } from "./compat";
 import type { CompatReport } from "./compat";
 import { publishListing } from "./publish-listing";
 import { queueReleaseRecaptures, refreshListings } from "./refresh-listing";
-import { recordCompat } from "./release-status";
+import { compatRelease, currentRelease, recordCompat } from "./release-status";
 import { appRouter } from "./routers/index";
 import { migratedDb } from "./test-db";
 
@@ -90,6 +90,7 @@ const sweep = (fields: Partial<CompatReport> = {}): CompatReport => ({
   only: null,
   tested: 0,
   broken: [],
+  unreachable: [],
   conflicts: [],
   ...fields,
 });
@@ -132,6 +133,7 @@ const startedRecapture = async (slug: string) => {
     .where(
       and(
         eq(submission.updatesSlug, slug),
+        eq(submission.coverState, "pending"),
         isNotNull(submission.captureStartedAt)
       )
     );
@@ -182,7 +184,11 @@ test("a failed release recapture keeps the listing and its cover, and tells the 
   await queueReleaseRecaptures(db, NEW);
   const job = await startedRecapture("orca-model-picker");
 
-  await failCapture(db, job.id, "build failed: vite exited with code 1");
+  await failCapture(
+    db,
+    job.id,
+    "build failed on T3 Code v0.1.17: vite exited with code 1"
+  );
 
   const listing = await listingOf("orca-model-picker");
   expect(listing).toMatchObject({
@@ -191,7 +197,7 @@ test("a failed release recapture keeps the listing and its cover, and tells the 
     removedAt: null,
     builtFor: OLD,
     brokenOn: NEW,
-    brokenReason: "build failed: vite exited with code 1",
+    brokenReason: "build failed on T3 Code v0.1.17: vite exited with code 1",
   });
   const status = await catalogStatus();
   expect(status["orca-model-picker"]).toEqual({
@@ -349,4 +355,145 @@ test("a listing that builds in its capture but doesn't apply the way the CLI app
   });
   // A run --only one listing marks only that one.
   expect(status["pinned-models"]).toEqual({ state: "works", release: NEW });
+});
+
+const failedAttempts = (slug: string) =>
+  db
+    .select({ id: submission.id, note: submission.reviewerNote })
+    .from(submission)
+    .where(
+      and(eq(submission.updatesSlug, slug), eq(submission.coverState, "failed"))
+    );
+
+const startedHoursAgo = (id: string, hours: number) =>
+  db
+    .update(submission)
+    .set({ captureStartedAt: new Date(Date.now() - hours * 3_600_000) })
+    .where(eq(submission.id, id));
+
+test("a listing whose patches couldn't be downloaded isn't marked, and gets its recapture", async () => {
+  await addListing("ledger-sidebar");
+  await addListing("orca-model-picker");
+
+  await storeCompat(
+    db,
+    sweep({ broken: ["orca-model-picker"], unreachable: ["ledger-sidebar"] })
+  );
+  await queueReleaseRecaptures(db, NEW);
+
+  const status = await catalogStatus();
+  expect(status["ledger-sidebar"]).toEqual({
+    state: "unverified",
+    release: NEW,
+  });
+  expect(status["orca-model-picker"]).toMatchObject({ state: "broken" });
+  expect(await recapturesQueued()).toEqual([`ledger-sidebar@${NEW}`]);
+});
+
+test("a release recapture that times out is tried once more after an hour, and only a second failure marks the listing", async () => {
+  await addListing("pinned-models");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const first = await startedRecapture("pinned-models");
+
+  // Past the capture timeout, the queue fails it as stale.
+  await startedHoursAgo(first.id, 2);
+  await startCaptures(db, github);
+  expect(await failedAttempts("pinned-models")).toHaveLength(1);
+  expect(await listingOf("pinned-models")).toMatchObject({ brokenOn: null });
+
+  expect(await queueReleaseRecaptures(db, NEW)).toBe(1);
+  const second = await startedRecapture("pinned-models");
+  await failCapture(db, second.id, "GitHub answered 502");
+
+  expect(await listingOf("pinned-models")).toMatchObject({
+    brokenOn: NEW,
+    brokenReason: "GitHub answered 502",
+  });
+  // No third try on this commit and release.
+  expect(await queueReleaseRecaptures(db, NEW)).toBe(0);
+});
+
+test("a release recapture that failed less than an hour ago isn't tried again yet", async () => {
+  await addListing("pinned-models");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const first = await startedRecapture("pinned-models");
+
+  await failCapture(
+    db,
+    first.id,
+    "The capture stopped before it could report a result."
+  );
+
+  expect(await listingOf("pinned-models")).toMatchObject({ brokenOn: null });
+  expect(await queueReleaseRecaptures(db, NEW)).toBe(0);
+});
+
+test("a patch that doesn't apply marks the listing at once, on the release the capture built on", async () => {
+  await addListing("ledger-sidebar");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const job = await startedRecapture("ledger-sidebar");
+
+  // A newer release came out between the sweep and the capture.
+  await failCapture(
+    db,
+    job.id,
+    "patch doesn't apply to T3 Code v0.1.18: AlexDemzz/t3code"
+  );
+
+  expect(await listingOf("ledger-sidebar")).toMatchObject({
+    brokenOn: "0.1.18",
+  });
+});
+
+test("a listing whose commit moved since its cover only claims the release it last worked on for that commit", async () => {
+  await addListing("ledger-sidebar");
+  await db
+    .update(frontend)
+    .set({ commitSha: "f".repeat(40), brokenOn: NEW })
+    .where(eq(frontend.slug, "ledger-sidebar"));
+  await storeCompat(db, sweep({ only: "ledger-sidebar" }));
+
+  const status = await catalogStatus();
+  expect(status["ledger-sidebar"]).toEqual({
+    state: "broken",
+    release: NEW,
+    lastWorked: null,
+  });
+});
+
+test("a capture on a pre-release never becomes the release listings are verified against", async () => {
+  await addListing("pinned-models");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const job = await startedRecapture("pinned-models");
+
+  await publishListing(db, "token", job, {
+    scene: "thread",
+    fullFrame: false,
+    reskin: false,
+    changedFiles: 2,
+    region: "sidebar",
+    sceneArea: "thread",
+    builtFor: "0.1.18-nightly.20261220",
+  });
+
+  expect(await currentRelease(db)).toBe(NEW);
+});
+
+test("the migration keeps reading the conflicts compat stored before it", async () => {
+  db = await migratedDb({
+    migration: "_release_status",
+    sql: `
+      INSERT INTO frontend (slug, title, description, kind, area, scope, author_handle, added_at)
+        VALUES ('left-rail', 'l', 'l', 'component', 'sidebar', 'web-only', 'ada', 0),
+               ('right-rail', 'r', 'r', 'component', 'sidebar', 'web-only', 'ada', 0);
+      INSERT INTO frontend_conflict (a, b, t3_version, checked_at)
+        VALUES ('left-rail', 'right-rail', '0.1.17', 1000);
+    `,
+  });
+
+  expect(await compatRelease(db)).toBe("0.1.17");
 });

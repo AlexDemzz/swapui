@@ -4,12 +4,14 @@
 // can't clash, so only pairs that share one are applied. Nothing here knows any listing.
 //   node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [--work <dir>] [catalog-origin]
 // catalog-origin defaults to http://localhost:3001. --only tests one listing against the others.
-// Prints (and with --out writes) { t3Version, checkedAt, only, tested, broken, conflicts: [{ a, b }] },
-// the body POST /api/compat takes. broken lists the listings that don't apply on their own; they
-// aren't paired.
+// Prints (and with --out writes) { t3Version, checkedAt, only, tested, broken, unreachable,
+// conflicts: [{ a, b }] }, the body POST /api/compat takes. broken lists the listings that don't
+// apply on their own, unreachable the ones whose patches or fork base couldn't be downloaded, even
+// on a second try; neither is paired.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { T3CODE_REPO, t3codeVersion, workDir } from "./config.mjs";
@@ -47,8 +49,24 @@ const installOrders = (a, b) => {
   return rankOf(a) < rankOf(b) ? [[a, b]] : [[b, a]];
 };
 
+const RETRY_DELAY_MS = 3000;
+
+// One more try after a network error or a server error.
+const fetchTwice = async (url) => {
+  const attempt = () => fetch(url).catch(() => null);
+  const first = await attempt();
+  if (first && first.status < 500) {
+    return first;
+  }
+  await sleep(RETRY_DELAY_MS);
+  return (await attempt()) ?? first;
+};
+
 const catalog = async (origin) => {
-  const response = await fetch(`${origin}/api/trpc/frontend.list`);
+  const response = await fetchTwice(`${origin}/api/trpc/frontend.list`);
+  if (!response) {
+    throw new Error(`catalog unreachable at ${origin}`);
+  }
   if (!response.ok) {
     throw new Error(`catalog ${response.status}`);
   }
@@ -56,11 +74,11 @@ const catalog = async (origin) => {
   return body.result.data.json.filter((item) => item.patchUrls?.length > 0);
 };
 
-// Null when a patch can't be downloaded: the CLI couldn't install the listing either.
+// Null when a patch can't be downloaded: the listing isn't checked this run.
 const download = async (item, dir) => {
   const texts = await Promise.all(
     item.patchUrls.map(async (url) => {
-      const response = await fetch(url).catch(() => null);
+      const response = await fetchTwice(url);
       return response?.ok ? response.text() : null;
     })
   );
@@ -88,17 +106,16 @@ const shareAFile = (a, b) => [...a].some((file) => b.has(file));
 const forkBaseOf = (url) => FORK_DIFF_BASE.exec(url)?.groups?.base;
 
 // The CLI fetches a fork's base before its three-way merge. Here every base is fetched up front,
-// once: a listing whose base can't be fetched doesn't install, so it counts as broken.
+// with one more try: a listing whose base still can't be fetched isn't checked this run.
 const unfetchable = (checkout, items) => {
   const fetched = new Map();
+  const fetchBase = (base) =>
+    run("git", ["fetch", "--quiet", "--depth=1", "origin", base], {
+      cwd: checkout,
+    }).status === 0;
   const fetches = (base) => {
     if (!fetched.has(base)) {
-      const { status } = run(
-        "git",
-        ["fetch", "--quiet", "--depth=1", "origin", base],
-        { cwd: checkout }
-      );
-      fetched.set(base, status === 0);
+      fetched.set(base, fetchBase(base) || fetchBase(base));
     }
     return fetched.get(base);
   };
@@ -174,7 +191,7 @@ const main = async () => {
     const files = new Map(
       [...patches].map(([slug, list]) => [slug, filesOf(list)])
     );
-    const broken = new Set([
+    const unreachable = new Set([
       ...items
         .filter((item) => !patches.has(item.slug))
         .map((item) => item.slug),
@@ -183,19 +200,22 @@ const main = async () => {
         items.filter((item) => patches.has(item.slug))
       ),
     ]);
-    for (const item of items) {
-      if (
-        !(broken.has(item.slug) || applies(checkout, [patches.get(item.slug)]))
-      ) {
-        broken.add(item.slug);
-      }
-    }
+    const broken = new Set(
+      items
+        .filter(
+          (item) =>
+            !unreachable.has(item.slug) &&
+            !applies(checkout, [patches.get(item.slug)])
+        )
+        .map((item) => item.slug)
+    );
+    const unchecked = (slug) => broken.has(slug) || unreachable.has(slug);
 
     const conflicts = [];
     let tested = 0;
     for (const [a, b] of pairsToTest(items, values.only)) {
       const testable =
-        !(broken.has(a.slug) || broken.has(b.slug)) &&
+        !(unchecked(a.slug) || unchecked(b.slug)) &&
         shareAFile(files.get(a.slug), files.get(b.slug));
       if (!testable) {
         continue;
@@ -219,6 +239,8 @@ const main = async () => {
       only: values.only ?? null,
       tested,
       broken: [...broken],
+      // Left out when empty, so a server from before it was reported still takes the report.
+      ...(unreachable.size > 0 ? { unreachable: [...unreachable] } : {}),
       conflicts,
     };
     const text = `${JSON.stringify(result, null, 2)}\n`;

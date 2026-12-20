@@ -25,8 +25,8 @@ export const releaseLabel = (status: ReleaseStatus) => {
   }
   const { lastWorked } = status;
   return lastWorked && lastWorked !== status.release
-    ? `Doesn't apply on ${status.release}, last worked on ${lastWorked}`
-    : `Doesn't apply on ${status.release}`;
+    ? `Doesn't work on ${status.release} yet, last worked on ${lastWorked}`
+    : `Doesn't work on ${status.release} yet`;
 };
 
 export const feedKinds = ["theme", "layout", "component"] as const;

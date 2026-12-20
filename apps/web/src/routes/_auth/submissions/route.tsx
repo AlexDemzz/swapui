@@ -204,6 +204,11 @@ const SubmissionRow = ({ item }: { item: Submission }) => (
 );
 
 const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
+  // A listed listing that doesn't work on the newest release yet says so; one that works doesn't.
+  const releaseToShow =
+    state === "selected" && item.release?.state !== "works"
+      ? item.release
+      : null;
   const content = (
     <>
       <RowCover>
@@ -220,11 +225,7 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
             />
             {state === "in-review" ? "Not listed yet" : statusLabels[state]}
           </span>
-          {state === "selected" &&
-          item.release?.state !== "works" &&
-          item.release ? (
-            <ReleaseBadge status={item.release} />
-          ) : null}
+          {releaseToShow ? <ReleaseBadge status={releaseToShow} /> : null}
         </RowMeta>
         {item.release?.state === "broken" && item.brokenReason ? (
           <ItemDescription>{item.brokenReason}</ItemDescription>

@@ -51,8 +51,9 @@ const currentReleaseOf = (items: Frontend[]) =>
   items.find((item) => item.release)?.release?.release ?? null;
 
 // The body of /llms.txt, and of the home page for agents that ask for Markdown.
-export const catalogMarkdown = (origin: string, items: Frontend[]) =>
-  [
+export const catalogMarkdown = (origin: string, items: Frontend[]) => {
+  const release = currentReleaseOf(items);
+  return [
     `# ${SITE_NAME}`,
     "",
     "> Custom frontends for the T3 Code desktop app. Unofficial, not affiliated with T3 Tools.",
@@ -87,8 +88,8 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     `- \`${CLI} restore\`: switches T3 Code back to its bundled frontend and forgets what was installed.`,
     "",
     "## Works on T3 Code",
-    '- A listing works on a T3 Code release when the commit that installs was applied and built on it the way the CLI does it (each patch as is, else with a three-way merge from the fork\'s base, then a build of apps/web), and its preview was captured from that build. Each listing below says "Works on <version>", "Not yet verified on <version>", or "Doesn\'t apply on <version>" with the release it last worked on.',
-    `- When T3 Code ships a release, ${SITE_NAME} checks every listing on it within about a day: a listing whose patches apply is built again on it, gets a new preview and then works on it; one whose patches don't apply, or whose build fails, shows "Doesn't apply on <version>" with the release it last worked on. Until its check is done, a listing shows "Not yet verified on <version>".`,
+    `- A listing works on a T3 Code release when ${SITE_NAME}'s capture built apps/web with the commit that installs on that release and took its preview from that build, and the compat check, which applies the same patch URLs the CLI downloads, as is or else with a three-way merge, found they apply on it. The capture diffs a fork from its base itself and tries a three-way merge first, so the compat check is the one that matches the CLI. Each listing below says "Works on <version>", "Not yet verified on <version>", or "Doesn't work on <version> yet", with the release it last worked on when that release built the same commit.`,
+    `- When T3 Code ships a release, ${SITE_NAME} checks every listing on it within about a day: a listing whose patches apply is built again on it, gets a new preview and then works on it; one whose patches don't apply, or whose build fails, shows "Doesn't work on <version> yet". A capture that times out or hits an outage is tried once more an hour later. Until its check is done, a listing shows "Not yet verified on <version>".`,
     `- Under a frontend built on another release than the installed one, the CLI prints "Tested on T3 Code <x>, you have <y>", then builds every frontend asked for. Before running it, check each frontend's status in the list below against the user's T3 Code version, and tell the user when one doesn't apply on it.`,
     `- Authors keep a listing working by updating its branch (merge or rebase the new T3 Code release tag) or its patches: the listing follows the branch, and its next build runs on the newest release.`,
     "",
@@ -106,12 +107,13 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) =>
     `- There's no daily limit: submissions wait in line for a preview, and people are served in turn, so someone's first frontend goes ahead of someone else's tenth. A person can have up to ${MAX_IN_REVIEW_PER_USER} waiting or in progress at once, and send about 5 a minute.`,
     `- Until it's listed, the author edits the title, description, slug, kind and replaces of a submission at ${origin}/submissions. After that, they edit the listing there (all but the slug) or remove it, logged in with the GitHub account that owns the repository.`,
     "",
-    currentReleaseOf(items)
-      ? `## Frontends, with their status on T3 Code ${currentReleaseOf(items)}`
+    release
+      ? `## Frontends, with their status on T3 Code ${release}`
       : "## Frontends",
     ...items.map((item) => catalogEntry(origin, item)),
     "",
   ].join("\n");
+};
 
 export const frontendMarkdown = (origin: string, item: Frontend) =>
   [

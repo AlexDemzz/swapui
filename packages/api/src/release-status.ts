@@ -1,13 +1,17 @@
 import type { Database } from "@swapui/db";
-import { frontend, t3Release } from "@swapui/db/schema/catalog";
-import { and, eq, isNull } from "drizzle-orm";
+import { frontend, submission, t3Release } from "@swapui/db/schema/catalog";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
+
+// A stable T3 Code release, as its tag names it without the "v". Nightlies and other
+// pre-releases never become the release listings are verified against.
+export const STABLE_RELEASE = /^\d+\.\d+\.\d+$/u;
 
 const releaseParts = (version: string) => version.split(".").map(Number);
 
 export const isNewerRelease = (version: string, than: string) => {
-  const [x, y] = [releaseParts(version), releaseParts(than)];
-  for (const [index, part] of x.entries()) {
-    const other = y[index] ?? 0;
+  const [parts, otherParts] = [releaseParts(version), releaseParts(than)];
+  for (const [index, part] of parts.entries()) {
+    const other = otherParts[index] ?? 0;
     if (part !== other) {
       return part > other;
     }
@@ -18,7 +22,10 @@ export const isNewerRelease = (version: string, than: string) => {
 export const newestRelease = (versions: string[]) => {
   let newest: string | null = null;
   for (const version of versions) {
-    if (!newest || isNewerRelease(version, newest)) {
+    if (
+      STABLE_RELEASE.test(version) &&
+      (!newest || isNewerRelease(version, newest))
+    ) {
       newest = version;
     }
   }
@@ -44,9 +51,12 @@ export const compatRelease = (db: Database) =>
 export const sweptRelease = (db: Database) =>
   newestWhere(db, (row) => row.sweptAt !== null);
 
-// A capture built on this release.
-export const recordRelease = (db: Database, version: string) =>
-  db.insert(t3Release).values({ version }).onConflictDoNothing();
+// A capture built on this release. Only stable releases count.
+export const recordRelease = async (db: Database, version: string) => {
+  if (STABLE_RELEASE.test(version)) {
+    await db.insert(t3Release).values({ version }).onConflictDoNothing();
+  }
+};
 
 export const recordCompat = (
   db: Database,
@@ -60,17 +70,17 @@ export const recordCompat = (
     .onConflictDoUpdate({ target: t3Release.version, set: values });
 };
 
-type Row = Pick<
+type ReleaseFields = Pick<
   typeof frontend.$inferSelect,
   "builtFor" | "brokenOn" | "coverCommit" | "commitSha"
 >;
 
 // The release the cover was built on vouches only for the commit it shows.
-export const verifiedOn = (row: Row) =>
-  row.coverCommit === row.commitSha ? row.builtFor : null;
+export const verifiedOn = (listing: ReleaseFields) =>
+  listing.coverCommit === listing.commitSha ? listing.builtFor : null;
 
-export const worksOn = (row: Row, release: string) => {
-  const verified = verifiedOn(row);
+export const worksOn = (listing: ReleaseFields, release: string) => {
+  const verified = verifiedOn(listing);
   return verified !== null && !isNewerRelease(release, verified);
 };
 
@@ -80,23 +90,36 @@ export type ReleaseStatus =
   | { state: "broken"; release: string; lastWorked: string | null };
 
 // Whether the commit that installs works on the current release. A known failure wins over an
-// older verification, and lastWorked is the release the listing was last built on.
+// older verification; lastWorked is only claimed for a release that built this very commit.
 export const releaseStatus = (
-  row: Row,
+  listing: ReleaseFields,
   release: string | null
 ): ReleaseStatus | null => {
   if (!release) {
     return null;
   }
-  if (row.brokenOn && !isNewerRelease(release, row.brokenOn)) {
-    return { state: "broken", release, lastWorked: row.builtFor };
+  if (listing.brokenOn && !isNewerRelease(release, listing.brokenOn)) {
+    return { state: "broken", release, lastWorked: verifiedOn(listing) };
   }
-  return worksOn(row, release)
+  return worksOn(listing, release)
     ? { state: "works", release }
     : { state: "unverified", release };
 };
 
+// Each listing with its status on the current release.
+export const withReleaseStatus = async <T extends ReleaseFields>(
+  db: Database,
+  listings: T[]
+) => {
+  const release = await currentRelease(db);
+  return listings.map((listing) => ({
+    ...listing,
+    release: releaseStatus(listing, release),
+  }));
+};
+
 export interface FailedRecapture {
+  id: string;
   updatesSlug: string | null;
   forRelease: string | null;
   commit: string;
@@ -104,34 +127,67 @@ export interface FailedRecapture {
 }
 
 const FAILED_WITHOUT_REASON = "The preview couldn't be built.";
+// What packages/capture/src/t3code.mjs reports when the listing itself doesn't work on the
+// release it built on: its patches don't apply, or apps/web doesn't build with them. Older
+// runners said "build failed:" without the release.
+const LISTING_FAILURE =
+  /^(?:(?:patch doesn't apply to|build failed on) T3 Code v(?<release>\d+\.\d+\.\d+)\b|build failed:)/u;
 
-// A release recapture that fails marks the listing as not working on that release, as long as
-// the listing still installs the commit it tried. Its cover and its place in the catalog stay.
+const failedBefore = async (db: Database, failed: FailedRecapture) => {
+  const [earlier] = await db
+    .select({ id: submission.id })
+    .from(submission)
+    .where(
+      and(
+        eq(submission.updatesSlug, failed.updatesSlug ?? ""),
+        eq(submission.forRelease, failed.forRelease ?? ""),
+        eq(submission.coverState, "failed"),
+        sql`json_extract(${submission.check}, '$.commit') = ${failed.commit}`,
+        ne(submission.id, failed.id)
+      )
+    )
+    .limit(1);
+  return Boolean(earlier);
+};
+
+// The release a failed release recapture says the listing doesn't work on, or null when the
+// failure says nothing about the listing yet: a timeout or an outage is retried once, and only a
+// second failure counts.
+const notWorkingOn = async (db: Database, failed: FailedRecapture) => {
+  if (!(failed.updatesSlug && failed.forRelease)) {
+    return null;
+  }
+  const listingFailure = LISTING_FAILURE.exec(failed.reason ?? "");
+  if (listingFailure) {
+    return listingFailure.groups?.release ?? failed.forRelease;
+  }
+  return (await failedBefore(db, failed)) ? failed.forRelease : null;
+};
+
+// Marks the listing as not working on that release, as long as it still installs the commit the
+// recapture tried. Its cover and its place in the catalog stay.
 export const markNotWorking = async (
   db: Database,
-  failed: FailedRecapture[]
+  failures: FailedRecapture[]
 ) => {
-  const marks = failed.flatMap(({ updatesSlug, forRelease, commit, reason }) =>
-    updatesSlug && forRelease
-      ? [
-          db
-            .update(frontend)
-            .set({
-              brokenOn: forRelease,
-              brokenReason: reason ?? FAILED_WITHOUT_REASON,
-            })
-            .where(
-              and(
-                eq(frontend.slug, updatesSlug),
-                eq(frontend.commitSha, commit),
-                isNull(frontend.removedAt)
-              )
-            ),
-        ]
-      : []
-  );
-  const [first, ...rest] = marks;
-  if (first) {
-    await db.batch([first, ...rest]);
+  for (const failed of failures) {
+    // oxlint-disable-next-line no-await-in-loop -- a capture fails one or a few at a time
+    const release = await notWorkingOn(db, failed);
+    if (release && failed.updatesSlug) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await db
+        .update(frontend)
+        .set({
+          brokenOn: release,
+          brokenReason: failed.reason ?? FAILED_WITHOUT_REASON,
+        })
+        .where(
+          and(
+            eq(frontend.slug, failed.updatesSlug),
+            eq(frontend.commitSha, failed.commit),
+            isNull(frontend.removedAt)
+          )
+        );
+    }
   }
 };

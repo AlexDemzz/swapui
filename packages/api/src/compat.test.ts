@@ -51,6 +51,7 @@ const report = (fields: Partial<CompatReport>): CompatReport => ({
   only: null,
   tested: 0,
   broken: [],
+  unreachable: [],
   conflicts: [],
   ...fields,
 });
@@ -239,6 +240,11 @@ test.each([
   ["a tag instead of a version", report({ t3Version: "v1.4.0" })],
   ["a check in the future", report({ checkedAt: "2999-01-01T00:00:00.000Z" })],
   ["a missing field", { t3Version: RELEASE, conflicts: [] }],
+  [
+    "a listing both broken and unreachable",
+    report({ broken: ["alpha"], unreachable: ["alpha"] }),
+  ],
+  ["a pre-release", report({ t3Version: "1.5.0-nightly.1" })],
 ])("the report shape refuses %s", (_, body) => {
   expect(compatReport.safeParse(body).success).toBe(false);
 });
@@ -255,5 +261,6 @@ test("the report shape takes what compat.mjs printed for real listings", () => {
       { a: "orca-model-picker", b: "recent-models" },
     ],
   };
-  expect(compatReport.parse(printed)).toEqual(printed);
+  // A runner from before unreachable was reported sends none: nothing was out of reach.
+  expect(compatReport.parse(printed)).toEqual({ ...printed, unreachable: [] });
 });

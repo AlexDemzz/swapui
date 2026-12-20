@@ -8,7 +8,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../index";
 import { areaForKind } from "../listing-area";
 import { listingEditFields, replacesFor } from "../listing-input";
-import { currentRelease, releaseStatus } from "../release-status";
+import { withReleaseStatus } from "../release-status";
 
 const slugInput = z.object({ slug: z.string().min(1).max(120) });
 
@@ -31,21 +31,17 @@ const notYours = () =>
 export const listingRouter = router({
   mine: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const [githubAccounts, listings, release] = await Promise.all([
+    const [githubAccounts, listings] = await Promise.all([
       githubIdsOf(ctx.db, userId),
       ctx.db
         .select()
         .from(frontend)
         .where(ownedBy(ctx.db, userId))
         .orderBy(desc(frontend.addedAt), frontend.slug),
-      currentRelease(ctx.db),
     ]);
     return {
       githubLinked: githubAccounts.length > 0,
-      listings: listings.map((row) => ({
-        ...row,
-        release: releaseStatus(row, release),
-      })),
+      listings: await withReleaseStatus(ctx.db, listings),
     };
   }),
 
