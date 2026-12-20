@@ -1,7 +1,21 @@
 import type { Database } from "@swapui/db";
 import { frontend, frontendConflict } from "@swapui/db/schema/catalog";
-import { and, eq, lte, ne, or } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+} from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
+
+import { currentRelease, isNewerRelease, recordCompat } from "./release-status";
 
 const RELEASE = /^\d+\.\d+\.\d+$/u;
 const MAX_SLUG_LENGTH = 120;
@@ -9,6 +23,7 @@ const MAX_LISTED_SLUGS = 2000;
 const MAX_CONFLICTS = 5000;
 // D1 binds at most 100 parameters per statement; a conflict row takes 4.
 const ROWS_PER_INSERT = 25;
+const SLUGS_PER_UPDATE = 90;
 const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
 const slug = z.string().min(1).max(MAX_SLUG_LENGTH);
@@ -58,19 +73,6 @@ export const compatReport = z
   });
 export type CompatReport = z.infer<typeof compatReport>;
 
-const releaseParts = (version: string) => version.split(".").map(Number);
-
-const isNewerRelease = (version: string, than: string) => {
-  const [parts, otherParts] = [releaseParts(version), releaseParts(than)];
-  for (const [index, part] of parts.entries()) {
-    const other = otherParts[index] ?? 0;
-    if (part !== other) {
-      return part > other;
-    }
-  }
-  return false;
-};
-
 export type StoredCompat =
   | { stored: number }
   | { error: string; reason: "unknown-listings" | "older-release" };
@@ -80,8 +82,55 @@ const chunks = <T>(items: T[], size: number) =>
     items.slice(index * size, (index + 1) * size)
   );
 
+// Shown to the author at /submissions.
+export const notApplyingReason = (release: string) =>
+  `To work on T3 Code ${release}, update your branch or patches so they apply on it.`;
+
+// Listings whose stored check is no newer than the report's: it may change their pairs.
+const freshSince = (checkedAt: Date) =>
+  or(
+    isNull(frontend.conflictsCheckedAt),
+    lte(frontend.conflictsCheckedAt, checkedAt)
+  );
+
+const slugsWhere = (db: Database, where: SQL | undefined) =>
+  db.select({ slug: frontend.slug }).from(frontend).where(where);
+
+// Every run applies each listing on its own: the broken ones are marked on its release, only the
+// tested one for a run --only it, which runs right after its capture. A mark from an older release
+// goes, and a mark on this release from a failed recapture keeps its reason.
+const releaseMarks = (db: Database, report: CompatReport, checkedAt: Date) => [
+  db
+    .update(frontend)
+    .set({ brokenOn: null, brokenReason: null })
+    .where(
+      and(isNotNull(frontend.brokenOn), ne(frontend.brokenOn, report.t3Version))
+    ),
+  ...chunks(
+    report.only
+      ? report.broken.filter((entry) => entry === report.only)
+      : report.broken,
+    SLUGS_PER_UPDATE
+  ).map((slugs) =>
+    db
+      .update(frontend)
+      .set({
+        brokenOn: report.t3Version,
+        brokenReason: notApplyingReason(report.t3Version),
+      })
+      .where(
+        and(
+          inArray(frontend.slug, slugs),
+          isNull(frontend.brokenOn),
+          freshSince(checkedAt)
+        )
+      )
+  ),
+];
+
 // Replaces the conflicts a run tested: one listing's for a run --only it, every row for a sweep.
-// Rows for another T3 Code release go, since installs only target the newest one.
+// A pair stays as it is when either listing was tested by a run that read the catalog later, and
+// rows for another T3 Code release go, since installs only target the newest one.
 export const storeCompat = async (
   db: Database,
   report: CompatReport
@@ -101,20 +150,17 @@ export const storeCompat = async (
     };
   }
 
-  const versions = await db
-    .selectDistinct({ t3Version: frontendConflict.t3Version })
-    .from(frontendConflict);
-  const newer = versions.find((row) =>
-    isNewerRelease(row.t3Version, report.t3Version)
-  );
-  if (newer) {
+  const current = await currentRelease(db);
+  if (current && isNewerRelease(current, report.t3Version)) {
     return {
-      error: `Conflicts were already checked on T3 Code ${newer.t3Version}, newer than ${report.t3Version}.`,
+      error: `Swapui already targets T3 Code ${current}, newer than ${report.t3Version}.`,
       reason: "older-release",
     };
   }
 
   const checkedAt = new Date(report.checkedAt);
+  const fresh = slugsWhere(db, freshSince(checkedAt));
+  const stale = slugsWhere(db, gt(frontend.conflictsCheckedAt, checkedAt));
   const replacedRows = report.only
     ? or(
         eq(frontendConflict.a, report.only),
@@ -128,12 +174,23 @@ export const storeCompat = async (
     checkedAt,
   }));
   await db.batch([
+    recordCompat(db, report.t3Version, {
+      at: checkedAt,
+      sweep: report.only === null,
+    }),
     db
       .delete(frontendConflict)
       .where(ne(frontendConflict.t3Version, report.t3Version)),
     db
       .delete(frontendConflict)
-      .where(and(replacedRows, lte(frontendConflict.checkedAt, checkedAt))),
+      .where(
+        and(
+          replacedRows,
+          lte(frontendConflict.checkedAt, checkedAt),
+          inArray(frontendConflict.a, fresh),
+          inArray(frontendConflict.b, fresh)
+        )
+      ),
     ...chunks(rows, ROWS_PER_INSERT).map((chunk) =>
       db
         .insert(frontendConflict)
@@ -141,6 +198,39 @@ export const storeCompat = async (
         // A row left in place came from a run that read the catalog later.
         .onConflictDoNothing()
     ),
+    // What this report wrote about a listing a later run tested goes again.
+    db
+      .delete(frontendConflict)
+      .where(
+        and(
+          eq(frontendConflict.checkedAt, checkedAt),
+          or(
+            inArray(frontendConflict.a, stale),
+            inArray(frontendConflict.b, stale)
+          )
+        )
+      ),
+    db
+      .update(frontend)
+      .set({ conflictsCheckedAt: checkedAt })
+      .where(
+        and(
+          report.only
+            ? eq(frontend.slug, report.only)
+            : lte(frontend.addedAt, checkedAt),
+          freshSince(checkedAt)
+        )
+      ),
+    ...releaseMarks(db, report, checkedAt),
   ]);
-  return { stored: rows.length };
+  const [written] = await db
+    .select({ count: count() })
+    .from(frontendConflict)
+    .where(
+      and(
+        eq(frontendConflict.t3Version, report.t3Version),
+        eq(frontendConflict.checkedAt, checkedAt)
+      )
+    );
+  return { stored: written?.count ?? 0 };
 };

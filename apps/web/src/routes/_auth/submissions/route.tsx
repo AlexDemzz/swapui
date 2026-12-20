@@ -39,6 +39,7 @@ import { z } from "zod";
 import { CoverFrame } from "@/components/cover-frame";
 import { EmptyIcon } from "@/components/empty-icon";
 import { LinkGithub } from "@/components/manage-listing";
+import { ReleaseBadge } from "@/components/security-checks";
 import {
   SubmissionStatusLabel,
   capturePhase,
@@ -219,7 +220,15 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
             />
             {state === "in-review" ? "Not listed yet" : statusLabels[state]}
           </span>
+          {state === "selected" &&
+          item.release?.state !== "works" &&
+          item.release ? (
+            <ReleaseBadge status={item.release} />
+          ) : null}
         </RowMeta>
+        {item.release?.state === "broken" && item.brokenReason ? (
+          <ItemDescription>{item.brokenReason}</ItemDescription>
+        ) : null}
       </ItemContent>
     </>
   );

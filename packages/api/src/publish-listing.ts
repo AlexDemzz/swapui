@@ -10,6 +10,7 @@ import { patchUrlsFor } from "./install-plan";
 import { areaFor, recapturedArea } from "./listing-area";
 import { replacesFor, slugify } from "./listing-input";
 import { applyRecapture } from "./refresh-listing";
+import { recordRelease } from "./release-status";
 import { ALREADY_LISTED } from "./submission-input";
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
@@ -290,6 +291,8 @@ export const publishListing = async (
   if (!check.ownerId) {
     throw new Error(`Submission ${item.id} has no GitHub owner id.`);
   }
+  // Captures build on the newest T3 Code release: listings are verified against it from now on.
+  await recordRelease(db, result.builtFor);
   if (item.updatesSlug) {
     return publishRecapture(db, item, item.updatesSlug, result);
   }

@@ -28,7 +28,6 @@ import { stepOf } from "@/lib/build-steps";
 import { copyText } from "@/lib/clipboard";
 import { markCoverTransition } from "@/lib/cover-transition";
 import {
-  builtFor,
   authorUrl,
   formatDay,
   installCommand,
@@ -47,7 +46,7 @@ import { DetailPage, DetailPageBody, DetailPageMedia } from "./detail-page";
 import { AuthorAvatar, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
 import { OwnerEdit } from "./manage-listing";
-import { CheckBadge } from "./security-checks";
+import { CheckBadge, ReleaseBadge } from "./security-checks";
 
 const Crumbs = ({ item }: { item: Frontend }) => (
   <Breadcrumb>
@@ -237,7 +236,11 @@ const Facts = ({ item }: { item: Frontend }) => (
   <dl className="flex flex-col text-sm">
     <Trust item={item} />
     <Row term="Installs">{numberFormat.format(item.installs)}</Row>
-    <Row term="Built for">{builtFor(item) ?? "Unknown"}</Row>
+    {item.release ? (
+      <Row term="T3 Code">
+        <ReleaseBadge status={item.release} />
+      </Row>
+    ) : null}
     <Row term="Added">{formatDay(item.addedAt)}</Row>
   </dl>
 );

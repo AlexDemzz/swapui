@@ -20,12 +20,18 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { utcDay } from "../capture";
 import { publicProcedure, router } from "../index";
 import { planFor } from "../install-plan";
 import { checkBudget, refreshSource } from "../refresh-listing";
+import {
+  compatRelease,
+  currentRelease,
+  releaseStatus,
+} from "../release-status";
 
 const slug = z.string().min(1).max(120);
 const slugInput = z.object({ slug });
@@ -95,10 +101,12 @@ const recentInstalls = () => {
   );
 };
 
-// What the refresh keeps for itself stays out of the catalog.
+// What the refresh keeps for itself stays out of the catalog, and so does why a listing doesn't
+// work on a release, which only its author sees.
 const {
   sourceCheck: _sourceCheck,
   sourceHead: _sourceHead,
+  brokenReason: _brokenReason,
   ...tableColumns
 } = getColumns(frontend);
 const catalogColumns = {
@@ -109,14 +117,33 @@ const catalogColumns = {
   >`json_extract(${frontend.sourceCheck}, '$.checkedAt')`,
 };
 
+// Only the pairs checked on the release the last compat run targeted.
+const conflictsAmong = async (db: Database, where: SQL | undefined) => {
+  const release = await compatRelease(db);
+  if (!release) {
+    return [];
+  }
+  return db
+    .select({ a: frontendConflict.a, b: frontendConflict.b })
+    .from(frontendConflict)
+    .where(and(eq(frontendConflict.t3Version, release), where));
+};
+
 export const frontendRouter = router({
-  list: publicProcedure.query(({ ctx }) =>
-    ctx.db
-      .select({ ...catalogColumns, recentInstalls: recentInstalls() })
-      .from(frontend)
-      .where(listed)
-      .orderBy(desc(frontend.addedAt), frontend.slug)
-  ),
+  list: publicProcedure.query(async ({ ctx }) => {
+    const [rows, release] = await Promise.all([
+      ctx.db
+        .select({ ...catalogColumns, recentInstalls: recentInstalls() })
+        .from(frontend)
+        .where(listed)
+        .orderBy(desc(frontend.addedAt), frontend.slug),
+      currentRelease(ctx.db),
+    ]);
+    return rows.map((row) => ({
+      ...row,
+      release: releaseStatus(row, release),
+    }));
+  }),
 
   // The builder's options for one step, minus what conflicts with the current picks.
   // A Theme or a Layout replaces the current one, so it only has to work with the rest.
@@ -150,15 +177,13 @@ export const frontendRouter = router({
           .select({ slug: frontend.slug, kind: frontend.kind })
           .from(frontend)
           .where(inArray(frontend.slug, input.picks)),
-        ctx.db
-          .select({ a: frontendConflict.a, b: frontendConflict.b })
-          .from(frontendConflict)
-          .where(
-            or(
-              inArray(frontendConflict.a, input.picks),
-              inArray(frontendConflict.b, input.picks)
-            )
-          ),
+        conflictsAmong(
+          ctx.db,
+          or(
+            inArray(frontendConflict.a, input.picks),
+            inArray(frontendConflict.b, input.picks)
+          )
+        ),
       ]);
       const against = new Set(
         picked.filter((pick) => pick.kind !== slotKind).map((pick) => pick.slug)
@@ -178,17 +203,20 @@ export const frontendRouter = router({
     }),
 
   bySlug: publicProcedure.input(slugInput).query(async ({ ctx, input }) => {
-    const [row] = await ctx.db
-      .select(catalogColumns)
-      .from(frontend)
-      .where(and(eq(frontend.slug, input.slug), listed));
+    const [[row], release] = await Promise.all([
+      ctx.db
+        .select(catalogColumns)
+        .from(frontend)
+        .where(and(eq(frontend.slug, input.slug), listed)),
+      currentRelease(ctx.db),
+    ]);
     if (!row) {
       throw new TRPCError({
         code: "NOT_FOUND",
         message: "This frontend doesn't exist.",
       });
     }
-    return row;
+    return { ...row, release: releaseStatus(row, release) };
   }),
 
   // The CLI reads this before installing.
@@ -210,15 +238,13 @@ export const frontendRouter = router({
           cause,
         });
       }
-      const conflicts = await ctx.db
-        .select({ a: frontendConflict.a, b: frontendConflict.b })
-        .from(frontendConflict)
-        .where(
-          and(
-            inArray(frontendConflict.a, slugs),
-            inArray(frontendConflict.b, slugs)
-          )
-        );
+      const conflicts = await conflictsAmong(
+        ctx.db,
+        and(
+          inArray(frontendConflict.a, slugs),
+          inArray(frontendConflict.b, slugs)
+        )
+      );
       const conflictsOf = (wanted: string) =>
         conflicts.flatMap(({ a, b }) => {
           if (a === wanted) {
