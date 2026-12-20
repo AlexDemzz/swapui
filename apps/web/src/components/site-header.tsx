@@ -223,14 +223,15 @@ const SiteHeaderBar = ({ account }: { account: HeaderAccount | null }) => {
       className="header-glass pt-safe-0 @container sticky top-0 z-30"
     >
       <div className="max-w-page mx-auto flex h-16 w-full items-center justify-between gap-4 px-4 @min-[40rem]:px-5">
-        {/* An even 22px box centers on a whole pixel in the 64px bar, keeping the 21px logo sharp. */}
+        {/* An even 22px box centers on a whole pixel in the 64px bar, keeping the 21px logo sharp.
+            The 24px mark overflows it by 1px each side, so it centers on a whole pixel too. */}
         <Link
           to="/"
-          className="text-foreground flex h-[22px] shrink-0 items-start"
+          className="text-foreground relative flex h-[22px] shrink-0 items-start after:absolute after:-inset-2.5"
           aria-label={`${SITE_NAME} home`}
         >
           <BrandLogo className={`h-[21px] w-auto ${WORDMARK_FITS}`} />
-          <BrandMark className={`size-4 self-center ${MARK_ONLY}`} />
+          <BrandMark className={`size-6 self-center ${MARK_ONLY}`} />
         </Link>
         <div className="flex items-center gap-2">
           <div className={`flex items-center gap-2 ${fits.link}`}>
