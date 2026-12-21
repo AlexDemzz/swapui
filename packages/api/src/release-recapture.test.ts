@@ -19,6 +19,7 @@ import {
 } from "./capture-limits";
 import { storeCompat } from "./compat";
 import type { CompatReport } from "./compat";
+import { planFor } from "./install-plan";
 import { publishListing } from "./publish-listing";
 import { queueReleaseRecaptures, refreshListings } from "./refresh-listing";
 import { compatRelease, currentRelease, recordCompat } from "./release-status";
@@ -481,6 +482,105 @@ test("a capture on a pre-release never becomes the release listings are verified
   });
 
   expect(await currentRelease(db)).toBe(NEW);
+});
+
+// The author pushed: the listing installs a commit its cover doesn't show yet.
+const startedSourceRecapture = async (slug: string) => {
+  await db
+    .update(frontend)
+    .set({ coverCommit: "e".repeat(40) })
+    .where(eq(frontend.slug, slug));
+  await refreshListings(db, github);
+  return startedRecapture(slug);
+};
+
+const NIGHTLY = "0.1.18-nightly.20261221.6587";
+const FAILED_ON_STABLE =
+  "build failed on T3 Code v0.1.17: vite exited with code 1";
+
+test("a recapture after the author pushed that doesn't build on the release marks the listing on it", async () => {
+  await addListing("ledger-sidebar");
+  await storeCompat(db, sweep());
+  const job = await startedSourceRecapture("ledger-sidebar");
+
+  await failCapture(db, job.id, FAILED_ON_STABLE);
+
+  expect(await listingOf("ledger-sidebar")).toMatchObject({
+    brokenOn: NEW,
+    brokenReason: FAILED_ON_STABLE,
+  });
+  const status = await catalogStatus();
+  expect(status["ledger-sidebar"]).toEqual({
+    state: "broken",
+    release: NEW,
+    lastWorked: null,
+  });
+});
+
+test("a recapture after a push that fails on a release listings aren't verified against yet marks nothing", async () => {
+  await addListing("ledger-sidebar");
+  await storeCompat(db, sweep());
+  const job = await startedSourceRecapture("ledger-sidebar");
+
+  await failCapture(
+    db,
+    job.id,
+    "build failed on T3 Code v0.1.18: vite exited with code 1"
+  );
+
+  expect(await listingOf("ledger-sidebar")).toMatchObject({ brokenOn: null });
+});
+
+test("a listing built on a nightly of the next release says so until that release ships", async () => {
+  await addListing("summit-shell");
+  await storeCompat(db, sweep());
+  const job = await startedSourceRecapture("summit-shell");
+
+  await publishListing(db, "token", job, {
+    scene: "thread",
+    fullFrame: true,
+    reskin: false,
+    changedFiles: 74,
+    region: "sidebar",
+    sceneArea: "thread",
+    builtFor: NIGHTLY,
+    failedOn: NEW,
+    failedReason: FAILED_ON_STABLE,
+  });
+
+  expect(await listingOf("summit-shell")).toMatchObject({
+    builtFor: NIGHTLY,
+    brokenOn: NEW,
+    brokenReason: FAILED_ON_STABLE,
+  });
+  const onNightly = await catalogStatus();
+  expect(onNightly["summit-shell"]).toEqual({
+    state: "nightly",
+    release: NEW,
+    nightly: NIGHTLY,
+    needs: "0.1.18",
+  });
+  // The CLI tells someone on the release it failed on what it was tested on, not that the
+  // author's branch is behind.
+  const listing = await listingOf("summit-shell");
+  if (!listing) {
+    throw new Error("summit-shell isn't listed");
+  }
+  expect(planFor(listing)).toMatchObject({
+    testedOn: NIGHTLY,
+    brokenOn: null,
+  });
+  // Building it on the release it doesn't build on again would only fail again.
+  expect(await queueReleaseRecaptures(db, NEW)).toBe(0);
+
+  await storeCompat(db, sweep({ t3Version: "0.1.18" }));
+  const shipped = await catalogStatus();
+  expect(shipped["summit-shell"]).toEqual({
+    state: "unverified",
+    release: "0.1.18",
+  });
+  await queueReleaseRecaptures(db, "0.1.18");
+  expect(await recapturesQueued()).toContain("summit-shell@0.1.18");
 });
 
 test("the migration keeps reading the conflicts compat stored before it", async () => {

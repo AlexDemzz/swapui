@@ -8,7 +8,7 @@ import type { frontend, submission } from "@swapui/db/schema/catalog";
 
 import { UPSTREAM } from "./github";
 import { replacesFor } from "./listing-input";
-import { verifiedOn } from "./release-status";
+import { isNewerRelease, nightlyRelease, verifiedOn } from "./release-status";
 import { encodePath } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
@@ -79,6 +79,15 @@ export interface PlanItem {
   patches: string[];
 }
 
+// A listing built on a nightly of a release newer than the one it failed on needs that release:
+// the user's T3 Code is behind, not the author's branch, so the CLI only prints what it was tested on.
+const brokenOnFor = (row: FrontendRow) => {
+  const needs = nightlyRelease(verifiedOn(row) ?? "");
+  return needs && row.brokenOn && isNewerRelease(needs, row.brokenOn)
+    ? null
+    : row.brokenOn;
+};
+
 // Without patches, swapui hands the frontend to the user's agent.
 // The patches at the listing's commit: the newest one of its source that passed the checks.
 export const planFor = (
@@ -93,7 +102,7 @@ export const planFor = (
   conflictsWith,
   sourceUrl: row.sourceUrl ?? "",
   testedOn: verifiedOn(row),
-  brokenOn: row.brokenOn,
+  brokenOn: brokenOnFor(row),
   commit: row.commitSha,
   patches: row.commitSha ? (row.patchUrls ?? []) : [],
 });

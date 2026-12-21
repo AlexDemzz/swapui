@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
 //   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
-// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor }).
+// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor },
+// plus failedOn and failedReason when it failed on the stable release and was built on a nightly).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
   existsSync,
@@ -18,7 +19,12 @@ import { parseArgs } from "node:util";
 import { PNG } from "pngjs";
 
 import { ensureChrome, openBrowser } from "./browser.mjs";
-import { checkoutDir, t3codeVersion, workDir } from "./config.mjs";
+import {
+  checkoutDir,
+  t3codeVersion,
+  switchToNightly,
+  workDir,
+} from "./config.mjs";
 import {
   changeBox,
   crop,
@@ -46,6 +52,8 @@ const FROZEN_CLOCK_AHEAD_MS = 65 * 60 * 1000;
 const INTERRUPTED_EXIT = 130;
 const WHITESPACE = /\s+/gu;
 const REASON_LENGTH = 600;
+// What t3code.mjs reports when the listing itself doesn't work on the release it built on.
+const LISTING_FAILURE = /^(?:patch doesn't apply to|build failed on) T3 Code /u;
 
 const step = (message) => console.log(`[capture] ${message}`);
 
@@ -123,11 +131,11 @@ const resolve = (values) => {
   return resolveSource(values.source);
 };
 
-const capture = async ({ source, out, work, runDir }) => {
+const captureOn = async ({ source, out, work, runDir }, failedOn) => {
   const chrome = ensureChrome(work);
   const clis = ensureProviderClis(work);
   step(`demo CLIs: ${clis.versions.join(", ")}`);
-  step("preparing T3 Code");
+  step(`preparing T3 Code v${t3codeVersion()}`);
   const t3code = await ensureCheckout(work);
   const stock = await ensureStockBuild(t3code, work);
   step("building the listing");
@@ -202,12 +210,44 @@ const capture = async ({ source, out, work, runDir }) => {
     region: layout.region ?? null,
     sceneArea: scenes[scene].area,
     builtFor: t3codeVersion(),
+    ...(failedOn && {
+      failedOn: failedOn.release,
+      failedReason: failedOn.reason,
+    }),
   };
   writeFileSync(
     path.join(out, "result.json"),
     `${JSON.stringify(result, null, 2)}\n`
   );
   step(`cover ready: ${JSON.stringify(result)}`);
+};
+
+// A listing that doesn't work on the stable release may be built for the next one, so it gets one
+// more run on the newest nightly. When that fails too, only the stable failure says something true
+// about the listing.
+const capture = async (args) => {
+  try {
+    await captureOn(args, null);
+  } catch (error) {
+    if (!LISTING_FAILURE.test(error.message)) {
+      throw error;
+    }
+    const failedOn = {
+      release: t3codeVersion(),
+      reason: error.message.split(":")[0],
+    };
+    const nightly = switchToNightly();
+    if (!nightly) {
+      throw error;
+    }
+    step(`${failedOn.reason}, trying T3 Code ${nightly}`);
+    try {
+      await captureOn(args, failedOn);
+    } catch (nightlyError) {
+      step(`T3 Code ${nightly} failed too: ${nightlyError.message}`);
+      throw error;
+    }
+  }
 };
 
 const main = async () => {

@@ -31,11 +31,17 @@ export const releaseVerdict = (status: ReleaseStatus) => {
   if (status.state === "unverified") {
     return `Not yet verified on ${status.release}`;
   }
+  if (status.state === "nightly") {
+    return `Works on the ${status.needs} nightly, not ${status.release}`;
+  }
   return `Doesn't work on ${status.release} yet`;
 };
 
 // Whether the commit that installs works on the newest T3 Code release, as facts about the listing.
 export const releaseLabel = (status: ReleaseStatus) => {
+  if (status.state === "nightly") {
+    return `Works on ${status.nightly}, not ${status.release}`;
+  }
   const lastWorked = lastWorkedBefore(status);
   return lastWorked
     ? `${releaseVerdict(status)}, last worked on ${lastWorked}`
@@ -46,6 +52,12 @@ export const releaseLabel = (status: ReleaseStatus) => {
 export const releaseSummary = (
   status: ReleaseStatus
 ): { fact: string | null; rest: string | null } => {
+  if (status.state === "nightly") {
+    return {
+      fact: `Works on the ${status.needs} nightly`,
+      rest: `not ${status.release}`,
+    };
+  }
   const lastWorked = lastWorkedBefore(status);
   if (lastWorked) {
     return {

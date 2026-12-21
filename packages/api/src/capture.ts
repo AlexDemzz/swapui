@@ -266,8 +266,8 @@ export const runningCapture = async (db: Database, id: string) => {
   return row ?? null;
 };
 
-// A release recapture that fails because of the listing also marks it as not working on that
-// release; see markNotWorking.
+// A recapture that fails because of the listing also marks it as not working on that release;
+// see markNotWorking.
 export const failCapture = async (db: Database, id: string, reason: string) => {
   const rows = await db
     .update(submission)

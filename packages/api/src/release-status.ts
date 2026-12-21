@@ -75,19 +75,31 @@ type ReleaseFields = Pick<
   "builtFor" | "brokenOn" | "coverCommit" | "commitSha"
 >;
 
-// The release the cover was built on vouches only for the commit it shows.
+// The release or nightly the cover was built on vouches only for the commit it shows.
 export const verifiedOn = (listing: ReleaseFields) =>
   listing.coverCommit === listing.commitSha ? listing.builtFor : null;
 
-export const worksOn = (listing: ReleaseFields, release: string) => {
+const stableVerifiedOn = (listing: ReleaseFields) => {
   const verified = verifiedOn(listing);
+  return verified && STABLE_RELEASE.test(verified) ? verified : null;
+};
+
+const NIGHTLY = /^(?<release>\d+\.\d+\.\d+)-nightly\./u;
+
+// The release a nightly leads up to: a listing built on it needs that release at least.
+export const nightlyRelease = (version: string) =>
+  NIGHTLY.exec(version)?.groups?.release ?? null;
+
+export const worksOn = (listing: ReleaseFields, release: string) => {
+  const verified = stableVerifiedOn(listing);
   return verified !== null && !isNewerRelease(release, verified);
 };
 
 export type ReleaseStatus =
   | { state: "works"; release: string }
   | { state: "unverified"; release: string }
-  | { state: "broken"; release: string; lastWorked: string | null };
+  | { state: "broken"; release: string; lastWorked: string | null }
+  | { state: "nightly"; release: string; nightly: string; needs: string };
 
 // Whether the commit that installs works on the current release. A known failure wins over an
 // older verification; lastWorked is only claimed for a release that built this very commit.
@@ -98,8 +110,14 @@ export const releaseStatus = (
   if (!release) {
     return null;
   }
+  // Built on a nightly of a release newer than the current one: it needs that release.
+  const verified = verifiedOn(listing);
+  const needs = verified ? nightlyRelease(verified) : null;
+  if (verified && needs && isNewerRelease(needs, release)) {
+    return { state: "nightly", release, nightly: verified, needs };
+  }
   if (listing.brokenOn && !isNewerRelease(release, listing.brokenOn)) {
-    return { state: "broken", release, lastWorked: verifiedOn(listing) };
+    return { state: "broken", release, lastWorked: stableVerifiedOn(listing) };
   }
   return worksOn(listing, release)
     ? { state: "works", release }
@@ -131,7 +149,7 @@ const FAILED_WITHOUT_REASON = "The preview couldn't be built.";
 // release it built on: its patches don't apply, or apps/web doesn't build with them. Older
 // runners said "build failed:" without the release.
 const LISTING_FAILURE =
-  /^(?:(?:patch doesn't apply to|build failed on) T3 Code v(?<release>\d+\.\d+\.\d+)\b|build failed:)/u;
+  /^(?:(?:patch doesn't apply to|build failed on) T3 Code v(?<release>\d+\.\d+\.\d+)(?=:)|build failed:)/u;
 
 const failedBefore = async (db: Database, failed: FailedRecapture) => {
   const [earlier] = await db
@@ -150,16 +168,26 @@ const failedBefore = async (db: Database, failed: FailedRecapture) => {
   return Boolean(earlier);
 };
 
-// The release a failed release recapture says the listing doesn't work on, or null when the
-// failure says nothing about the listing yet: a timeout or an outage is retried once, and only a
+// The release a failed recapture says the listing doesn't work on, or null when the failure says
+// nothing about the listing yet. A recapture after the author pushed counts when its reason names
+// the release; a release recapture that timed out or hit an outage is retried once, and only a
 // second failure counts.
 const notWorkingOn = async (db: Database, failed: FailedRecapture) => {
-  if (!(failed.updatesSlug && failed.forRelease)) {
+  if (!failed.updatesSlug) {
     return null;
   }
   const listingFailure = LISTING_FAILURE.exec(failed.reason ?? "");
   if (listingFailure) {
-    return listingFailure.groups?.release ?? failed.forRelease;
+    const release = listingFailure.groups?.release ?? failed.forRelease;
+    // After a push, the capture builds on the newest release T3 Code tagged, which listings may
+    // not be verified against yet: failing there says nothing about the current release.
+    const current = failed.forRelease ? null : await currentRelease(db);
+    return release && current && isNewerRelease(release, current)
+      ? null
+      : release;
+  }
+  if (!failed.forRelease) {
+    return null;
   }
   return (await failedBefore(db, failed)) ? failed.forRelease : null;
 };

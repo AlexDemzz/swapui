@@ -5,23 +5,41 @@ import path from "node:path";
 export const T3CODE_REPO = "pingdotgg/t3code";
 
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/u;
+const NIGHTLY_TAG = /^v\d+\.\d+\.\d+-nightly\.(?<date>\d+)\.(?<build>\d+)$/u;
+
+const releaseParts = (tag) => tag.slice(1).split("-")[0].split(".").map(Number);
 
 const byRelease = (a, b) => {
-  const [x, y] = [a, b].map((tag) => tag.slice(1).split(".").map(Number));
+  const [x, y] = [a, b].map(releaseParts);
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 };
 
-// Nightly tags are skipped: listings are built on the newest stable release, read once per run.
-const newestReleaseTag = () => {
-  const refs = execFileSync(
+const nightlyParts = (tag) => {
+  const { date, build } = NIGHTLY_TAG.exec(tag).groups;
+  return [Number(date), Number(build)];
+};
+
+const byNightly = (a, b) => {
+  const [x, y] = [a, b].map(nightlyParts);
+  return byRelease(a, b) || x[0] - y[0] || x[1] - y[1];
+};
+
+let remoteTags;
+const tagsOnRemote = () => {
+  remoteTags ??= execFileSync(
     "git",
     ["ls-remote", "--tags", "--refs", `https://github.com/${T3CODE_REPO}.git`],
     { encoding: "utf-8" }
-  );
-  const tags = refs
+  )
     .split("\n")
     .map((line) => line.split("refs/tags/")[1])
-    .filter((tag) => tag && RELEASE_TAG.test(tag));
+    .filter(Boolean);
+  return remoteTags;
+};
+
+// Listings are built on the newest stable release, read once per run.
+const newestReleaseTag = () => {
+  const tags = tagsOnRemote().filter((tag) => RELEASE_TAG.test(tag));
   if (tags.length === 0) {
     throw new Error(`no release tag found on ${T3CODE_REPO}`);
   }
@@ -34,6 +52,20 @@ export const t3codeTag = () => {
   return releaseTag;
 };
 export const t3codeVersion = () => t3codeTag().slice(1);
+
+// A listing that doesn't work on the stable release may be built for the next one: switches the
+// run to the newest nightly of a newer release, and returns it, or null when there is none.
+export const switchToNightly = () => {
+  const stable = t3codeTag();
+  const nightly = tagsOnRemote()
+    .filter((tag) => NIGHTLY_TAG.test(tag) && byRelease(tag, stable) > 0)
+    .toSorted(byNightly)
+    .at(-1);
+  if (nightly) {
+    releaseTag = nightly;
+  }
+  return nightly ?? null;
+};
 
 export const PACKAGE_DIR = path.resolve(import.meta.dirname, "..");
 export const BIN = path.join(PACKAGE_DIR, "node_modules", ".bin");

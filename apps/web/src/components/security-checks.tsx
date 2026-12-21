@@ -40,6 +40,7 @@ const releaseCheck: Record<ReleaseStatus["state"], CheckStatus> = {
   works: "pass",
   unverified: "none",
   broken: "warn",
+  nightly: "none",
 };
 
 // Wraps on a narrow row, in balanced lines, with the icon on the first one.

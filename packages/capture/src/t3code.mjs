@@ -134,15 +134,23 @@ const download = async (url) => {
 
 // A fork's own commits, diffed locally from where it left T3 Code's main branch: with both trees
 // fetched, a three-way apply can merge them onto the release.
+// Git refuses to fetch again a commit a reused work dir already holds as a shallow boundary.
+const hasCommit = (dir, sha) =>
+  run("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: dir }).status === 0;
+
 const forkPatch = ({ repo, commit, base }, dir) => {
-  git(dir, ["fetch", "--quiet", "--depth=1", "origin", base]);
-  git(dir, [
-    "fetch",
-    "--quiet",
-    "--depth=1",
-    `https://github.com/${repo}.git`,
-    commit,
-  ]);
+  if (!hasCommit(dir, base)) {
+    git(dir, ["fetch", "--quiet", "--depth=1", "origin", base]);
+  }
+  if (!hasCommit(dir, commit)) {
+    git(dir, [
+      "fetch",
+      "--quiet",
+      "--depth=1",
+      `https://github.com/${repo}.git`,
+      commit,
+    ]);
+  }
   return git(dir, ["diff", "--binary", base, commit]);
 };
 
