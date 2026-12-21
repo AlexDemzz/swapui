@@ -1,0 +1,2 @@
+-- The workspace shell's branch now ships the Summit redesign; the listing describes what installs.
+UPDATE `frontend` SET `title` = 'Summit workspace with five layouts', `description` = 'Five layouts designed by Fayeque Peerzade: Ridge, Vista, Traverse, Drift and Horizon, each with its own sidebar and Home that mix and match. Compact or comfortable thread rows, light or dark, or your own T3 Code theme and font. Stock mode brings back the normal sidebar.' WHERE `slug` = 'workspace-shell';
