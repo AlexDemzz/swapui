@@ -15,12 +15,14 @@
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
     "drizzle-orm": "catalog:",
+    "semver": "^7.8.6",
     "superjson": "^2.2.7",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@libsql/client": "catalog:",
     "@swapui/config": "workspace:*",
+    "@types/semver": "^7.8.0",
     "typescript": "catalog:",
     "vitest": "5.1.2"
   }

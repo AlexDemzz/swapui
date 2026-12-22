@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
 //   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
-// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor },
-// plus failedOn and failedReason when it failed on the stable release and was built on a nightly).
+// Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor }).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
   existsSync,
@@ -20,9 +19,9 @@ import { PNG } from "pngjs";
 
 import { ensureChrome, openBrowser } from "./browser.mjs";
 import {
-  checkoutDir,
-  t3codeVersion,
-  switchToNightly,
+  newestReleaseTag,
+  nightliesAfter,
+  versionOf,
   workDir,
 } from "./config.mjs";
 import {
@@ -41,7 +40,7 @@ import {
   buildListing,
   ensureCheckout,
   ensureStockBuild,
-  resetCheckout,
+  ListingError,
 } from "./t3code.mjs";
 
 const USAGE =
@@ -52,8 +51,6 @@ const FROZEN_CLOCK_AHEAD_MS = 65 * 60 * 1000;
 const INTERRUPTED_EXIT = 130;
 const WHITESPACE = /\s+/gu;
 const REASON_LENGTH = 600;
-// What t3code.mjs reports when the listing itself doesn't work on the release it built on.
-const LISTING_FAILURE = /^(?:patch doesn't apply to|build failed on) T3 Code /u;
 
 const step = (message) => console.log(`[capture] ${message}`);
 
@@ -131,16 +128,22 @@ const resolve = (values) => {
   return resolveSource(values.source);
 };
 
-const captureOn = async ({ source, out, work, runDir }, failedOn) => {
+const captureOn = async (tag, { source, out, work, runDir }) => {
   const chrome = ensureChrome(work);
   const clis = ensureProviderClis(work);
   step(`demo CLIs: ${clis.versions.join(", ")}`);
-  step(`preparing T3 Code v${t3codeVersion()}`);
-  const t3code = await ensureCheckout(work);
-  const stock = await ensureStockBuild(t3code, work);
+  step(`preparing T3 Code ${tag}`);
+  const t3code = await ensureCheckout(work, tag);
+  const stock = await ensureStockBuild(t3code, work, tag);
   step("building the listing");
   const listing = path.join(runDir, "listing-dist");
-  const { changedFiles } = await buildListing(t3code, source, runDir, listing);
+  const { changedFiles } = await buildListing({
+    dir: t3code,
+    tag,
+    source,
+    runDir,
+    dest: listing,
+  });
 
   step("starting the demo environment");
   const current = path.join(runDir, "current-dist");
@@ -209,11 +212,7 @@ const captureOn = async ({ source, out, work, runDir }, failedOn) => {
     changedFiles,
     region: layout.region ?? null,
     sceneArea: scenes[scene].area,
-    builtFor: t3codeVersion(),
-    ...(failedOn && {
-      failedOn: failedOn.release,
-      failedReason: failedOn.reason,
-    }),
+    builtFor: versionOf(tag),
   };
   writeFileSync(
     path.join(out, "result.json"),
@@ -222,27 +221,21 @@ const captureOn = async ({ source, out, work, runDir }, failedOn) => {
   step(`cover ready: ${JSON.stringify(result)}`);
 };
 
-// A listing that doesn't work on the stable release may be built for the next one, so it gets one
-// more run on the newest nightly. When that fails too, only the stable failure says something true
-// about the listing.
+// A listing that doesn't work on the newest release may be built for the next one, so it gets one
+// more run on the newest nightly. When that fails too, only the release's failure says something
+// true about the listing.
 const capture = async (args) => {
+  const release = newestReleaseTag();
   try {
-    await captureOn(args, null);
+    await captureOn(release, args);
   } catch (error) {
-    if (!LISTING_FAILURE.test(error.message)) {
+    const [nightly] = nightliesAfter(release);
+    if (!(error instanceof ListingError && nightly)) {
       throw error;
     }
-    const failedOn = {
-      release: t3codeVersion(),
-      reason: error.message.split(":")[0],
-    };
-    const nightly = switchToNightly();
-    if (!nightly) {
-      throw error;
-    }
-    step(`${failedOn.reason}, trying T3 Code ${nightly}`);
+    step(`${error.message}, trying T3 Code ${nightly}`);
     try {
-      await captureOn(args, failedOn);
+      await captureOn(nightly, args);
     } catch (nightlyError) {
       step(`T3 Code ${nightly} failed too: ${nightlyError.message}`);
       throw error;
@@ -271,7 +264,6 @@ const main = async () => {
   // On an interrupt nothing async can be trusted to finish: stop everything synchronously.
   const interrupt = (signal) => {
     stopAllSync();
-    resetCheckout(checkoutDir(work));
     release();
     if (!values.keep) {
       rmSync(runDir, { recursive: true, force: true });

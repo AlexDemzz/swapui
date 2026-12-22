@@ -3,6 +3,7 @@ import { frontendAreas } from "@swapui/db/catalog-values";
 import type { FrontendArea, FrontendKind } from "@swapui/db/catalog-values";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { and, eq, gte, inArray, isNotNull, lt, ne, or } from "drizzle-orm";
+import semver from "semver";
 import { z } from "zod";
 
 import { repoDescription } from "./github";
@@ -10,16 +11,14 @@ import { patchUrlsFor } from "./install-plan";
 import { areaFor, recapturedArea } from "./listing-area";
 import { replacesFor, slugify } from "./listing-input";
 import { applyRecapture } from "./refresh-listing";
-import { STABLE_RELEASE, recordRelease } from "./release-status";
+import { recordRelease } from "./release-status";
 import {
   ALREADY_LISTED,
   LINK_A_BRANCH,
   submittedAtCommit,
 } from "./submission-input";
 
-const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
 const MAX_VERSION_LENGTH = 32;
-const MAX_REASON_LENGTH = 1000;
 const MAX_SLUG_ATTEMPTS = 3;
 const UNIQUE_FAILURE = /UNIQUE constraint failed: frontend\.(?<column>\w+)/u;
 
@@ -33,10 +32,10 @@ export const captureResult = z.object({
   // Where in T3 Code the change sits; older captures don't report it.
   region: z.enum(frontendAreas).nullish(),
   sceneArea: z.enum(frontendAreas).nullish(),
-  builtFor: z.string().max(MAX_VERSION_LENGTH).regex(VERSION),
-  // The stable release the listing failed on, when the capture then built it on a nightly.
-  failedOn: z.string().max(MAX_VERSION_LENGTH).regex(STABLE_RELEASE).optional(),
-  failedReason: z.string().max(MAX_REASON_LENGTH).optional(),
+  builtFor: z
+    .string()
+    .max(MAX_VERSION_LENGTH)
+    .refine((version) => semver.valid(version) === version, "not a version"),
 });
 export type CaptureResult = z.infer<typeof captureResult>;
 
@@ -276,8 +275,6 @@ const publishRecapture = async (
       builtFor: result.builtFor,
       area: recapturedArea(placeOf(result)),
       coverCommit: item.check.commit,
-      failedOn: result.failedOn ?? null,
-      failedReason: result.failedReason ?? null,
     });
     if (updated) {
       return { slug };
@@ -324,7 +321,7 @@ export const publishListing = async (
     throw new Error(`Submission ${item.id} has no GitHub owner id.`);
   }
   // Captures build on the newest T3 Code release: listings are verified against it from now on.
-  await recordRelease(db, result.failedOn ?? result.builtFor);
+  await recordRelease(db, result.builtFor);
   if (item.updatesSlug) {
     return publishRecapture(db, item, item.updatesSlug, result);
   }
@@ -361,8 +358,6 @@ export const publishListing = async (
       sourceKey: item.sourceKey,
       commitSha: check.commit,
       builtFor: result.builtFor,
-      brokenOn: result.failedOn ?? null,
-      brokenReason: result.failedOn ? (result.failedReason ?? null) : null,
       changedFiles: check.files,
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
       coverCommit: check.commit,

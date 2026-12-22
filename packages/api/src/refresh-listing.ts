@@ -25,7 +25,7 @@ import {
 import { checkSource, filesChanged, headCommit } from "./github";
 import type { GithubAccess } from "./github";
 import { patchUrlsFor } from "./install-plan";
-import { isNewerRelease, sweptRelease, worksOn } from "./release-status";
+import { sweptRelease, verifiedSince } from "./release-status";
 import { parseGithubLink, sourceKey } from "./submission-input";
 import type { GithubLink } from "./submission-input";
 
@@ -427,11 +427,8 @@ export const queueReleaseRecaptures = async (db: Database, release: string) => {
     .from(frontend)
     .where(and(listed, isNotNull(frontend.sourceCheck)))
     .orderBy(desc(frontend.installs), asc(frontend.slug));
-  // A listing marked on this release or a newer one only fails again here.
   const due = rows.filter(
-    (row) =>
-      !(row.brokenOn && !isNewerRelease(release, row.brokenOn)) &&
-      !worksOn(row, release)
+    (row) => row.brokenOn !== release && !verifiedSince(row, release)
   );
   return queueEach(db, due, release);
 };
@@ -479,30 +476,20 @@ export const refreshListings = async (db: Database, github: GithubAccess) => {
 export const applyRecapture = (
   db: Database,
   slug: string,
-  {
-    failedOn = null,
-    failedReason = null,
-    ...values
-  }: Pick<typeof frontend.$inferInsert, "coverUrl" | "builtFor"> & {
+  values: Pick<typeof frontend.$inferInsert, "coverUrl" | "builtFor"> & {
     area: SQL;
     coverCommit: string;
-    // The stable release this commit failed on, when the capture then built it on a nightly.
-    failedOn?: string | null;
-    failedReason?: string | null;
   }
 ) => {
-  const forThisCommit = (column: SQLiteColumn, value: string | null) =>
-    sql`case when ${frontend.commitSha} = ${values.coverCommit} then ${value} else ${column} end`;
+  const clearedForThisCommit = (column: SQLiteColumn) =>
+    sql`case when ${frontend.commitSha} = ${values.coverCommit} then null else ${column} end`;
   return db
     .update(frontend)
     .set({
       ...values,
       coverState: "generated",
-      brokenOn: forThisCommit(frontend.brokenOn, failedOn),
-      brokenReason: forThisCommit(
-        frontend.brokenReason,
-        failedOn && failedReason
-      ),
+      brokenOn: clearedForThisCommit(frontend.brokenOn),
+      brokenReason: clearedForThisCommit(frontend.brokenReason),
     })
     .where(and(eq(frontend.slug, slug), isNull(frontend.removedAt)))
     .returning({ slug: frontend.slug });

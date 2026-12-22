@@ -1,6 +1,6 @@
-// The newest T3 Code release, which every listing is built on: one shallow checkout in the work dir, its
-// dependencies installed once, the stock build cached, and each listing applied, built and
-// rolled back.
+// The T3 Code release or nightly a listing is built on: one shallow checkout per tag in the work
+// dir, its dependencies installed once, the stock build cached, and each listing applied, built
+// and rolled back.
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -18,7 +18,6 @@ import {
   cleanEnv,
   lowResourceEnv,
   T3CODE_REPO,
-  t3codeTag,
   WORKERS,
 } from "./config.mjs";
 import { run, runChecked, runOwnedChecked } from "./processes.mjs";
@@ -34,6 +33,11 @@ const INSTALL_ARGS = [
   `--child-concurrency=${WORKERS}`,
   "--network-concurrency=8",
 ];
+
+// The listing itself doesn't work on the T3 Code it was built on.
+export class ListingError extends Error {
+  name = "ListingError";
+}
 
 const git = (dir, args) => runChecked("git", args, { cwd: dir });
 
@@ -72,8 +76,8 @@ const installed = (dir) =>
   existsSync(installMarker(dir)) &&
   readFileSync(installMarker(dir), "utf-8") === lockHash(dir);
 
-export const ensureClone = (work) => {
-  const dir = checkoutDir(work);
+export const ensureClone = (work, tag) => {
+  const dir = checkoutDir(work, tag);
   if (!existsSync(path.join(dir, ".git"))) {
     mkdirSync(work, { recursive: true });
     const partial = `${dir}.partial`;
@@ -83,7 +87,7 @@ export const ensureClone = (work) => {
       "--quiet",
       "--depth=1",
       "--single-branch",
-      `--branch=${t3codeTag()}`,
+      `--branch=${tag}`,
       `https://github.com/${T3CODE_REPO}.git`,
       partial,
     ]);
@@ -92,8 +96,8 @@ export const ensureClone = (work) => {
   return dir;
 };
 
-export const ensureCheckout = async (work) => {
-  const dir = ensureClone(work);
+export const ensureCheckout = async (work, tag) => {
+  const dir = ensureClone(work, tag);
   resetCheckout(dir);
   if (!installed(dir)) {
     await install(dir, { frozen: true });
@@ -110,8 +114,8 @@ const buildWeb = async (dir, dest) => {
   cpSync(path.join(dir, "apps", "web", "dist"), dest, { recursive: true });
 };
 
-export const ensureStockBuild = async (dir, work) => {
-  const dest = path.join(work, `stock-${t3codeTag()}`);
+export const ensureStockBuild = async (dir, work, tag) => {
+  const dest = path.join(work, `stock-${tag}`);
   if (!existsSync(path.join(dest, "index.html"))) {
     resetCheckout(dir);
     const partial = `${dest}.partial`;
@@ -132,26 +136,23 @@ const download = async (url) => {
   return response.text();
 };
 
-// A fork's own commits, diffed locally from where it left T3 Code's main branch: with both trees
-// fetched, a three-way apply can merge them onto the release.
-// Git refuses to fetch again a commit a reused work dir already holds as a shallow boundary.
-const hasCommit = (dir, sha) =>
-  run("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: dir }).status === 0;
+// A fetch starts git's maintenance in the background, which rewrites the list of shallow commits
+// and makes a fetch right after it fail ("shallow file has changed"): fetches here leave it off.
+const fetchShallow = (dir, remote, ref) =>
+  git(dir, ["fetch", "--quiet", "--no-auto-gc", "--depth=1", remote, ref]);
 
-const forkPatch = ({ repo, commit, base }, dir) => {
-  if (!hasCommit(dir, base)) {
-    git(dir, ["fetch", "--quiet", "--depth=1", "origin", base]);
-  }
-  if (!hasCommit(dir, commit)) {
-    git(dir, [
-      "fetch",
-      "--quiet",
-      "--depth=1",
-      `https://github.com/${repo}.git`,
-      commit,
-    ]);
-  }
-  return git(dir, ["diff", "--binary", base, commit]);
+export const fetchBase = (dir, base) => fetchShallow(dir, "origin", base);
+
+export const fetchTag = (dir, tag) =>
+  fetchShallow(dir, "origin", `refs/tags/${tag}:refs/tags/${tag}`);
+
+// A fork's own commits, diffed locally from where it left T3 Code's main branch, the way
+// packages/cli/src/diffs.ts does: GitHub's diff leaves binary files out, and with both trees
+// fetched, a three-way apply can merge them onto the release.
+export const forkPatch = ({ repo, commit, base }, dir) => {
+  fetchBase(dir, base);
+  fetchShallow(dir, `https://github.com/${repo}.git`, commit);
+  return git(dir, ["diff-tree", "-p", "-M", "--binary", base, commit]);
 };
 
 const patchesOf = async (dir, source) =>
@@ -207,8 +208,8 @@ const applyPatch = (dir, file) =>
     cwd: dir,
   }).status === 0;
 
-// Applies the listing and builds apps/web into dest; the checkout is back to the release after.
-export const buildListing = async (dir, source, runDir, dest) => {
+// Applies the listing and builds apps/web into dest; the checkout is back to its tag after.
+export const buildListing = async ({ dir, tag, source, runDir, dest }) => {
   resetCheckout(dir);
   let dependenciesChanged = false;
   try {
@@ -218,8 +219,8 @@ export const buildListing = async (dir, source, runDir, dest) => {
       writeFileSync(file, patch.text);
       assertFrontendOnly(dir, file, patch.name);
       if (!applyPatch(dir, file)) {
-        throw new Error(
-          `patch doesn't apply to T3 Code ${t3codeTag()}: ${patch.name}`
+        throw new ListingError(
+          `patch doesn't apply to T3 Code ${tag}: ${patch.name}`
         );
       }
     }
@@ -240,8 +241,8 @@ export const buildListing = async (dir, source, runDir, dest) => {
     try {
       await buildWeb(dir, dest);
     } catch (error) {
-      throw new Error(
-        `build failed on T3 Code ${t3codeTag()}: ${error.message.split("\n").slice(1).join(" ").slice(-400)}`,
+      throw new ListingError(
+        `build failed on T3 Code ${tag}: ${error.message.split("\n").slice(1).join(" ").slice(-400)}`,
         { cause: error }
       );
     }

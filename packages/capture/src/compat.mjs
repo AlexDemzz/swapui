@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Finds the catalog listings that don't work together: a pair's patches are applied onto the T3
-// Code release the catalog targets, the way `npx swapui` applies them. Patches that share no file
-// can't clash, so only pairs that share one are applied. Nothing here knows any listing.
+// Finds the catalog listings that don't work together: a pair's patches are applied the way
+// `npx swapui` applies them, onto the T3 Code release the catalog targets, or onto the nightly one
+// of them needs. Patches that share no file can't clash, so only pairs that share one are applied.
+// Nothing here knows any listing.
 //   node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [--work <dir>] [catalog-origin]
 // catalog-origin defaults to http://localhost:3001. --only tests one listing against the others.
 // Prints (and with --out writes) { t3Version, checkedAt, only, tested, broken, unreachable,
@@ -14,9 +15,16 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
-import { T3CODE_REPO, t3codeVersion, workDir } from "./config.mjs";
+import {
+  newerTag,
+  newestReleaseTag,
+  nightliesAfter,
+  T3CODE_REPO,
+  versionOf,
+  workDir,
+} from "./config.mjs";
 import { run, runChecked } from "./processes.mjs";
-import { ensureClone } from "./t3code.mjs";
+import { ensureClone, fetchBase, fetchTag, forkPatch } from "./t3code.mjs";
 
 const DIFF_HEADER = /^diff --git a\/(?<file>\S+) b\//gmu;
 
@@ -26,8 +34,9 @@ const INCLUDES = [
   "--include=packages/*",
   "--include=pnpm-lock.yaml",
 ];
-const FORK_DIFF_BASE =
-  /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\./u;
+const FORK_DIFF =
+  /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\.(?<owner>[\w.-]+):(?<repo>[\w.-]+):(?<commit>[0-9a-f]{40})\.diff$/u;
+const OMITTED_BINARY = /^Binary files .+ differ$/mu;
 const THEME = "whole-ui";
 // The CLI applies the theme first, then the layout, then components in the order they're asked
 // for, which isn't fixed: a pair of the same rank is tested both ways.
@@ -74,13 +83,31 @@ const catalog = async (origin) => {
   return body.result.data.json.filter((item) => item.patchUrls?.length > 0);
 };
 
+const forkOf = (url) => FORK_DIFF.exec(url)?.groups;
+
+// GitHub's diff of a fork leaves binary files out; like the CLI, git makes the full one then.
+const patchText = async (url, checkout) => {
+  const response = await fetchTwice(url);
+  if (!response?.ok) {
+    return null;
+  }
+  const text = await response.text();
+  const fork = forkOf(url);
+  if (!(fork && OMITTED_BINARY.test(text))) {
+    return text;
+  }
+  const { owner, repo, commit, base } = fork;
+  try {
+    return forkPatch({ repo: `${owner}/${repo}`, commit, base }, checkout);
+  } catch {
+    return null;
+  }
+};
+
 // Null when a patch can't be downloaded: the listing isn't checked this run.
-const download = async (item, dir) => {
+const download = async (item, checkout, dir) => {
   const texts = await Promise.all(
-    item.patchUrls.map(async (url) => {
-      const response = await fetchTwice(url);
-      return response?.ok ? response.text() : null;
-    })
+    item.patchUrls.map((url) => patchText(url, checkout))
   );
   if (texts.includes(null)) {
     return null;
@@ -103,25 +130,29 @@ const filesOf = (patches) =>
 
 const shareAFile = (a, b) => [...a].some((file) => b.has(file));
 
-const forkBaseOf = (url) => FORK_DIFF_BASE.exec(url)?.groups?.base;
-
 // The CLI fetches a fork's base before its three-way merge. Here every base is fetched up front,
 // with one more try: a listing whose base still can't be fetched isn't checked this run.
 const unfetchable = (checkout, items) => {
   const fetched = new Map();
-  const fetchBase = (base) =>
-    run("git", ["fetch", "--quiet", "--depth=1", "origin", base], {
-      cwd: checkout,
-    }).status === 0;
+  const attempt = (base) => {
+    try {
+      fetchBase(checkout, base);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const fetches = (base) => {
     if (!fetched.has(base)) {
-      fetched.set(base, fetchBase(base) || fetchBase(base));
+      fetched.set(base, attempt(base) || attempt(base));
     }
     return fetched.get(base);
   };
   const slugs = items
     .filter((item) =>
-      item.patchUrls.map(forkBaseOf).some((base) => base && !fetches(base))
+      item.patchUrls
+        .map((url) => forkOf(url)?.base)
+        .some((base) => base && !fetches(base))
     )
     .map((item) => item.slug);
   // Not one base fetched: GitHub is out of reach, and a report would clear every fork's conflicts.
@@ -129,6 +160,16 @@ const unfetchable = (checkout, items) => {
     throw new Error(`couldn't fetch any fork's base from ${T3CODE_REPO}`);
   }
   return slugs;
+};
+
+// A listing whose cover was built on a nightly of a later release needs that nightly at least, so
+// it's checked there. Any other listing is checked on the newest release.
+const targetOf = (release) => {
+  const nightlies = new Set(nightliesAfter(release));
+  return ({ builtFor, coverCommit, commitSha }) => {
+    const tag = `v${builtFor}`;
+    return coverCommit === commitSha && nightlies.has(tag) ? tag : release;
+  };
 };
 
 const gitApply = (checkout, env, file, extra) =>
@@ -143,13 +184,16 @@ const applyPatch = (checkout, env, { file }) =>
   gitApply(checkout, env, file, []) ||
   gitApply(checkout, env, file, ["--3way"]);
 
-// A throwaway index on the release commit: the checkout's files and index are never touched.
+// A throwaway index on the tag: the checkout's files and index are never touched.
 // --cached stands in for the CLI's --index, whose work tree matches its index.
-const applies = (checkout, patchLists) => {
+const applies = (checkout, tag, patchLists) => {
   const dir = mkdtempSync(path.join(tmpdir(), "swapui-compat-"));
   const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
   try {
-    runChecked("git", ["read-tree", "HEAD"], { cwd: checkout, env });
+    runChecked("git", ["read-tree", `refs/tags/${tag}`], {
+      cwd: checkout,
+      env,
+    });
     return patchLists.flat().every((patch) => applyPatch(checkout, env, patch));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -176,7 +220,8 @@ const main = async () => {
     },
   });
   const origin = positionals[0] ?? "http://localhost:3001";
-  const checkout = ensureClone(workDir(values.work));
+  const release = newestReleaseTag();
+  const checkout = ensureClone(workDir(values.work), release);
   const patchDir = mkdtempSync(path.join(tmpdir(), "swapui-compat-patches-"));
   try {
     const checkedAt = new Date().toISOString();
@@ -184,8 +229,15 @@ const main = async () => {
     if (values.only && !items.some((item) => item.slug === values.only)) {
       throw new Error(`${values.only} isn't in the catalog at ${origin}`);
     }
+    const tagOf = targetOf(release);
+    for (const tag of new Set(items.map(tagOf))) {
+      fetchTag(checkout, tag);
+    }
     const downloaded = await Promise.all(
-      items.map(async (item) => [item.slug, await download(item, patchDir)])
+      items.map(async (item) => [
+        item.slug,
+        await download(item, checkout, patchDir),
+      ])
     );
     const patches = new Map(downloaded.filter(([, list]) => list));
     const files = new Map(
@@ -205,7 +257,7 @@ const main = async () => {
         .filter(
           (item) =>
             !unreachable.has(item.slug) &&
-            !applies(checkout, [patches.get(item.slug)])
+            !applies(checkout, tagOf(item), [patches.get(item.slug)])
         )
         .map((item) => item.slug)
     );
@@ -224,6 +276,7 @@ const main = async () => {
       const together = installOrders(a, b).every((order) =>
         applies(
           checkout,
+          newerTag(tagOf(a), tagOf(b)),
           order.map((item) => patches.get(item.slug))
         )
       );
@@ -234,7 +287,7 @@ const main = async () => {
     }
 
     const result = {
-      t3Version: t3codeVersion(),
+      t3Version: versionOf(release),
       checkedAt,
       only: values.only ?? null,
       tested,

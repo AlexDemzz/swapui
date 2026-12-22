@@ -13,14 +13,10 @@ import {
   or,
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import semver from "semver";
 import { z } from "zod";
 
-import {
-  STABLE_RELEASE,
-  currentRelease,
-  isNewerRelease,
-  recordCompat,
-} from "./release-status";
+import { STABLE_RELEASE, currentRelease, recordCompat } from "./release-status";
 
 const MAX_SLUG_LENGTH = 120;
 const MAX_LISTED_SLUGS = 2000;
@@ -46,7 +42,8 @@ export const compatReport = z
     // Set when the run tested one listing against the others; null for a full sweep.
     only: slug.nullable(),
     tested: z.number().int().nonnegative(),
-    // Listings whose patches don't apply on their own on the release.
+    // Listings whose patches don't apply on their own on the release, or on the nightly of a later
+    // one their cover was built on.
     broken: z.array(slug).max(MAX_LISTED_SLUGS),
     // Listings whose patches or fork base couldn't be downloaded: not checked, so not marked.
     // Runners from before it was reported send none.
@@ -113,7 +110,8 @@ const slugsWhere = (db: Database, where: SQL | undefined) =>
 
 // Every run applies each listing on its own: the broken ones are marked on its release, only the
 // tested one for a run --only it, which runs right after its capture. A mark from an older release
-// goes, and a mark on this release from a failed recapture keeps its reason.
+// goes, and a mark on this release from a failed recapture keeps its reason. A listing's own run
+// takes back a mark compat made on this release before, once its patches apply.
 const releaseMarks = (db: Database, report: CompatReport, checkedAt: Date) => [
   db
     .update(frontend)
@@ -121,6 +119,22 @@ const releaseMarks = (db: Database, report: CompatReport, checkedAt: Date) => [
     .where(
       and(isNotNull(frontend.brokenOn), ne(frontend.brokenOn, report.t3Version))
     ),
+  ...(report.only &&
+  !report.broken.includes(report.only) &&
+  !report.unreachable.includes(report.only)
+    ? [
+        db
+          .update(frontend)
+          .set({ brokenOn: null, brokenReason: null })
+          .where(
+            and(
+              eq(frontend.slug, report.only),
+              eq(frontend.brokenReason, notApplyingReason(report.t3Version)),
+              freshSince(checkedAt)
+            )
+          ),
+      ]
+    : []),
   ...chunks(
     report.only
       ? report.broken.filter((entry) => entry === report.only)
@@ -167,7 +181,7 @@ export const storeCompat = async (
   }
 
   const current = await currentRelease(db);
-  if (current && isNewerRelease(current, report.t3Version)) {
+  if (current && semver.gt(current, report.t3Version)) {
     return {
       error: `Swapui already targets T3 Code ${current}, newer than ${report.t3Version}.`,
       reason: "older-release",

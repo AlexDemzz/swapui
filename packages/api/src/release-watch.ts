@@ -1,8 +1,9 @@
 import type { Database } from "@swapui/db";
+import semver from "semver";
 
 import { dispatchWorkflow, latestUpstreamRelease } from "./github";
 import type { GithubAccess } from "./github";
-import { STABLE_RELEASE, isNewerRelease, sweptRelease } from "./release-status";
+import { STABLE_RELEASE, sweptRelease } from "./release-status";
 
 const COMPAT_WORKFLOW = "compat.yml";
 
@@ -19,7 +20,7 @@ export const sweepNewRelease = async (db: Database, github: GithubAccess) => {
     return null;
   }
   const swept = await sweptRelease(db);
-  if (swept && !isNewerRelease(release, swept)) {
+  if (swept && semver.lte(release, swept)) {
     return null;
   }
   const failure = await dispatchWorkflow(github, COMPAT_WORKFLOW, {

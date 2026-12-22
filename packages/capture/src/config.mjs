@@ -5,67 +5,53 @@ import path from "node:path";
 export const T3CODE_REPO = "pingdotgg/t3code";
 
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/u;
-const NIGHTLY_TAG = /^v\d+\.\d+\.\d+-nightly\.(?<date>\d+)\.(?<build>\d+)$/u;
+const NIGHTLY_TAG = /^v\d+\.\d+\.\d+-nightly\.\d+\.\d+$/u;
 
-const releaseParts = (tag) => tag.slice(1).split("-")[0].split(".").map(Number);
-
-const byRelease = (a, b) => {
-  const [x, y] = [a, b].map(releaseParts);
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-};
-
-const nightlyParts = (tag) => {
-  const { date, build } = NIGHTLY_TAG.exec(tag).groups;
-  return [Number(date), Number(build)];
-};
-
-const byNightly = (a, b) => {
-  const [x, y] = [a, b].map(nightlyParts);
-  return byRelease(a, b) || x[0] - y[0] || x[1] - y[1];
-};
-
-let remoteTags;
-const tagsOnRemote = () => {
-  remoteTags ??= execFileSync(
+// Newest first, a nightly right after the release it leads up to. Read once per run, so every
+// build of a run sees the same releases.
+let tags;
+const tagsNewestFirst = () => {
+  tags ??= execFileSync(
     "git",
-    ["ls-remote", "--tags", "--refs", `https://github.com/${T3CODE_REPO}.git`],
+    [
+      "-c",
+      "versionsort.suffix=-nightly",
+      "ls-remote",
+      "--tags",
+      "--refs",
+      "--sort=-version:refname",
+      `https://github.com/${T3CODE_REPO}.git`,
+    ],
     { encoding: "utf-8" }
   )
     .split("\n")
     .map((line) => line.split("refs/tags/")[1])
-    .filter(Boolean);
-  return remoteTags;
+    .filter((tag) => RELEASE_TAG.test(tag) || NIGHTLY_TAG.test(tag));
+  return tags;
 };
 
-// Listings are built on the newest stable release, read once per run.
-const newestReleaseTag = () => {
-  const tags = tagsOnRemote().filter((tag) => RELEASE_TAG.test(tag));
-  if (tags.length === 0) {
+export const newestReleaseTag = () => {
+  const release = tagsNewestFirst().find((tag) => RELEASE_TAG.test(tag));
+  if (!release) {
     throw new Error(`no release tag found on ${T3CODE_REPO}`);
   }
-  return tags.toSorted(byRelease).at(-1);
+  return release;
 };
 
-let releaseTag;
-export const t3codeTag = () => {
-  releaseTag ??= newestReleaseTag();
-  return releaseTag;
+// The nightlies of the releases after this one, newest first.
+export const nightliesAfter = (release) => {
+  const newestFirst = tagsNewestFirst();
+  return newestFirst
+    .slice(0, newestFirst.indexOf(release))
+    .filter((tag) => NIGHTLY_TAG.test(tag));
 };
-export const t3codeVersion = () => t3codeTag().slice(1);
 
-// A listing that doesn't work on the stable release may be built for the next one: switches the
-// run to the newest nightly of a newer release, and returns it, or null when there is none.
-export const switchToNightly = () => {
-  const stable = t3codeTag();
-  const nightly = tagsOnRemote()
-    .filter((tag) => NIGHTLY_TAG.test(tag) && byRelease(tag, stable) > 0)
-    .toSorted(byNightly)
-    .at(-1);
-  if (nightly) {
-    releaseTag = nightly;
-  }
-  return nightly ?? null;
+export const newerTag = (a, b) => {
+  const newestFirst = tagsNewestFirst();
+  return newestFirst.indexOf(a) < newestFirst.indexOf(b) ? a : b;
 };
+
+export const versionOf = (tag) => tag.slice(1);
 
 export const PACKAGE_DIR = path.resolve(import.meta.dirname, "..");
 export const BIN = path.join(PACKAGE_DIR, "node_modules", ".bin");
@@ -78,7 +64,7 @@ export const workDir = (explicit) =>
       path.join(homedir(), ".cache", "swapui-capture")
   );
 
-export const checkoutDir = (work) => path.join(work, `t3code-${t3codeTag()}`);
+export const checkoutDir = (work, tag) => path.join(work, `t3code-${tag}`);
 
 // Builds and installs stay light enough to run next to other work on the same machine.
 export const WORKERS = 2;

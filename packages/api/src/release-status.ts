@@ -1,36 +1,15 @@
 import type { Database } from "@swapui/db";
 import { frontend, submission, t3Release } from "@swapui/db/schema/catalog";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import semver from "semver";
 
 // A stable T3 Code release, as its tag names it without the "v". Nightlies and other
 // pre-releases never become the release listings are verified against.
 export const STABLE_RELEASE = /^\d+\.\d+\.\d+$/u;
 
-const releaseParts = (version: string) => version.split(".").map(Number);
-
-export const isNewerRelease = (version: string, than: string) => {
-  const [parts, otherParts] = [releaseParts(version), releaseParts(than)];
-  for (const [index, part] of parts.entries()) {
-    const other = otherParts[index] ?? 0;
-    if (part !== other) {
-      return part > other;
-    }
-  }
-  return false;
-};
-
-export const newestRelease = (versions: string[]) => {
-  let newest: string | null = null;
-  for (const version of versions) {
-    if (
-      STABLE_RELEASE.test(version) &&
-      (!newest || isNewerRelease(version, newest))
-    ) {
-      newest = version;
-    }
-  }
-  return newest;
-};
+export const newestRelease = (versions: string[]) =>
+  semver.rsort(versions.filter((version) => STABLE_RELEASE.test(version)))[0] ??
+  null;
 
 const newestWhere = async (
   db: Database,
@@ -79,20 +58,10 @@ type ReleaseFields = Pick<
 export const verifiedOn = (listing: ReleaseFields) =>
   listing.coverCommit === listing.commitSha ? listing.builtFor : null;
 
-const stableVerifiedOn = (listing: ReleaseFields) => {
+// A nightly of a later release counts: building the listing on this one again would only fail.
+export const verifiedSince = (listing: ReleaseFields, release: string) => {
   const verified = verifiedOn(listing);
-  return verified && STABLE_RELEASE.test(verified) ? verified : null;
-};
-
-const NIGHTLY = /^(?<release>\d+\.\d+\.\d+)-nightly\./u;
-
-// The release a nightly leads up to: a listing built on it needs that release at least.
-export const nightlyRelease = (version: string) =>
-  NIGHTLY.exec(version)?.groups?.release ?? null;
-
-export const worksOn = (listing: ReleaseFields, release: string) => {
-  const verified = stableVerifiedOn(listing);
-  return verified !== null && !isNewerRelease(release, verified);
+  return verified !== null && semver.gte(verified, release);
 };
 
 export type ReleaseStatus =
@@ -110,18 +79,26 @@ export const releaseStatus = (
   if (!release) {
     return null;
   }
-  // Built on a nightly of a release newer than the current one: it needs that release.
   const verified = verifiedOn(listing);
-  const needs = verified ? nightlyRelease(verified) : null;
-  if (verified && needs && isNewerRelease(needs, release)) {
-    return { state: "nightly", release, nightly: verified, needs };
+  if (listing.brokenOn && semver.gte(listing.brokenOn, release)) {
+    const lastWorked =
+      verified && STABLE_RELEASE.test(verified) ? verified : null;
+    return { state: "broken", release, lastWorked };
   }
-  if (listing.brokenOn && !isNewerRelease(release, listing.brokenOn)) {
-    return { state: "broken", release, lastWorked: stableVerifiedOn(listing) };
+  const version = semver.parse(verified);
+  if (!(version && semver.gte(version, release))) {
+    return { state: "unverified", release };
   }
-  return worksOn(listing, release)
-    ? { state: "works", release }
-    : { state: "unverified", release };
+  // A capture only builds on a nightly when the listing fails on the newest release: it needs the
+  // release that nightly leads up to.
+  return version.prerelease.length > 0
+    ? {
+        state: "nightly",
+        release,
+        nightly: version.version,
+        needs: `${version.major}.${version.minor}.${version.patch}`,
+      }
+    : { state: "works", release };
 };
 
 // Each listing with its status on the current release.
@@ -179,12 +156,14 @@ const notWorkingOn = async (db: Database, failed: FailedRecapture) => {
   const listingFailure = LISTING_FAILURE.exec(failed.reason ?? "");
   if (listingFailure) {
     const release = listingFailure.groups?.release ?? failed.forRelease;
+    // The reason comes from a runner that builds submitted code.
+    if (!semver.valid(release)) {
+      return null;
+    }
     // After a push, the capture builds on the newest release T3 Code tagged, which listings may
     // not be verified against yet: failing there says nothing about the current release.
     const current = failed.forRelease ? null : await currentRelease(db);
-    return release && current && isNewerRelease(release, current)
-      ? null
-      : release;
+    return release && current && semver.gt(release, current) ? null : release;
   }
   if (!failed.forRelease) {
     return null;

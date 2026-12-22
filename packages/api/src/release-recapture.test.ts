@@ -358,6 +358,45 @@ test("a listing that builds in its capture but doesn't apply the way the CLI app
   expect(status["pinned-models"]).toEqual({ state: "works", release: NEW });
 });
 
+test("a listing's own check takes back a mark an earlier sweep made on the same release", async () => {
+  await addListing("icon-pack", { builtFor: NEW });
+  await addListing("pinned-models", { builtFor: NEW });
+  await storeCompat(db, sweep({ broken: ["icon-pack", "pinned-models"] }));
+
+  await storeCompat(
+    db,
+    sweep({ only: "icon-pack", broken: ["pinned-models"] })
+  );
+
+  const status = await catalogStatus();
+  expect(status["icon-pack"]).toEqual({ state: "works", release: NEW });
+  expect(status["pinned-models"]).toMatchObject({ state: "broken" });
+});
+
+test("a listing's own check keeps the mark of a build that failed on the release", async () => {
+  await addListing("orca-model-picker");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const job = await startedRecapture("orca-model-picker");
+  await failCapture(db, job.id, "build failed on T3 Code v0.1.17: vite failed");
+
+  await storeCompat(db, sweep({ only: "orca-model-picker" }));
+
+  expect(await listingOf("orca-model-picker")).toMatchObject({ brokenOn: NEW });
+});
+
+test("a failure that names a malformed release marks nothing", async () => {
+  await addListing("orca-model-picker");
+  await storeCompat(db, sweep());
+  await queueReleaseRecaptures(db, NEW);
+  const job = await startedRecapture("orca-model-picker");
+
+  await failCapture(db, job.id, "build failed on T3 Code v00.1.17: forged");
+
+  const status = await catalogStatus();
+  expect(status["orca-model-picker"]).toMatchObject({ state: "unverified" });
+});
+
 const failedAttempts = (slug: string) =>
   db
     .select({ id: submission.id, note: submission.reviewerNote })
@@ -544,15 +583,8 @@ test("a listing built on a nightly of the next release says so until that releas
     region: "sidebar",
     sceneArea: "thread",
     builtFor: NIGHTLY,
-    failedOn: NEW,
-    failedReason: FAILED_ON_STABLE,
   });
 
-  expect(await listingOf("summit-shell")).toMatchObject({
-    builtFor: NIGHTLY,
-    brokenOn: NEW,
-    brokenReason: FAILED_ON_STABLE,
-  });
   const onNightly = await catalogStatus();
   expect(onNightly["summit-shell"]).toEqual({
     state: "nightly",
@@ -572,6 +604,18 @@ test("a listing built on a nightly of the next release says so until that releas
   });
   // Building it on the release it doesn't build on again would only fail again.
   expect(await queueReleaseRecaptures(db, NEW)).toBe(0);
+
+  // Its compat check runs on that nightly: a listing the CLI can't apply there works nowhere.
+  await storeCompat(
+    db,
+    sweep({ only: "summit-shell", broken: ["summit-shell"] })
+  );
+  const refused = await catalogStatus();
+  expect(refused["summit-shell"]).toEqual({
+    state: "broken",
+    release: NEW,
+    lastWorked: null,
+  });
 
   await storeCompat(db, sweep({ t3Version: "0.1.18" }));
   const shipped = await catalogStatus();
