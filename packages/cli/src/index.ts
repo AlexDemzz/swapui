@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   appendFileSync,
@@ -30,7 +30,13 @@ import {
 } from "./agents.ts";
 import type { Agent } from "./agents.ts";
 import {
-  SCOPE_INCLUDES,
+  fetchCommit,
+  forkDiff,
+  forkOf,
+  gitApply,
+  omitsBinaries,
+} from "./diffs.ts";
+import {
   SCOPE_LABEL,
   UnfinishedError,
   applyFailureReason,
@@ -40,6 +46,7 @@ import {
   isInScope,
   noDiffReason,
 } from "./handoff.ts";
+import { run } from "./process.ts";
 import { notUpdatedNote } from "./release.ts";
 import {
   KINDS,
@@ -109,30 +116,6 @@ const short = (sha: string) => sha.slice(0, 10);
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
-
-const run = (
-  command: string,
-  args: string[],
-  options: {
-    cwd?: string;
-    quiet?: boolean;
-    input?: string;
-    env?: NodeJS.ProcessEnv;
-  } = {}
-) => {
-  const output = options.quiet ? "pipe" : "inherit";
-  const result = spawnSync(command, args, {
-    cwd: options.cwd,
-    env: { ...process.env, ...options.env },
-    input: options.input,
-    stdio: [options.input === undefined ? "inherit" : "pipe", output, output],
-    encoding: "utf-8",
-  });
-  return {
-    ok: result.status === 0,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`,
-  };
-};
 
 const must = (result: { ok: boolean; output: string }, message: string) => {
   if (!result.ok) {
@@ -467,25 +450,19 @@ const download = async (url: string) => {
   return response.text();
 };
 
-// A fork's diff is pinned to where it left T3 Code: compare/<base>...<owner>:<repo>:<commit>.diff
-const FORK_DIFF_BASE =
-  /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\./u;
-
-// --index keeps the index in step with the files, which a later --3way apply needs; --cached
-// applies to the index alone.
-type ApplyMode = "--index" | "--3way" | "--cached";
-
-const gitApply = (
-  checkout: string,
-  text: string,
-  modes: ApplyMode[],
-  env: NodeJS.ProcessEnv = {}
-) =>
-  run(
-    "git",
-    ["apply", "--whitespace=nowarn", ...modes, ...SCOPE_INCLUDES, "-"],
-    { cwd: checkout, quiet: true, input: text, env }
+const diffAt = async (checkout: string, url: string) => {
+  const text = await download(url);
+  const fork = forkOf(url);
+  if (!(fork && omitsBinaries(text))) {
+    return text;
+  }
+  const diff = forkDiff(checkout, fork);
+  must(
+    diff,
+    "Couldn't download the frontend's files from GitHub. Check your connection and try again."
   );
+  return diff.stdout;
+};
 
 // Like the capture: a diff that doesn't apply as is gets a three-way merge, from the fork's base
 // when it has one, so a fork that left main after this release still installs.
@@ -494,13 +471,10 @@ const applyDiff = (checkout: string, url: string, text: string) => {
   if (plain.ok) {
     return plain;
   }
-  const base = FORK_DIFF_BASE.exec(url)?.groups?.base;
+  const base = forkOf(url)?.base;
   if (base) {
     must(
-      run("git", ["fetch", "--quiet", "--depth=1", "origin", base], {
-        cwd: checkout,
-        quiet: true,
-      }),
+      fetchCommit(checkout, "origin", base),
       `Couldn't download T3 Code at ${short(base)}. Check your connection and try again.`
     );
   }
@@ -552,7 +526,7 @@ const applyPatches = async (
         item.patches.map(async (url) => ({
           item,
           url,
-          text: await download(url),
+          text: await diffAt(checkout, url),
         }))
       )
     )
