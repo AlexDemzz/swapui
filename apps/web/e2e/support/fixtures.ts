@@ -7,12 +7,16 @@ import {
   createUser,
   deleteListing,
   deleteUser,
+  restoreListing,
   uniqueId,
 } from "./db";
 import type { FixtureListing, TestUser } from "./db";
 import { waitForHydration } from "./hydration";
 
-// HiteshRohira on GitHub: owns the catalog listings `quiet` and `exact`.
+// Listings that left the catalog, which the suite uses as its examples: the local database lists them
+// again, so a removal from the catalog doesn't break the tests.
+const EXAMPLE_LISTINGS = ["quiet", "exact"];
+// HiteshRohira on GitHub: owns both.
 export const CATALOG_OWNER_GITHUB_ID = "63107308";
 
 const fakeGithubId = () =>
@@ -33,22 +37,36 @@ export interface OwnedListing extends FixtureListing {
   user: TestUser;
 }
 
-export const test = base.extend<{
-  /** Signed in with the GitHub account that owns `quiet` and `exact`. */
-  catalogOwner: TestUser;
-  /** Signed in with GitHub, owning one fixture listing in the catalog. */
-  ownedListing: OwnedListing;
-  /** Signed in with a GitHub account that owns nothing. */
-  githubUser: TestUser;
-  /** Signed in with X only, no GitHub account linked. */
-  xUser: TestUser;
-  /** Signed in with GitHub, with X linked too. */
-  githubAndXUser: TestUser;
-  /** Signed in two days ago with GitHub and X linked: too long ago to unlink or delete. */
-  staleGithubAndXUser: TestUser;
-  /** A listing its author already took down. */
-  removedListing: FixtureListing;
-}>({
+export const test = base.extend<
+  {
+    /** Signed in with the GitHub account that owns `quiet` and `exact`. */
+    catalogOwner: TestUser;
+    /** Signed in with GitHub, owning one fixture listing in the catalog. */
+    ownedListing: OwnedListing;
+    /** Signed in with a GitHub account that owns nothing. */
+    githubUser: TestUser;
+    /** Signed in with X only, no GitHub account linked. */
+    xUser: TestUser;
+    /** Signed in with GitHub, with X linked too. */
+    githubAndXUser: TestUser;
+    /** Signed in two days ago with GitHub and X linked: too long ago to unlink or delete. */
+    staleGithubAndXUser: TestUser;
+    /** A listing its author already took down. */
+    removedListing: FixtureListing;
+  },
+  { exampleListings: string[] }
+>({
+  exampleListings: [
+    // oxlint-disable-next-line no-empty-pattern -- e2e reads fixture dependencies from this pattern.
+    async ({}, provide) => {
+      for (const slug of EXAMPLE_LISTINGS) {
+        restoreListing(slug);
+      }
+      // They stay listed: another worker may still be using them.
+      await provide(EXAMPLE_LISTINGS);
+    },
+    { scope: "worker", auto: true },
+  ],
   // Every page a test opens is hydrated before the test touches it.
   app: async ({ app, browser }, provide) => {
     const open: typeof app.open = async (...args) => {

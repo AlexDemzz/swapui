@@ -5,6 +5,7 @@ import {
   REFRESH_USER_ID,
   captureToken,
   catalogListings,
+  createListing,
   deleteListing,
   deleteSubmission,
   installCount,
@@ -88,16 +89,21 @@ test("the install API returns a plan with patches, in the order asked", async ({
 test("the install API names the slugs a pick conflicts with", async ({
   request,
 }) => {
-  const forget = recordConflict("quiet", "usage-rings");
+  // Its own listings: another test may be building with the catalog's.
+  const listings = [uniqueId("e2e-gh"), uniqueId("e2e-gh")].map((githubId) =>
+    createListing({ githubId })
+  );
+  const [first = "", second = ""] = listings.map(({ slug }) => slug);
+  const forget = recordConflict(first, second);
   try {
-    const response = await request.get("/api/install/quiet+usage-rings");
+    const response = await request.get(`/api/install/${first}+${second}`);
     const { plan } = expect(await response.json()).toMatchSchema(InstallPlan);
-    expect(plan.map((item) => item.conflictsWith)).toEqual([
-      ["usage-rings"],
-      ["quiet"],
-    ]);
+    expect(plan.map((item) => item.conflictsWith)).toEqual([[second], [first]]);
   } finally {
     forget();
+    for (const { slug } of listings) {
+      deleteListing(slug);
+    }
   }
 });
 

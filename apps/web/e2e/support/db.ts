@@ -35,6 +35,9 @@ const databasePath = () => {
 
 const withDb = <T>(run: (db: DatabaseSync) => T): T => {
   const db = new DatabaseSync(databasePath(), { timeout: 10_000 });
+  // The app doesn't wait for a locked database, it fails with SQLITE_BUSY. Not waiting for the disk
+  // keeps each write, and so its lock, as short as possible.
+  db.exec("pragma synchronous = off");
   try {
     return run(db);
   } finally {
