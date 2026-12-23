@@ -392,14 +392,15 @@ const SubmitFlow = ({
     if (!(choosing && checked?.choices)) {
       return;
     }
+    const { patch } = choosing.draft;
+    // The folders a patch needs are only known once it has been read.
+    if (patch && patch !== checked.choices.install?.patches) {
+      await inspectLink({ url: checked.url, patch });
+      return;
+    }
     const { install, errors } = installFrom(choosing.draft);
     if (!install) {
       setChoosing({ ...choosing, errors });
-      return;
-    }
-    // The folders a patch needs are only known once it has been read.
-    if (install.patches !== checked.choices.install?.patches) {
-      await inspectLink({ url: checked.url, patch: install.patches });
       return;
     }
     form.setFieldValue("install", install);
@@ -720,6 +721,7 @@ const SubmitFlow = ({
                 // Nothing was chosen, so the link is read again.
                 if (choosing) {
                   setChecked(null);
+                  setChoosing(null);
                 }
                 goTo(1, "url");
               }}

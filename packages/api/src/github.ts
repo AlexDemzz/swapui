@@ -661,6 +661,10 @@ export const findInstall = async (
   const patches = patchChoices(
     path ? files.filter((file) => file.startsWith(`${path}/`)) : files
   );
+  // A linked folder may be one this skips, such as dist: checkSource reads it either way.
+  if (patches.length === 0 && path) {
+    return null;
+  }
   if (patches.length === 0) {
     fail(NO_PATCH);
   }

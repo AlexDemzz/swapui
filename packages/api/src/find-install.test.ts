@@ -92,6 +92,20 @@ test("a folder imported by its index is copied whole", () => {
   }
 });
 
+test("an import that leaves apps/web copies nothing", () => {
+  expect(
+    foldersToCopy(
+      [
+        patchAdding(
+          "apps/web/vite.config.ts",
+          'import { helper } from "../tools/helper";'
+        ),
+      ],
+      ["tools/helper.ts"]
+    )
+  ).toEqual([]);
+});
+
 test("a file the patch adds itself needs no folder", () => {
   const patch = `${patchAdding("apps/web/src/main.tsx", 'import "./bots/setup";')}${patchAdding("apps/web/src/bots/setup.ts", "export {};")}`;
   expect(foldersToCopy([patch], ["old/bots/setup.ts"])).toEqual([]);

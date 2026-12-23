@@ -1,7 +1,7 @@
 import type { InstallFiles } from "@swapui/db/catalog-values";
 import semver from "semver";
 
-import { MAX_COPIES, PATCH_FILE } from "./t3-frontend";
+import { COPY_TARGETS, MAX_COPIES, PATCH_FILE } from "./t3-frontend";
 
 // What the submit form shows when a link's repository keeps its files in several places: the
 // files swapUI found, and the others to choose from.
@@ -194,7 +194,9 @@ export const foldersToCopy = (patches: string[], files: string[]) => {
       const depth = depthOf(specifier);
       const to = target.slice(0, target.length - depth + 1).join("/");
       const from =
-        depth > 0 && !patched.has(target.join("/"))
+        depth > 0 &&
+        COPY_TARGETS.some((place) => to.startsWith(place)) &&
+        !patched.has(target.join("/"))
           ? folderHolding(code, target.slice(-depth))
           : null;
       if (from && !copies.has(to)) {
