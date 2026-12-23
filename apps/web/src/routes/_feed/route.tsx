@@ -38,6 +38,7 @@ import {
   componentAreas,
   feedKindOf,
   feedSearchSchema,
+  DEFAULT_SORT,
   feedSorts,
   filterFrontends,
   labelFor,
@@ -99,8 +100,8 @@ const componentAreaOf = ({ kind, area }: FeedSearchParams) =>
     : componentAreas.find((entry) => entry === area);
 
 const sortLabels: Record<FeedSort, string> = {
-  popular: "Popular",
   newest: "Newest",
+  popular: "Popular",
 };
 
 const SortMenu = ({
@@ -259,12 +260,12 @@ const FeedLayout = () => {
     return () => clearTimeout(timer);
   }, [query, search.q, navigate]);
 
-  const sort = search.sort ?? "popular";
+  const sort = search.sort ?? DEFAULT_SORT;
   const showSort = (next: FeedSort) => {
     navigate({
       search: (prev) => ({
         ...prev,
-        sort: next === "popular" ? undefined : next,
+        sort: next === DEFAULT_SORT ? undefined : next,
       }),
       resetScroll: false,
     });

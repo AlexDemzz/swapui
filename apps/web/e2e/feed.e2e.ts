@@ -290,7 +290,7 @@ const firstCardTitle = async (browser: Parameters<typeof cardTitles>[0]) => {
   return first;
 };
 
-test("Popular ranks by installs over the last 30 days, and Newest by date", async ({
+test("Newest leads by date, and Popular ranks by installs over the last 30 days", async ({
   app,
   screen,
   browser,
@@ -304,10 +304,14 @@ test("Popular ranks by installs over the last 30 days, and Newest by date", asyn
 
     await app.open("/");
     const sort = screen.getByRole("tablist", "Sort by");
-    await expect(sort.getByRole("tab", "Popular")).toHaveAttribute(
+    await expect(sort.getByRole("tab", "Newest")).toHaveAttribute(
       "aria-selected",
       "true"
     );
+    await expect.poll(() => firstCardTitle(browser)).not.toBe(trending.title);
+
+    await sort.getByRole("tab", "Popular").click();
+    await expect(browser).toHaveURL("/?sort=popular");
     await expect.poll(() => firstCardTitle(browser)).toBe(trending.title);
     const popular = await cardTitles(browser);
     // Installs older than 30 days don't count, so it falls behind every catalog listing.
@@ -316,7 +320,7 @@ test("Popular ranks by installs over the last 30 days, and Newest by date", asyn
     );
 
     await sort.getByRole("tab", "Newest").click();
-    await expect(browser).toHaveURL("/?sort=newest");
+    await expect(browser).toHaveURL("/");
     await expect.poll(() => firstCardTitle(browser)).not.toBe(trending.title);
   } finally {
     deleteListing(trending.slug);
