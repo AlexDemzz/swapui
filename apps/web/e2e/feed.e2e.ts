@@ -81,10 +81,7 @@ test("the rail filters the feed by kind and drives ?kind=", async ({
   await rail.getByRole("link", /^Layouts/u).click();
   await expect(browser).toHaveURL("/?kind=layout");
   await expect(
-    feed.getByRole(
-      "link",
-      "Workspace shell with groups, tabs and Mission Control"
-    )
+    feed.getByRole("link", "Summit workspace with five layouts")
   ).toBeVisible();
   await expect(feed.getByRole("link", "Quiet")).toBeHidden();
 
@@ -96,10 +93,7 @@ test("the rail filters the feed by kind and drives ?kind=", async ({
   ).toBeVisible();
   // A Layout sits in no component area, even the one it replaces.
   await expect(
-    feed.getByRole(
-      "link",
-      "Workspace shell with groups, tabs and Mission Control"
-    )
+    feed.getByRole("link", "Summit workspace with five layouts")
   ).toBeHidden();
 
   await rail.getByRole("link", /^All/u).click();

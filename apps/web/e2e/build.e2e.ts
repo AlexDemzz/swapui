@@ -103,7 +103,7 @@ test("the builder picks one Layout and notes the areas it replaces", async ({
   await expect(command).toHaveValue("npx swapui use quiet");
 
   await screen.getByRole("button", "Layout: Stock", visible).tap();
-  const shell = screen.getByRole("button", /^Preview of Workspace shell/u);
+  const shell = screen.getByRole("button", /^Preview of Summit workspace/u);
   await shell.tap();
   await expect(shell).toHaveAttribute("aria-pressed", "true");
   await expect(command).toHaveValue("npx swapui use quiet+workspace-shell");
@@ -111,16 +111,12 @@ test("the builder picks one Layout and notes the areas it replaces", async ({
   await screen.getByRole("button", "Sidebar: Stock", visible).tap();
   await expect(
     screen.getByText(
-      "Workspace shell with groups, tabs and Mission Control replaces the sidebar; picks here may not show."
+      "Summit workspace with five layouts replaces the sidebar; picks here may not show."
     )
   ).toBeVisible();
 
   await screen
-    .getByRole(
-      "button",
-      "Layout: Workspace shell with groups, tabs and Mission Control",
-      visible
-    )
+    .getByRole("button", "Layout: Summit workspace with five layouts", visible)
     .tap();
   await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
   await expect(command).toHaveValue("npx swapui use quiet");
@@ -153,11 +149,7 @@ test("a build saved before a listing changed kind puts each pick in its kind's s
   ).toBeVisible();
 
   await screen
-    .getByRole(
-      "button",
-      "Layout: Workspace shell with groups, tabs and Mission Control",
-      visible
-    )
+    .getByRole("button", "Layout: Summit workspace with five layouts", visible)
     .tap();
   await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
   await expect(command).toHaveValue("npx swapui use quiet+usage-rings");
