@@ -70,8 +70,8 @@ const refOf = (listing: Listing, link: GithubLink) => {
   return ref.length > 0 ? ref.join("/") : null;
 };
 
-// A fork's whole branch is the frontend; patches are only their own files, so a commit elsewhere
-// in their repository leaves the listing, and its cover, where they are.
+// A fork's whole branch is the frontend; patches are only their own files and their demo script,
+// so a commit elsewhere in their repository leaves the listing, and its cover, where they are.
 const patchesChanged = async (
   token: string,
   listing: Listing,
@@ -85,14 +85,16 @@ const patchesChanged = async (
   const samePatches =
     JSON.stringify(patchUrlsFor(link.owner, link.repo, check, from)) ===
     JSON.stringify(listing.patchUrls);
-  if (!samePatches) {
+  const demo = check.demo ?? null;
+  const sameDemo = demo === (listing.sourceCheck?.demo ?? null);
+  if (!(samePatches && sameDemo)) {
     return true;
   }
   return await filesChanged(
     token,
     link,
     { from, to: check.commit },
-    check.patches
+    demo ? [...check.patches, demo] : check.patches
   );
 };
 
@@ -348,19 +350,47 @@ const refundRecapture = (db: Database, { day, budget }: RecaptureReservation) =>
       )
     );
 
+// The submission a recapture of the listing's commit runs as, or null when its source can't be
+// built from.
+const recaptureOf = (listing: Listing, forRelease: string | null = null) => {
+  const check = listing.sourceCheck;
+  const link = parseGithubLink(listing.sourceUrl ?? "");
+  if (
+    !(check && link && listing.sourceKey) ||
+    check.commit !== listing.commitSha
+  ) {
+    return null;
+  }
+  return {
+    id: crypto.randomUUID(),
+    userId: REFRESH_USER_ID,
+    owner: link.owner,
+    repo: link.repo,
+    sourceUrl: listing.sourceUrl ?? "",
+    sourceKey: listing.sourceKey,
+    title: listing.title,
+    check,
+    updatesSlug: listing.slug,
+    forRelease,
+  };
+};
+
 const queueRecapture = async (
   db: Database,
   listing: Listing,
   forRelease: string | null = null
 ) => {
-  const check = listing.sourceCheck;
-  const link = parseGithubLink(listing.sourceUrl ?? "");
+  const recapture = recaptureOf(listing, forRelease);
   if (
-    !(check && link && listing.sourceKey) ||
-    check.commit !== listing.commitSha ||
+    !recapture ||
     (forRelease
-      ? await releaseRecaptureTaken(db, listing.slug, check.commit, forRelease)
-      : await recaptureTaken(db, listing.slug, check.commit))
+      ? await releaseRecaptureTaken(
+          db,
+          listing.slug,
+          recapture.check.commit,
+          forRelease
+        )
+      : await recaptureTaken(db, listing.slug, recapture.check.commit))
   ) {
     return false;
   }
@@ -369,18 +399,7 @@ const queueRecapture = async (
     forRelease ? releaseBudget : refreshBudget
   );
   try {
-    await db.insert(submission).values({
-      id: crypto.randomUUID(),
-      userId: REFRESH_USER_ID,
-      owner: link.owner,
-      repo: link.repo,
-      sourceUrl: listing.sourceUrl ?? "",
-      sourceKey: listing.sourceKey,
-      title: listing.title,
-      check,
-      updatesSlug: listing.slug,
-      forRelease,
-    });
+    await db.insert(submission).values(recapture);
   } catch (error) {
     await refundRecapture(db, reservation);
     throw error;
@@ -417,6 +436,25 @@ const listed = and(
   isNotNull(frontend.commitSha),
   eq(frontend.coverState, "generated")
 );
+
+// A recapture asked for by hand: it runs even when the cover already shows the listing's commit,
+// and draws from no budget. The unique index on in-review recaptures refuses a second one.
+export const recaptureListing = async (db: Database, slug: string) => {
+  const [listing] = await db
+    .select()
+    .from(frontend)
+    .where(and(listed, eq(frontend.slug, slug)));
+  const recapture = listing && recaptureOf(listing);
+  if (!recapture) {
+    return "not-found";
+  }
+  const queued = await db
+    .insert(submission)
+    .values(recapture)
+    .onConflictDoNothing()
+    .returning({ id: submission.id });
+  return queued.length > 0 ? "queued" : "in-progress";
+};
 
 // Verifies the catalog on a swept release: every listing the sweep found applying, whose commit
 // wasn't built on that release yet, gets a recapture there, most installed first, within the

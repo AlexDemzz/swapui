@@ -16,7 +16,7 @@ An install holds at most one Theme and one Layout, and any number of Components.
 
 1. **Submit.** An author signed in with GitHub or X pastes one GitHub link at `/submit`: a branch of a `pingdotgg/t3code` fork, or a `.patch` file, `.diff` file or folder holding them on a branch, so the listing follows T3 Code releases. Once the server has read the link, the form asks for the listing's title, description and slug, filled in from a `frontend.json` at the branch root or in the folder when there is one. The author can edit them until the submission is listed.
 2. **Validate.** The server reads the change from GitHub and accepts a change that touches `apps/web` and leaves `apps/server` and `apps/desktop` alone.
-3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions Linux runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images. Submissions wait in a queue with no daily limit per person. It serves people in turn: the next capture goes to whoever was served longest ago, people before recaptures, oldest submission first. The caps live in `packages/api/src/capture-limits.ts`: 6 captures running at once, of which at most 4 recaptures so people's submissions always find a free slot, 200 starts per UTC day as a safety net, 25 submissions waiting or in progress per person against spam, 25 minutes per job, 10 MB per cover. Checking a link costs about 15 GitHub calls and a submission checks twice, so the `LINK_CHECKS` rate limit allows 10 checks a minute per person. The queue moves when a submission is sent, when a capture reports back and every 5 minutes on a Worker Cron Trigger (`apps/web/src/server.ts`), never on page loads.
+3. **Capture.** Swapui dispatches `.github/workflows/capture.yml`, which runs `packages/capture` on a GitHub Actions Linux runner: it builds exactly the commit or patches the server validated on T3 Code and screenshots it with demo data. Authors never supply images; a [demo script](#demo-scripts) gives a feature the data it needs to show. Submissions wait in a queue with no daily limit per person. It serves people in turn: the next capture goes to whoever was served longest ago, people before recaptures, oldest submission first. The caps live in `packages/api/src/capture-limits.ts`: 6 captures running at once, of which at most 4 recaptures so people's submissions always find a free slot, 200 starts per UTC day as a safety net, 25 submissions waiting or in progress per person against spam, 25 minutes per job, 10 MB per cover. Checking a link costs about 15 GitHub calls and a submission checks twice, so the `LINK_CHECKS` rate limit allows 10 checks a minute per person. The queue moves when a submission is sent, when a capture reports back and every 5 minutes on a Worker Cron Trigger (`apps/web/src/server.ts`), never on page loads.
 4. **Store.** The runner posts the PNG back to `/api/capture/<id>`, authenticated with `CAPTURE_TOKEN`. The server stores it in the `COVERS` R2 bucket and serves it at `/covers/<id>.png`.
 5. **Publish.** A successful capture publishes the listing right away. A failure or a timeout marks the submission failed with its reason, shown at `/submissions`.
 6. **Check conflicts.** Right after it publishes, the capture workflow runs `.github/workflows/compat.yml`: `packages/capture/src/compat.mjs` applies the listing with every other listing that touches one of its files onto the same T3 Code release (or onto the nightly one of them was built on, when it needs the next release), in install order (theme, then layout, then components either way round), the way `npx swapui` applies patches, and posts the pairs that don't apply together to `/api/compat`, authenticated with `CAPTURE_TOKEN`. The builder hides a listing that conflicts with a pick, and `npx swapui add` asks before replacing it. When GitHub marks a new T3 Code release as latest, the hourly refresh starts the same check on every pair, and the stored conflicts move to that release. Each listing keeps when its conflicts were last checked, so a report only changes the pairs of listings no later run has tested, and the builder and the CLI read the conflicts of the newest release a run reported on.
@@ -25,7 +25,7 @@ An install holds at most one Theme and one Layout, and any number of Components.
 
 A listing whose patches don't apply or whose build fails on the newest release is built again, in the same capture, on the newest nightly of the next release (`vX.Y.Z-nightly.…`). When that build works, the listing publishes with that nightly as `builtFor`, and its pages say "Works on the <next> nightly, not <newest>". The install plan's `testedOn` is then the nightly, so the CLI prints "Tested on T3 Code <nightly>, you have <y>" to anyone on an earlier version. Its compat check runs on that nightly, and marks it `brokenOn` the newest release when its patches don't apply there. Release recaptures skip it until the next release ships, then verify it on that one. When the nightly build fails too, the capture reports the failure on the newest release.
 
-One fork holds any number of frontends, one branch each. GitHub allows a single fork of `pingdotgg/t3code` per account, and a frontend is its fork and branch, so each branch with its own commit is listed on its own; two branches at the same commit count as one frontend. Authors link the branch itself. Start each branch from the latest T3 Code release tag, which the preview is built on, or from `main`: the listing takes every commit the branch adds since it left T3 Code's `main`. A regular repository can instead hold one folder per frontend, each with its patches and an optional `frontend.json`.
+One fork holds any number of frontends, one branch each. GitHub allows a single fork of `pingdotgg/t3code` per account, and a frontend is its fork and branch, so each branch with its own commit is listed on its own; two branches at the same commit count as one frontend. Authors link the branch itself. Start each branch from the latest T3 Code release tag, which the preview is built on, or from `main`: the listing takes every commit the branch adds since it left T3 Code's `main`. A regular repository can instead hold one folder per frontend, each with its patches, an optional `frontend.json` and an optional `demo.js`.
 
 A `frontend.json` holds the same fields as the form: a title of 2 to 80 characters, a description of up to 280 and a slug. The slug is the name in `npx swapui add <slug>` and the listing's address, like an npm package name: 3 to 40 lowercase letters, digits and single hyphens, one that no other frontend uses or used. Without one, the form derives it from the title. It can change until the submission is listed, then stays fixed so installs and links keep working.
 
@@ -43,6 +43,30 @@ It can also declare the kind, and a Layout what it replaces, with these values:
   "replaces": ["sidebar"]
 }
 ```
+
+### Demo scripts
+
+The preview runs on demo data: three projects, `lumen`, `atelier` and `harbor`, with a few finished threads. A feature that starts empty, such as profiles to create or bots to connect, gets its data from a `demo.js` beside `frontend.json`: at the root of the fork's branch, or in the frontend's folder.
+
+```js
+const { atelier, harbor, lumen } = globalThis.swapuiDemo.projects;
+
+localStorage.setItem(
+  "my-frontend:groups",
+  JSON.stringify([
+    { name: "Work", projectKeys: [lumen.key, harbor.key] },
+    { name: "Design", projectKeys: [atelier.key] },
+  ])
+);
+```
+
+- It's a classic script that runs in the page before the frontend loads, on every page load of the capture. Storage is cleared before each scene, so write everything the feature reads.
+- `globalThis.swapuiDemo.projects` holds each demo project's `key`, the one T3 Code's sidebar gives it.
+- A feature that reads a service gets its data from the script too: replace `fetch` there, or have the frontend load sample data when `globalThis.swapuiDemo` exists. Only the capture sets it.
+- It only runs in the capture and never installs. When it throws, the capture goes on without the rest of it.
+- Pushing a change to it captures the listing again, like any change to the frontend.
+
+Swapui's maintainers can add one for a listing whose author has none: `packages/capture/demos/<slug>.js`. The author's `demo.js` always goes first. Pushing one to `main` runs `.github/workflows/recapture.yml`, which captures the listing again through `/api/recapture/<slug>`, authenticated with `CAPTURE_TOKEN`; run it by hand with a slug to capture any listing again.
 
 Authors follow their submissions at `/submissions`. They edit the title, description, slug, kind and replaces until a submission is listed, then edit the listing (all but the slug) or remove it there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
 

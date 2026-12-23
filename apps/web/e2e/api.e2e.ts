@@ -166,16 +166,17 @@ test("the capture runner API requires its bearer token", async ({
         json: { error: "should not be accepted" },
       }),
       request.post("/api/refresh", { headers }),
+      request.post("/api/recapture/quiet", { headers }),
     ])
   );
   expect(responses.map((response) => response.status)).toEqual(
-    Array.from({ length: 6 }, () => 401)
+    Array.from({ length: 8 }, () => 401)
   );
   const bodies = await Promise.all(
     responses.map((response) => response.json())
   );
   expect(bodies).toEqual(
-    Array.from({ length: 6 }, () => ({ error: "Unauthorized." }))
+    Array.from({ length: 8 }, () => ({ error: "Unauthorized." }))
   );
 });
 

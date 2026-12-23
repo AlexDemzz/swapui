@@ -126,7 +126,7 @@ export const ensureStockBuild = async (dir, work, tag) => {
   return dest;
 };
 
-const download = async (url) => {
+export const download = async (url) => {
   const response = await fetch(url, {
     headers: { "user-agent": "swapui-capture" },
   });

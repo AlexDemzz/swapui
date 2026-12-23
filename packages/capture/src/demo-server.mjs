@@ -1,7 +1,7 @@
 // An isolated T3 Code server seeded with the demo world (no personal chats or repos), behind a
 // single-origin proxy that serves whichever web build --dist points to at request time.
 //   node demo-server.mjs --dist <dir-or-symlink> --t3code <checkout> --state-dir <dir>
-// Prints one JSON line {"base","token"} once ready, and runs until SIGTERM.
+// Prints one JSON line {"base","token","workspaces"} once ready, and runs until SIGTERM.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -357,7 +357,13 @@ const main = async () => {
   const pairing = JSON.parse(
     cli(["auth", "pairing", "create", "--base-dir", homeDir, "--json"])
   );
-  console.log(JSON.stringify({ base: uiOrigin, token: pairing.credential }));
+  console.log(
+    JSON.stringify({
+      base: uiOrigin,
+      token: pairing.credential,
+      workspaces,
+    })
+  );
 };
 
 try {

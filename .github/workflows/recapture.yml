@@ -1,0 +1,51 @@
+# Captures listings again now: the ones whose demo script (packages/capture/demos/<slug>.js)
+# changed on main, or the one given by hand. The capture then runs like any other, in capture.yml.
+name: Recapture
+
+on:
+  push:
+    branches: [main]
+    paths: [packages/capture/demos/*.js]
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: Listing to capture again
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  recapture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Queue the recaptures
+        env:
+          CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+          SWAPUI_URL: ${{ secrets.SWAPUI_URL }}
+          SLUG: ${{ inputs.slug }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          umask 077
+          printf 'Authorization: Bearer %s\n' "$CAPTURE_TOKEN" > "$RUNNER_TEMP/auth-header"
+          if [ -n "$SLUG" ]; then
+            slugs=$SLUG
+          else
+            slugs=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" -- 'packages/capture/demos/*.js' \
+              | xargs -r -n 1 basename -s .js)
+          fi
+          failed=0
+          for slug in $slugs; do
+            [[ "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "Invalid slug: $slug" >&2; failed=1; continue; }
+            echo "$slug"
+            curl --fail-with-body --silent --show-error --max-time 60 \
+              -X POST -H @"$RUNNER_TEMP/auth-header" "$SWAPUI_URL/api/recapture/$slug" || failed=1
+            echo
+          done
+          exit "$failed"

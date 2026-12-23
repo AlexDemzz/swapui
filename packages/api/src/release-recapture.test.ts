@@ -19,9 +19,13 @@ import {
 } from "./capture-limits";
 import { storeCompat } from "./compat";
 import type { CompatReport } from "./compat";
-import { planFor } from "./install-plan";
+import { capturePlan, planFor } from "./install-plan";
 import { publishListing } from "./publish-listing";
-import { queueReleaseRecaptures, refreshListings } from "./refresh-listing";
+import {
+  queueReleaseRecaptures,
+  recaptureListing,
+  refreshListings,
+} from "./refresh-listing";
 import { compatRelease, currentRelease, recordCompat } from "./release-status";
 import { appRouter } from "./routers/index";
 import { migratedDb } from "./test-db";
@@ -640,4 +644,21 @@ test("the migration keeps reading the conflicts compat stored before it", async 
   });
 
   expect(await compatRelease(db)).toBe("0.1.17");
+});
+
+test("a recapture asked for by hand runs on a cover that's up to date, one at a time", async () => {
+  await addListing("profiles", { builtFor: NEW });
+
+  expect(await recaptureListing(db, "profiles")).toBe("queued");
+  expect(await recaptureListing(db, "profiles")).toBe("in-progress");
+  const recapture = await startedRecapture("profiles");
+  expect(capturePlan(recapture)).toMatchObject({ slug: "profiles" });
+
+  await failCapture(
+    db,
+    recapture.id,
+    "The capture took longer than 25 minutes."
+  );
+  expect(await recaptureListing(db, "profiles")).toBe("queued");
+  expect(await recaptureListing(db, "no-such-listing")).toBe("not-found");
 });

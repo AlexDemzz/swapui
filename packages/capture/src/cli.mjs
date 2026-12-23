@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates a listing's cover from its GitHub link alone, or from the plan Swapui validated:
-//   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]
+//   node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--demo <file>] [--work <dir>] [--keep]
 // Exit 0: <out>/cover.png and <out>/result.json ({ scene, fullFrame, reskin, region, sceneArea, changedFiles, builtFor }).
 // Otherwise a non-zero exit, with the reason on the last line of stderr.
 import {
@@ -31,6 +31,7 @@ import {
   frameCover,
   movedPopovers,
 } from "./crop.mjs";
+import { addDemoScript, demoScriptFor } from "./demo-script.mjs";
 import { startDemo } from "./environment.mjs";
 import { stopAll, stopAllSync } from "./processes.mjs";
 import { ensureProviderClis } from "./provider-clis.mjs";
@@ -44,7 +45,7 @@ import {
 } from "./t3code.mjs";
 
 const USAGE =
-  "usage: node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--work <dir>] [--keep]";
+  "usage: node packages/capture/src/cli.mjs (--source <github-url> | --plan <file>) --out <dir> [--demo <file>] [--work <dir>] [--keep]";
 // The demo threads read "1h" old: far enough from the 60 minute mark that the time seeding takes
 // never turns it into "59m".
 const FROZEN_CLOCK_AHEAD_MS = 65 * 60 * 1000;
@@ -119,16 +120,24 @@ const mostChangedScene = (scenes, stockDir, listingDir) => {
   return { best, recolored: recolored * 2 > scenes.length };
 };
 
-const resolve = (values) => {
+const resolve = async (values) => {
   if (values.plan) {
     step(`reading the plan in ${values.plan}`);
-    return readPlan(values.plan);
+    const { source, ...own } = readPlan(values.plan);
+    return {
+      source,
+      demoScript: await demoScriptFor({ ...own, file: values.demo }),
+    };
   }
   step(`resolving ${values.source}`);
-  return resolveSource(values.source);
+  const { source, demo } = await resolveSource(values.source);
+  return {
+    source,
+    demoScript: await demoScriptFor({ demo, file: values.demo }),
+  };
 };
 
-const captureOn = async (tag, { source, out, work, runDir }) => {
+const captureOn = async (tag, { source, demoScript, out, work, runDir }) => {
   const chrome = ensureChrome(work);
   const clis = ensureProviderClis(work);
   step(`demo CLIs: ${clis.versions.join(", ")}`);
@@ -154,6 +163,10 @@ const captureOn = async (tag, { source, out, work, runDir }) => {
     dist: current,
     clis: clis.bin,
   });
+  if (demoScript) {
+    step(`adding the demo script ${demoScript.from}`);
+    await addDemoScript({ code: demoScript.code, dist: listing, demo });
+  }
 
   const stockDir = path.join(runDir, "captures", "stock");
   const listingDir = path.join(runDir, "captures", "listing");
@@ -249,6 +262,7 @@ const main = async () => {
       source: { type: "string" },
       plan: { type: "string" },
       out: { type: "string" },
+      demo: { type: "string" },
       work: { type: "string" },
       keep: { type: "boolean", default: false },
     },
@@ -277,7 +291,7 @@ const main = async () => {
 
   try {
     await capture({
-      source: await resolve(values),
+      ...(await resolve(values)),
       out: path.resolve(values.out),
       work,
       runDir,
