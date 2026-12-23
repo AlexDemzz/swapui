@@ -27,6 +27,10 @@ const WEB_PREFIX = "apps/web/";
 const MAX_REF_SEGMENTS = 4;
 const MAX_PATCHES = 5;
 const MAX_RELEASE_PATCHES = 3;
+// The names packages/cli/src/assemble.ts reads as a version, so 0.1.17-01-base isn't one here either.
+const T3_VERSION = /^v?\d+\.\d+\.\d+(?:-nightly\.\d+\.\d+)?$/iu;
+// GitHub resolves these like branches, but anyone can open a pull request: they aren't the owner's.
+const FOREIGN_REF = /^refs\/|^pull\/\d+\/(?:head|merge)$/u;
 const PLAIN_FILE_MODES = new Set(["100644", "100755"]);
 // GitHub's compare lists at most this many files: past it, the rest of the change can't be checked.
 const MAX_COMPARE_FILES = 300;
@@ -200,11 +204,12 @@ const resolveRef = async ({ link, token }: Github, defaultBranch: string) => {
   const found = heads.findIndex((head) => head !== null);
   const size = sizes[found];
   const head = heads[found];
-  if (found === -1 || !size || !head) {
+  const ref = link.segments.slice(0, size).join("/");
+  if (found === -1 || !size || !head || FOREIGN_REF.test(ref)) {
     return null;
   }
   return {
-    ref: link.segments.slice(0, size).join("/"),
+    ref,
     commit: head.sha,
     path: link.segments.slice(size).join("/"),
   };
@@ -263,8 +268,10 @@ const patchesIn = (entries: z.infer<typeof contentsSchema>) =>
     .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
     .map((entry) => entry.path);
 
-const versionOf = (patch: string) =>
-  semver.valid((patch.split("/").at(-1) ?? "").replace(PATCH_FILE, ""));
+const versionOf = (patch: string) => {
+  const name = (patch.split("/").at(-1) ?? "").replace(PATCH_FILE, "");
+  return T3_VERSION.test(name) ? semver.valid(name) : null;
+};
 
 const isRelease = ({ version }: { version: string | null }) =>
   semver.prerelease(version ?? "") === null;

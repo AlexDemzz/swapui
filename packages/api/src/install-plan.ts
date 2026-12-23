@@ -106,6 +106,14 @@ export interface PlanItem {
   copies: FolderCopy[];
 }
 
+const VERSION_PATCH =
+  /\/v?\d+\.\d+\.\d+(?:-nightly\.\d+\.\d+)?\.(?:patch|diff)$/iu;
+
+// A plan only swapui 0.6 reads right: older ones leave folders out and apply every version's patch.
+export const needsAssembly = ({ copies, patches }: PlanItem) =>
+  copies.length > 0 ||
+  (patches.length > 1 && patches.every((url) => VERSION_PATCH.test(url)));
+
 // Without patches, swapui hands the frontend to the user's agent.
 // The patches at the listing's commit: the newest one of its source that passed the checks.
 export const planFor = (

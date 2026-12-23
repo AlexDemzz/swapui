@@ -92,6 +92,8 @@ const TRANSLATIONS = "apps/web/src/i18n/translations/";
 const DIFF_SECTION = /^(?=diff --git )/mu;
 const TRANSLATION_FILE =
   /^diff --git a\/(?<file>apps\/web\/src\/i18n\/translations\/\S+\.json) b\/(?<to>\S+)$/mu;
+const NAMES_TRANSLATION =
+  /^(?:diff |--- |\+\+\+ ).*apps\/web\/src\/i18n\/translations\//mu;
 const OLD_BLOB = /^index (?<old>[0-9a-f]+)\.\.(?<new>[0-9a-f]+)/mu;
 const NO_BLOB = /^0+$/u;
 const ENTRY = /^ {2}(?<key>"(?:[^"\\]|\\.)*"):/u;
@@ -273,7 +275,8 @@ const mergeInParts = (
     text.split(DIFF_SECTION).every((section) => {
       const { file, to } = TRANSLATION_FILE.exec(section)?.groups ?? {};
       if (!file) {
-        return true;
+        // Left out above, so a header this can't read must not pass for merged.
+        return !NAMES_TRANSLATION.test(section);
       }
       const { old, new: patched = "0" } = OLD_BLOB.exec(section)?.groups ?? {};
       const inPlace = file === to && !NO_BLOB.test(patched);
@@ -325,6 +328,22 @@ export const applyPatch = (
 export const fetchFolder = (checkout: string, { repo, commit }: FolderCopy) =>
   fetchCommit(checkout, `https://github.com/${repo}.git`, commit);
 
+// Whether the folder can go there: T3 Code and the frontends before it have nothing at that path,
+// and no file where one of its parent folders would be.
+const isFree = (checkout: string, tree: string, to: string) => {
+  const typeAt = (place: string) =>
+    git(checkout, ["cat-file", "-t", `${tree}:${place}`]).stdout.trim();
+  const parts = to.split("/");
+  return (
+    typeAt(to) === "" &&
+    parts
+      .slice(0, -1)
+      .every((_, index) =>
+        ["", "tree"].includes(typeAt(parts.slice(0, index + 1).join("/")))
+      )
+  );
+};
+
 // The tree with the folder added, once fetchFolder has its commit. It only adds: a place T3 Code
 // or another frontend already has files in is refused.
 export const addFolder = (
@@ -342,13 +361,18 @@ export const addFolder = (
   ) {
     return { ok: false, output: `${from} isn't a folder of plain files.` };
   }
+  const taken = {
+    ok: false,
+    output: `${to} already has files in it.`,
+  } as const;
+  if (!isFree(checkout, tree, to)) {
+    return taken;
+  }
   return withScratchIndex((env) => {
     const added =
       git(checkout, ["read-tree", tree], env).ok &&
       git(checkout, ["read-tree", `--prefix=${to}/`, folder], env).ok;
-    return added
-      ? treeIn(checkout, env)
-      : { ok: false, output: `${to} already has files in it.` };
+    return added ? treeIn(checkout, env) : taken;
   });
 };
 

@@ -105,6 +105,22 @@ test("a clash in code, or in one translation both sides changed, stays a clash",
   assert.ok(!applyPatch(repo, text, patch).ok);
 });
 
+test("a translation clash under other diff prefixes isn't passed over", () => {
+  const release = commit(
+    {
+      [EN]: translations({
+        a: "Store",
+        b: ["y", { n: 1 }],
+        c: "Close",
+        d: "New",
+      }),
+    },
+    base
+  );
+  const prefixed = `${git("diff", "--src-prefix=i/", "--dst-prefix=w/", base, frontend)}\n`;
+  assert.ok(!applyPatch(repo, release, prefixed).ok);
+});
+
 test("a translation file in another shape isn't merged by key", () => {
   assert.equal(mergeTranslations("{}\n", '{"a":1}\n', "{}\n"), null);
 });
@@ -122,6 +138,10 @@ test("copies a folder of plain files, and only where nothing is yet", () => {
   assert.equal(git("show", `${added.tree}:${copy.to}/Bots.tsx`), "bots");
   assert.ok(!addFolder(repo, added.tree, copy).ok);
   assert.ok(!addFolder(repo, base, { ...copy, from: "src/missing" }).ok);
+  // T3 Code's own files stay, whether the place is a file, a folder or below a file.
+  for (const to of [APP, "apps/web/src", `${APP}/bots`]) {
+    assert.ok(!addFolder(repo, base, { ...copy, to }).ok, to);
+  }
 
   git("checkout", "--quiet", base);
   assert.ok(checkOutTree(repo, added.tree).ok);
@@ -174,6 +194,11 @@ test("patches named after T3 Code versions are one frontend, each for its versio
   assert.deepEqual(pick("0.1.18"), ["0.1.18-nightly.20261223.6652.patch"]);
   assert.deepEqual(pick("0.1.16"), ["0.1.17.patch"]);
 
-  const series = ["01-sidebar.patch", "02-composer.patch"].map(url);
-  assert.deepEqual(patchesFor("0.1.17", series), series);
+  for (const names of [
+    ["01-sidebar.patch", "02-composer.patch"],
+    ["0.1.17-01-base.patch", "0.1.17-02-bots.patch"],
+  ]) {
+    const series = names.map(url);
+    assert.deepEqual(patchesFor("0.1.17", series), series);
+  }
 });

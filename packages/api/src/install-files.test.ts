@@ -150,6 +150,24 @@ test("a week of nightlies doesn't push out the release's patch", async () => {
   ]);
 });
 
+test("a series named after one version keeps its order, whole", async () => {
+  const series = ["0.1.17-01-base", "0.1.17-02-bots", "0.1.17-03-polish"].map(
+    (name) => `mods/${name}.patch`
+  );
+  for (const file of series) {
+    files[file] = "100644";
+  }
+  const { patches } = await check({ patches: "mods", copy: [] });
+  expect(patches).toEqual(series);
+});
+
+test("a pull request's branch isn't one of the repository's", async () => {
+  const pull = parseGithubLink(`${REPO}/tree/refs/pull/5/head`);
+  await expect(
+    pull && checkSource(pull, "test-token", INSTALL)
+  ).rejects.toThrow("wasn't found");
+});
+
 test("a folder that is gone, holds a link, or goes to the server is refused", async () => {
   await expect(
     check({ ...INSTALL, copy: [{ from: "src/gone", to: "apps/web/src/a" }] })

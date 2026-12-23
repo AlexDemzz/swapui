@@ -1,3 +1,4 @@
+import { needsAssembly } from "@swapui/api/install-plan";
 import {
   MissingListingsError,
   countInstall,
@@ -13,7 +14,6 @@ import { getDb, githubAccess, linkCheckLimiter } from "@/services";
 const SPEC = /^[a-z0-9][a-z0-9-]*(?:\+[a-z0-9][a-z0-9-]*){0,7}$/u;
 // Only keeps casual scripts and browsers out of the counts: any client can send this header.
 const CLI_USER_AGENT = /^swapui-cli\//u;
-// It applies a plan's patches and leaves out the folders it copies: half a frontend.
 const PATCHES_ONLY_CLI = /^swapui-cli\/1$/u;
 const headers = { "cache-control": "no-store" };
 
@@ -58,12 +58,12 @@ export const Route = createFileRoute("/api/install/$spec")({
       GET: ({ params, request }) =>
         respond(params.spec, async (slugs) => {
           const plan = await caller().frontend.installPlan({ slugs });
-          const copying = plan.find((item) => item.copies.length > 0);
+          const assembled = plan.find(needsAssembly);
           const agent = request.headers.get("user-agent") ?? "";
-          if (copying && PATCHES_ONLY_CLI.test(agent)) {
+          if (assembled && PATCHES_ONLY_CLI.test(agent)) {
             throw new TRPCError({
               code: "PRECONDITION_FAILED",
-              message: `${copying.title} needs a newer swapui. Run npx swapui@latest add ${copying.slug}.`,
+              message: `${assembled.title} needs a newer swapui. Run npx swapui@latest add ${assembled.slug}.`,
             });
           }
           return { plan };
