@@ -16,6 +16,7 @@ import {
   MAX_RUNNING_CAPTURES,
   MAX_RUNNING_RECAPTURES,
   RELEASE_CAPTURES_PER_DAY,
+  RELEASE_CAPTURES_PER_RUN,
 } from "./capture-limits";
 import { storeCompat } from "./compat";
 import type { CompatReport } from "./compat";
@@ -250,22 +251,31 @@ test("release recaptures keep to their daily budget, apart from the refresh's", 
     // oxlint-disable-next-line no-await-in-loop -- a few rows, in order
     await addListing(slug, { installs: slugs.length - slugs.indexOf(slug) });
   }
+  const [mostInstalled] = slugs;
+  const [overBudget, moved] = slugs.slice(RELEASE_CAPTURES_PER_DAY);
   // One listing's source moved: its cover shows an older commit.
   await db
     .update(frontend)
     .set({ coverCommit: "f".repeat(40) })
-    .where(eq(frontend.slug, "listing-051"));
+    .where(eq(frontend.slug, moved ?? ""));
   await storeCompat(db, sweep());
 
-  expect(await queueReleaseRecaptures(db, NEW)).toBe(RELEASE_CAPTURES_PER_DAY);
+  // Every run queues its share, until the day's budget is used up.
+  const runs = RELEASE_CAPTURES_PER_DAY / RELEASE_CAPTURES_PER_RUN;
+  for (let run = 0; run < runs; run += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each run follows the previous one
+    expect(await queueReleaseRecaptures(db, NEW)).toBe(
+      RELEASE_CAPTURES_PER_RUN
+    );
+  }
   const report = await refreshListings(db, github);
 
   // The most installed go first; what's left waits for tomorrow's budget.
   expect(report).toMatchObject({ recaptures: 1, releaseRecaptures: 0 });
   const queued = await recapturesQueued();
-  expect(queued).toContain(`listing-000@${NEW}`);
-  expect(queued).not.toContain(`listing-050@${NEW}`);
-  expect(queued).toContain("listing-051@null");
+  expect(queued).toContain(`${mostInstalled}@${NEW}`);
+  expect(queued).not.toContain(`${overBudget}@${NEW}`);
+  expect(queued).toContain(`${moved}@null`);
 });
 
 test("recaptures leave capture slots free for people's submissions", async () => {
