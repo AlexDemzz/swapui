@@ -19,14 +19,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { EditDetails } from "@/components/edit-details";
-import { authClient } from "@/lib/auth-client";
-import { CLI, SITE_NAME } from "@/lib/frontends";
+import { authClient, githubLinkError } from "@/lib/auth-client";
+import { CLI } from "@/lib/frontends";
 import type { Frontend } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
-
-const linkErrors: Record<string, string> = {
-  account_already_linked_to_different_user: `That GitHub account is already linked to another ${SITE_NAME} account. Log in with GitHub to manage its listings.`,
-};
 
 const useRefreshListings = () => {
   const trpc = useTRPC();
@@ -43,10 +39,7 @@ const useRefreshListings = () => {
 export const LinkGithub = ({ callbackError }: { callbackError?: string }) => {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const callbackMessage = callbackError
-    ? (linkErrors[callbackError] ??
-      "We couldn't link that GitHub account. Try again.")
-    : null;
+  const callbackMessage = callbackError ? githubLinkError(callbackError) : null;
   const message = error ?? callbackMessage;
 
   const link = async () => {

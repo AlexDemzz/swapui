@@ -4,7 +4,7 @@ import { frontend } from "@swapui/db/schema/catalog";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { checkSource } from "./github";
+import { checkSource, findInstall } from "./github";
 import { patchUrlsFor, planFor } from "./install-plan";
 import { checkBudget, refreshSource } from "./refresh-listing";
 import { parseGithubLink } from "./submission-input";
@@ -43,6 +43,9 @@ const answer = (url: string, init?: RequestInit) => {
       : new Response(null, { status: 404 });
   }
   if (pathname.includes("/commits/")) {
+    if (pathname.endsWith("%2Fdist")) {
+      return new Response(null, { status: 404 });
+    }
     const wantsSha = new Headers(init?.headers).get("accept")?.endsWith(".sha");
     return wantsSha ? new Response(head) : Response.json({ sha: head });
   }
@@ -148,6 +151,12 @@ test("a week of nightlies doesn't push out the release's patch", async () => {
     "src/patches/0.1.18-nightly.20261223.6670.patch",
     "src/patches/0.1.18-nightly.20261223.6652.patch",
   ]);
+});
+
+test("a linked folder called dist is still read as it is", async () => {
+  files["dist/bots.patch"] = "100644";
+  const dist = parseGithubLink(`${REPO}/tree/main/dist`);
+  expect(dist && (await findInstall(dist, "test-token"))).toBeNull();
 });
 
 test("a series named after one version keeps its order, whole", async () => {

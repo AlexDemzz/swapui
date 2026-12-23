@@ -103,11 +103,12 @@ const recentInstalls = () => {
 };
 
 // What the refresh keeps for itself stays out of the catalog, and so does why a listing doesn't
-// work on a release, which only its author sees.
+// work on a release or can't take its source's last push, which only its author sees.
 const {
   sourceCheck: _sourceCheck,
   sourceHead: _sourceHead,
   brokenReason: _brokenReason,
+  sourceError: _sourceError,
   ...tableColumns
 } = getColumns(frontend);
 const catalogColumns = {

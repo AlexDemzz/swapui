@@ -1,6 +1,7 @@
 import type { Database } from "@swapui/db";
 import { kindOfManifest } from "@swapui/db/catalog-values";
-import type { SubmissionCheck } from "@swapui/db/catalog-values";
+import type { InstallFiles, SubmissionCheck } from "@swapui/db/catalog-values";
+import { account } from "@swapui/db/schema/auth";
 import { frontend, submission } from "@swapui/db/schema/catalog";
 import { TRPCError } from "@trpc/server";
 import {
@@ -19,7 +20,8 @@ import { z } from "zod";
 import { nextQueuePosition, queuePositions, startCaptures } from "../capture";
 import { MAX_IN_REVIEW_PER_USER } from "../capture-limits";
 import type { RateLimiter } from "../context";
-import { checkSource } from "../github";
+import { checkSource, findInstall } from "../github";
+import type { FoundInstall } from "../github";
 import { protectedProcedure, router } from "../index";
 import { replacesFor, submissionFields } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
@@ -27,11 +29,12 @@ import {
   ALREADY_LISTED,
   SLUG_TAKEN,
   encodePath,
-  linkInput,
+  inspectInput,
   parseGithubLink,
   sourceKey,
   submitInput,
 } from "../submission-input";
+import { installFiles } from "../t3-frontend";
 
 const inReviewCount = async (db: Database, userId: string) => {
   const [pending] = await db
@@ -178,8 +181,13 @@ const assertSlugFree = async (
 };
 
 // Reads the link on GitHub and refuses what can't be submitted; nothing is stored.
-const inspectSource = async (db: Database, token: string, link: GithubLink) => {
-  const { check, ref, path } = await checkSource(link, token);
+const inspectSource = async (
+  db: Database,
+  token: string,
+  link: GithubLink,
+  install: InstallFiles | null = null
+) => {
+  const { check, ref, path } = await checkSource(link, token, install);
   const key = sourceKey({ ...link, ref, path, source: check.source });
   await assertNewSource(db, { key, owner: link.owner, repo: link.repo, check });
   return { check, ref, path, key };
@@ -193,6 +201,65 @@ const linkFrom = (url: string) => {
   return link;
 };
 
+// Anyone can submit a repository as it is; saying which of its files make the frontend is up to
+// its owner. An organization can't log in, so it says it in the repository.
+const assertOwner = async (
+  db: Database,
+  userId: string,
+  { owner, repo }: GithubLink,
+  { id, isOrganization }: { id: string; isOrganization?: boolean }
+) => {
+  const name = `${owner}/${repo}`;
+  if (isOrganization) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Say which files to install in a frontend.json in ${name}, under "install".`,
+    });
+  }
+  const [linked] = await db
+    .select({ id: account.accountId })
+    .from(account)
+    .where(
+      and(
+        eq(account.userId, userId),
+        eq(account.providerId, "github"),
+        eq(account.accountId, id)
+      )
+    )
+    .limit(1);
+  if (!linked) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Log in with the GitHub account that owns ${name}.`,
+    });
+  }
+};
+
+const isBadRequest = (error: unknown): error is TRPCError =>
+  error instanceof TRPCError && error.code === "BAD_REQUEST";
+
+// Folders found beside a patch the link already installs are only a guess: anyone but the owner
+// submits the link as it is.
+const ownInstall = async (
+  db: Database,
+  userId: string,
+  link: GithubLink,
+  found: FoundInstall | null
+) => {
+  if (!found) {
+    return null;
+  }
+  try {
+    await assertOwner(db, userId, link, found.owner);
+    return found;
+  } catch (error) {
+    if (found.linkHasPatch && error instanceof TRPCError) {
+      return null;
+    }
+    throw error;
+  }
+};
+
 const createSubmission = async (
   db: Database,
   token: string,
@@ -200,7 +267,15 @@ const createSubmission = async (
   input: SubmitInput
 ) => {
   const link = linkFrom(input.url);
-  const { check, ref, path, key } = await inspectSource(db, token, link);
+  const { check, ref, path, key } = await inspectSource(
+    db,
+    token,
+    link,
+    input.install
+  );
+  if (input.install && !check.manifest?.install && check.ownerId) {
+    await assertOwner(db, userId, link, { id: check.ownerId });
+  }
   const view = link.view === "blob" ? "blob" : "tree";
   const location = encodePath(path ? `${ref}/${path}` : ref);
   const [created] = await db
@@ -277,36 +352,64 @@ export const submissionRouter = router({
 
   // The submit form's first step: what frontend.json says, to fill in the details.
   inspect: protectedProcedure
-    .input(linkInput)
+    .input(inspectInput)
     .mutation(async ({ ctx, input }) => {
       const link = linkFrom(input.url);
       await assertUnderCeiling(ctx.db, ctx.session.user.id);
       await assertLinkCheckAllowed(ctx.linkCheckLimiter, ctx.session.user.id);
-      const { check } = await inspectSource(ctx.db, ctx.github.token, link);
-      const declared = check.manifest?.kind;
+      const { token } = ctx.github;
+      const found = await ownInstall(
+        ctx.db,
+        ctx.session.user.id,
+        link,
+        await findInstall(link, token, input.patch)
+      );
+      let problem: string | null = null;
+      let inspected: Awaited<ReturnType<typeof inspectSource>> | null = null;
+      // Until its patch is chosen, there is nothing more to check.
+      if (!found || found.install) {
+        try {
+          inspected = await inspectSource(ctx.db, token, link, found?.install);
+        } catch (error) {
+          // What swapUI found is a start: its author can still choose other files.
+          if (!(found && isBadRequest(error))) {
+            throw error;
+          }
+          problem = error.message;
+        }
+      }
+      const manifest = inspected ? inspected.check.manifest : found?.manifest;
       return {
-        title: check.manifest?.title ?? "",
-        description: check.manifest?.description ?? "",
-        slug: check.manifest?.slug ?? "",
-        kind: declared ? kindOfManifest[declared] : null,
-        replaces: check.manifest?.replaces ?? [],
+        title: manifest?.title ?? "",
+        description: manifest?.description ?? "",
+        slug: manifest?.slug ?? "",
+        kind: manifest?.kind ? kindOfManifest[manifest.kind] : null,
+        replaces: manifest?.replaces ?? [],
+        choices: found
+          ? {
+              install: found.install,
+              patches: found.patches,
+              folders: found.folders,
+              leftOut: found.leftOut,
+              problem,
+            }
+          : null,
       };
     }),
 
   create: protectedProcedure
-    .input(submitInput)
+    // Null, or absent from a page opened before the form asked for it.
+    .input(submitInput.extend({ install: installFiles.nullish() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       linkFrom(input.url);
       await assertUnderCeiling(ctx.db, userId);
       await assertSlugFree(ctx.db, input.slug);
       await assertLinkCheckAllowed(ctx.linkCheckLimiter, userId);
-      const created = await createSubmission(
-        ctx.db,
-        ctx.github.token,
-        userId,
-        input
-      );
+      const created = await createSubmission(ctx.db, ctx.github.token, userId, {
+        ...input,
+        install: input.install ?? null,
+      });
       await startCaptures(ctx.db, ctx.github);
       return created;
     }),

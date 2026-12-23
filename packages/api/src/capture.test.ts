@@ -275,6 +275,7 @@ test("someone with the ceiling of submissions in review is refused before GitHub
       slug: "next-frontend",
       kind: null,
       replaces: [],
+      install: null,
     })
   ).rejects.toThrow(/waiting or in progress/u);
   expect(fetch).not.toHaveBeenCalled();
