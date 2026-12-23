@@ -73,9 +73,10 @@ export const releaseSummary = (
 export const feedKinds = ["theme", "layout", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
 
-// Popular comes first and is the default, so it stays out of the URL.
-export const feedSorts = ["popular", "newest"] as const;
+export const feedSorts = ["newest", "popular"] as const;
 export type FeedSort = (typeof feedSorts)[number];
+// The first one, so it stays out of the URL.
+export const [DEFAULT_SORT] = feedSorts;
 
 export const feedSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -142,9 +143,9 @@ export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
 // Popular counts installs over the last 30 days. The list arrives newest first, and a
 // stable sort keeps that order between equal counts.
 export const sortFrontends = (items: Frontend[], sort: FeedSort | undefined) =>
-  sort === "newest"
-    ? items
-    : items.toSorted((a, b) => b.recentInstalls - a.recentInstalls);
+  sort === "popular"
+    ? items.toSorted((a, b) => b.recentInstalls - a.recentInstalls)
+    : items;
 
 // Every area a component can live in, shown even before anything is listed there.
 export const componentAreas = frontendAreas.filter((area) => area !== "reskin");
