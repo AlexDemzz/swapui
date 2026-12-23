@@ -9,6 +9,7 @@
 // Swapui's runner skips this and passes the plan its server validated (readPlan).
 import { readFileSync } from "node:fs";
 
+import { isFolderCopy } from "../../cli/src/assemble.ts";
 import { T3CODE_REPO } from "./config.mjs";
 import { run } from "./processes.mjs";
 
@@ -235,7 +236,11 @@ const parsePlan = (plan) => {
     plan.urls.length > 0 &&
     plan.urls.every((url) => typeof url === "string" && RAW_URL.test(url))
   ) {
-    return { kind: "patches", urls: plan.urls };
+    const copies = plan.copies ?? [];
+    if (!(Array.isArray(copies) && copies.every(isFolderCopy))) {
+      throw new Error("the capture plan copies a folder it can't");
+    }
+    return { kind: "patches", urls: plan.urls, copies };
   }
   throw new Error(
     "the capture plan is neither a pinned fork nor a list of raw.githubusercontent.com patch URLs"

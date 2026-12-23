@@ -2,7 +2,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import type { Database } from "@swapui/db";
 import { frontendAreas, visibleCoverStates } from "@swapui/db/catalog-values";
-import type { FrontendKind } from "@swapui/db/catalog-values";
+import type { FrontendKind, InstallFiles } from "@swapui/db/catalog-values";
 import {
   frontend,
   frontendConflict,
@@ -116,6 +116,10 @@ const catalogColumns = {
   checkedAt: sql<
     string | null
   >`json_extract(${frontend.sourceCheck}, '$.checkedAt')`,
+  // The places its files come from, when it's assembled from several.
+  install: sql`json_extract(${frontend.sourceCheck}, '$.install')`.mapWith(
+    (value): InstallFiles | null => JSON.parse(String(value))
+  ),
 };
 
 // Only the pairs checked on the release the last compat run targeted.

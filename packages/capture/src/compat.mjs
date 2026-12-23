@@ -9,12 +9,17 @@
 // conflicts: [{ a, b }] }, the body POST /api/compat takes. broken lists the listings that don't
 // apply on their own, unreachable the ones whose patches or fork base couldn't be downloaded, even
 // on a second try; neither is paired.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import {
+  addFolder,
+  applyPatch,
+  fetchFolder,
+  patchesFor,
+} from "../../cli/src/assemble.ts";
 import {
   newerTag,
   newestReleaseTag,
@@ -23,19 +28,14 @@ import {
   versionOf,
   workDir,
 } from "./config.mjs";
-import { run, runChecked } from "./processes.mjs";
 import { ensureClone, fetchBase, fetchTag, forkPatch } from "./t3code.mjs";
 
 const DIFF_HEADER = /^diff --git a\/(?<file>\S+) b\//gmu;
 
-// What packages/cli/src/index.ts applies, and how.
-const INCLUDES = [
-  "--include=apps/web/*",
-  "--include=packages/*",
-  "--include=pnpm-lock.yaml",
-];
 const FORK_DIFF =
   /^https:\/\/github\.com\/pingdotgg\/t3code\/compare\/(?<base>[0-9a-f]{40})\.\.\.(?<owner>[\w.-]+):(?<repo>[\w.-]+):(?<commit>[0-9a-f]{40})\.diff$/u;
+const RAW_PATCH =
+  /^https:\/\/raw\.githubusercontent\.com\/(?<repo>[^/]+\/[^/]+)\/(?<commit>[0-9a-f]{40})\//u;
 const OMITTED_BINARY = /^Binary files .+ differ$/mu;
 const THEME = "whole-ui";
 // The CLI applies the theme first, then the layout, then components in the order they're asked
@@ -104,34 +104,38 @@ const patchText = async (url, checkout) => {
   }
 };
 
+// The folders the listing copies into T3 Code, from the commit its patches are pinned to.
+const copiesOf = ({ install, patchUrls }) => {
+  const pinned = RAW_PATCH.exec(patchUrls[0])?.groups;
+  return (install?.copy ?? []).map((copy) => ({ ...pinned, ...copy }));
+};
+
 // Null when a patch can't be downloaded: the listing isn't checked this run.
-const download = async (item, checkout, dir) => {
+const download = async (item, checkout) => {
   const texts = await Promise.all(
     item.patchUrls.map((url) => patchText(url, checkout))
   );
-  if (texts.includes(null)) {
-    return null;
-  }
-  return texts.map((text, index) => {
-    const file = path.join(dir, `${item.slug}-${index}.patch`);
-    writeFileSync(file, text);
-    return { url: item.patchUrls[index], file };
-  });
+  return texts.includes(null)
+    ? null
+    : new Map(item.patchUrls.map((url, index) => [url, texts[index]]));
 };
 
-const filesOf = (patches) =>
-  new Set(
-    patches.flatMap(({ file }) =>
-      [...readFileSync(file, "utf-8").matchAll(DIFF_HEADER)].map(
-        (match) => match.groups.file
-      )
-    )
-  );
+// Everything the listing writes: its patches' files, and the ones it copies in.
+const filesOf = (item, texts) =>
+  new Set([
+    ...[...texts.values()].flatMap((text) =>
+      [...text.matchAll(DIFF_HEADER)].map((match) => match.groups.file)
+    ),
+    ...(item.install ? (item.changedFiles ?? []) : []),
+    // Two listings can't both copy to one place, whatever their files are called.
+    ...copiesOf(item).map(({ to }) => to),
+  ]);
 
 const shareAFile = (a, b) => [...a].some((file) => b.has(file));
 
 // The CLI fetches a fork's base before its three-way merge. Here every base is fetched up front,
-// with one more try: a listing whose base still can't be fetched isn't checked this run.
+// with one more try, and so are the commits listings copy folders from: a listing whose base or
+// folders still can't be fetched isn't checked this run.
 const unfetchable = (checkout, items) => {
   const fetched = new Map();
   const attempt = (base) => {
@@ -149,10 +153,15 @@ const unfetchable = (checkout, items) => {
     return fetched.get(base);
   };
   const slugs = items
-    .filter((item) =>
-      item.patchUrls
-        .map((url) => forkOf(url)?.base)
-        .some((base) => base && !fetches(base))
+    .filter(
+      (item) =>
+        item.patchUrls
+          .map((url) => forkOf(url)?.base)
+          .some((base) => base && !fetches(base)) ||
+        copiesOf(item).some(
+          (copy) =>
+            !(fetchFolder(checkout, copy).ok || fetchFolder(checkout, copy).ok)
+        )
     )
     .map((item) => item.slug);
   // Not one base fetched: GitHub is out of reach, and a report would clear every fork's conflicts.
@@ -172,32 +181,23 @@ const targetOf = (release) => {
   };
 };
 
-const gitApply = (checkout, env, file, extra) =>
-  run(
-    "git",
-    ["apply", "--whitespace=nowarn", "--cached", ...extra, ...INCLUDES, file],
-    { cwd: checkout, env }
-  ).status === 0;
-
-// Like the CLI: as is, else a three-way merge.
-const applyPatch = (checkout, env, { file }) =>
-  gitApply(checkout, env, file, []) ||
-  gitApply(checkout, env, file, ["--3way"]);
-
-// A throwaway index on the tag: the checkout's files and index are never touched.
-// --cached stands in for the CLI's --index, whose work tree matches its index.
-const applies = (checkout, tag, patchLists) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "swapui-compat-"));
-  const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
-  try {
-    runChecked("git", ["read-tree", `refs/tags/${tag}`], {
-      cwd: checkout,
-      env,
-    });
-    return patchLists.flat().every((patch) => applyPatch(checkout, env, patch));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+// The tree with the listing on it, as the CLI puts it there, or null when it doesn't apply.
+const withListing = (checkout, tag, tree, { item, texts }) => {
+  const steps = [
+    ...copiesOf(item).map((copy) => (from) => addFolder(checkout, from, copy)),
+    ...patchesFor(versionOf(tag), item.patchUrls).map(
+      (url) => (from) => applyPatch(checkout, from, texts.get(url))
+    ),
+  ];
+  let current = tree;
+  for (const step of steps) {
+    const assembled = step(current);
+    if (!assembled.ok) {
+      return null;
+    }
+    current = assembled.tree;
   }
+  return current;
 };
 
 // Two themes never install together: the newer one takes the other's place.
@@ -222,88 +222,87 @@ const main = async () => {
   const origin = positionals[0] ?? "http://localhost:3001";
   const release = newestReleaseTag();
   const checkout = ensureClone(workDir(values.work), release);
-  const patchDir = mkdtempSync(path.join(tmpdir(), "swapui-compat-patches-"));
-  try {
-    const checkedAt = new Date().toISOString();
-    const items = await catalog(origin);
-    if (values.only && !items.some((item) => item.slug === values.only)) {
-      throw new Error(`${values.only} isn't in the catalog at ${origin}`);
-    }
-    const tagOf = targetOf(release);
-    for (const tag of new Set(items.map(tagOf))) {
-      fetchTag(checkout, tag);
-    }
-    const downloaded = await Promise.all(
-      items.map(async (item) => [
-        item.slug,
-        await download(item, checkout, patchDir),
-      ])
-    );
-    const patches = new Map(downloaded.filter(([, list]) => list));
-    const files = new Map(
-      [...patches].map(([slug, list]) => [slug, filesOf(list)])
-    );
-    const unreachable = new Set([
-      ...items
-        .filter((item) => !patches.has(item.slug))
-        .map((item) => item.slug),
-      ...unfetchable(
-        checkout,
-        items.filter((item) => patches.has(item.slug))
-      ),
-    ]);
-    const broken = new Set(
-      items
-        .filter(
-          (item) =>
-            !unreachable.has(item.slug) &&
-            !applies(checkout, tagOf(item), [patches.get(item.slug)])
-        )
-        .map((item) => item.slug)
-    );
-    const unchecked = (slug) => broken.has(slug) || unreachable.has(slug);
-
-    const conflicts = [];
-    let tested = 0;
-    for (const [a, b] of pairsToTest(items, values.only)) {
-      const testable =
-        !(unchecked(a.slug) || unchecked(b.slug)) &&
-        shareAFile(files.get(a.slug), files.get(b.slug));
-      if (!testable) {
-        continue;
-      }
-      tested += 1;
-      const together = installOrders(a, b).every((order) =>
-        applies(
-          checkout,
-          newerTag(tagOf(a), tagOf(b)),
-          order.map((item) => patches.get(item.slug))
-        )
-      );
-      if (!together) {
-        const [first, second] = [a.slug, b.slug].toSorted();
-        conflicts.push({ a: first, b: second });
-      }
-    }
-
-    const result = {
-      t3Version: versionOf(release),
-      checkedAt,
-      only: values.only ?? null,
-      tested,
-      broken: [...broken],
-      // Left out when empty, so a server from before it was reported still takes the report.
-      ...(unreachable.size > 0 ? { unreachable: [...unreachable] } : {}),
-      conflicts,
-    };
-    const text = `${JSON.stringify(result, null, 2)}\n`;
-    if (values.out) {
-      writeFileSync(path.resolve(values.out), text);
-    }
-    process.stdout.write(text);
-  } finally {
-    rmSync(patchDir, { recursive: true, force: true });
+  const checkedAt = new Date().toISOString();
+  const items = await catalog(origin);
+  if (values.only && !items.some((item) => item.slug === values.only)) {
+    throw new Error(`${values.only} isn't in the catalog at ${origin}`);
   }
+  const tagOf = targetOf(release);
+  for (const tag of new Set(items.map(tagOf))) {
+    fetchTag(checkout, tag);
+  }
+  const downloaded = await Promise.all(
+    items.map(async (item) => [item.slug, await download(item, checkout)])
+  );
+  const patches = new Map(downloaded.filter(([, texts]) => texts));
+  const files = new Map(
+    items
+      .filter((item) => patches.has(item.slug))
+      .map((item) => [item.slug, filesOf(item, patches.get(item.slug))])
+  );
+  const unreachable = new Set([
+    ...items.filter((item) => !patches.has(item.slug)).map((item) => item.slug),
+    ...unfetchable(
+      checkout,
+      items.filter((item) => patches.has(item.slug))
+    ),
+  ]);
+  // Each listing on its own, once per T3 Code it's tested on: every pair starts from one of these.
+  const alone = new Map();
+  const install = (tag, tree, item) =>
+    withListing(checkout, tag, tree, { item, texts: patches.get(item.slug) });
+  const treeWith = (tag, item) => {
+    const key = `${tag} ${item.slug}`;
+    if (!alone.has(key)) {
+      alone.set(key, install(tag, `refs/tags/${tag}`, item));
+    }
+    return alone.get(key);
+  };
+  const broken = new Set(
+    items
+      .filter(
+        (item) => !unreachable.has(item.slug) && !treeWith(tagOf(item), item)
+      )
+      .map((item) => item.slug)
+  );
+  const unchecked = (slug) => broken.has(slug) || unreachable.has(slug);
+
+  const conflicts = [];
+  let tested = 0;
+  for (const [a, b] of pairsToTest(items, values.only)) {
+    const testable =
+      !(unchecked(a.slug) || unchecked(b.slug)) &&
+      shareAFile(files.get(a.slug), files.get(b.slug));
+    if (!testable) {
+      continue;
+    }
+    tested += 1;
+    const tag = newerTag(tagOf(a), tagOf(b));
+    const together = installOrders(a, b).every(([first, second]) => {
+      const tree = treeWith(tag, first);
+      return tree && install(tag, tree, second);
+    });
+    if (!together) {
+      const [first, second] = [a.slug, b.slug].toSorted();
+      conflicts.push({ a: first, b: second });
+    }
+  }
+
+  const result = {
+    t3Version: versionOf(release),
+    checkedAt,
+    only: values.only ?? null,
+    tested,
+    broken: [...broken],
+    // Left out when empty, so a server from before it was reported still takes the report.
+    ...(unreachable.size > 0 ? { unreachable: [...unreachable] } : {}),
+    conflicts,
+  };
+  const text = `${JSON.stringify(result, null, 2)}\n`;
+  if (values.out) {
+    writeFileSync(path.resolve(values.out), text);
+  }
+  process.stdout.write(text);
 };
 
 await main();

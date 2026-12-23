@@ -1,6 +1,6 @@
 {
   "name": "swapui",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Install T3 Code custom frontends from the Swapui catalog.",
   "bin": {
     "swapui": "dist/index.js"

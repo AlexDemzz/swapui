@@ -57,12 +57,21 @@ export const visibleCoverStates = [
 export const submissionSources = ["fork-branch", "patch", "folder"] as const;
 export type SubmissionSource = (typeof submissionSources)[number];
 
+// Which files of the author's repository make the frontend, when its link isn't enough to tell:
+// a patch, or a folder of them, and folders to copy into T3 Code. Paths start at the repository's
+// root on one side and at T3 Code's on the other.
+export interface InstallFiles {
+  patches: string;
+  copy: { from: string; to: string }[];
+}
+
 export interface FrontendManifest {
   title: string;
   description?: string;
   slug?: string;
   kind?: ManifestKind;
   replaces?: ReplaceableArea[];
+  install?: InstallFiles;
 }
 
 export interface SubmissionCheck {
@@ -79,5 +88,7 @@ export interface SubmissionCheck {
   manifest: FrontendManifest | null;
   // The author's demo.js, which only the capture runs. Checks from before demo scripts have none.
   demo?: string | null;
+  // Set when the frontend is assembled from several places of its repository.
+  install?: InstallFiles | null;
   checkedAt: string;
 }

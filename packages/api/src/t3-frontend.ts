@@ -10,6 +10,8 @@ const HUNK_HEADER = /^@@ -\d+(?:,(?<old>\d+))? \+\d+(?:,(?<new>\d+))? @@/u;
 const RENAME_OR_COPY = /^(?:rename|copy) (?:from|to) (?<name>.+)$/u;
 const OCTAL_ESCAPE = /^[0-7]{3}/u;
 const REPEATED_SLASHES = /\/{2,}/gu;
+const TRAILING_SLASHES = /\/+$/u;
+const COPY_TARGETS = [WEB_PREFIX, "packages/"];
 const TRAILING_CR = /\r$/u;
 const encoder = new TextEncoder();
 const C_ESCAPES: Record<string, number> = {
@@ -191,6 +193,36 @@ export const t3FrontendPatch = z
   .transform(patchedFiles)
   .pipe(t3FrontendFiles);
 
+const plainPath = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(TRAILING_SLASHES, ""))
+  .refine(
+    (value) =>
+      value !== "" &&
+      !value.includes("\\") &&
+      value.split("/").every((part) => !["", ".", "..", ".git"].includes(part)),
+    "Write paths from the root of the repository, like src/patches."
+  );
+
+const MAX_COPIES = 5;
+
+export const installFiles = z.object({
+  patches: plainPath,
+  copy: z
+    .array(
+      z.object({
+        from: plainPath,
+        to: plainPath.refine(
+          (value) => COPY_TARGETS.some((target) => value.startsWith(target)),
+          "Copy folders to a place inside apps/web."
+        ),
+      })
+    )
+    .max(MAX_COPIES)
+    .default([]),
+});
+
 export const frontendManifest = z.object({
   title: z.string().trim().min(TITLE_MIN).max(TITLE_MAX),
   description: z.string().trim().max(DESCRIPTION_MAX).optional(),
@@ -209,6 +241,7 @@ export const frontendManifest = z.object({
       })
     )
     .optional(),
+  install: installFiles.optional(),
 });
 
 export const describeIssues = (error: z.ZodError) =>

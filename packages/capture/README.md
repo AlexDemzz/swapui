@@ -14,7 +14,7 @@ node packages/capture/src/cli.mjs --source <github-url> --demo <demo.js> --out <
 `--plan` builds exactly what Swapui validated, without calling the GitHub API. `GET /api/capture/<id>` returns it:
 
 - `{ "kind": "fork", "repo": "<owner>/<repo>", "commit": "<sha>", "base": "<sha>" }`: the fork's diff from `base` (where it left T3 Code's `main`) to `commit`.
-- `{ "kind": "patches", "urls": ["https://raw.githubusercontent.com/…", …] }`: patches at the validated commit, applied in that order.
+- `{ "kind": "patches", "urls": ["https://raw.githubusercontent.com/…", …], "copies": [{ "repo", "commit", "from", "to" }] }`: patches at the validated commit, applied in that order, or only the one for the T3 Code it builds on when they're all named after versions, and the folders to copy in first.
 
 Both also take `demo`, the raw URL of the author's `demo.js` or null, and `slug`, the listing's slug or null.
 
@@ -62,4 +62,4 @@ Builds run under `nice` with 2 workers (`RAYON_NUM_THREADS`, `UV_THREADPOOL_SIZE
 
 ## Compatibility between listings
 
-`node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [--work <dir>] [catalog-origin]` applies every pair of catalog listings that share a file onto the same release and reports the pairs that don't apply together. It applies them like `npx swapui`: the theme first, then the layout, then components, whose order isn't fixed, so two of the same rank are tried both ways; each patch as is, else with a three-way merge from the fork's base. Two themes are never paired, and a listing that doesn't apply on its own is reported in `broken` instead of paired. Each download and fork base fetch gets a second try; a listing whose patches or base still can't be downloaded is reported in `unreachable`, which Swapui treats as not checked. It prints `{ t3Version, checkedAt, only, tested, broken, unreachable, conflicts: [{ a, b }] }` (`unreachable` only when it isn't empty), which `.github/workflows/compat.yml` posts to `/api/compat`.
+`node packages/capture/src/compat.mjs [--only <slug>] [--out <file>] [--work <dir>] [catalog-origin]` applies every pair of catalog listings that share a file onto the same release and reports the pairs that don't apply together. It applies them with the code `npx swapui` uses (`packages/cli/src/assemble.ts`): the theme first, then the layout, then components, whose order isn't fixed, so two of the same rank are tried both ways. Two themes are never paired, and a listing that doesn't apply on its own is reported in `broken` instead of paired. Each download and fork base fetch gets a second try; a listing whose patches or base still can't be downloaded is reported in `unreachable`, which Swapui treats as not checked. It prints `{ t3Version, checkedAt, only, tested, broken, unreachable, conflicts: [{ a, b }] }` (`unreachable` only when it isn't empty), which `.github/workflows/compat.yml` posts to `/api/compat`.

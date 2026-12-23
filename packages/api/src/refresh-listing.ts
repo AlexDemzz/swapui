@@ -82,19 +82,24 @@ const patchesChanged = async (
   if (!from || check.source === "fork-branch") {
     return true;
   }
+  const install = check.install ?? null;
+  const sameInstall =
+    JSON.stringify(install) ===
+    JSON.stringify(listing.sourceCheck?.install ?? null);
   const samePatches =
     JSON.stringify(patchUrlsFor(link.owner, link.repo, check, from)) ===
     JSON.stringify(listing.patchUrls);
   const demo = check.demo ?? null;
   const sameDemo = demo === (listing.sourceCheck?.demo ?? null);
-  if (!(samePatches && sameDemo)) {
+  if (!(sameInstall && samePatches && sameDemo)) {
     return true;
   }
   return await filesChanged(
     token,
     link,
     { from, to: check.commit },
-    demo ? [...check.patches, demo] : check.patches
+    demo ? [...check.patches, demo] : check.patches,
+    install?.copy.map((copy) => copy.from)
   );
 };
 
@@ -105,7 +110,11 @@ const checkNewest = async (
   listing: Listing,
   link: GithubLink
 ): Promise<SubmissionCheck | null> => {
-  const { check, ref, path } = await checkSource(link, token);
+  const { check, ref, path } = await checkSource(
+    link,
+    token,
+    listing.sourceCheck?.install
+  );
   const sameSource =
     sourceKey({ ...link, ref, path, source: check.source }) ===
     listing.sourceKey;

@@ -30,6 +30,15 @@ import {
 } from "./agents.ts";
 import type { Agent } from "./agents.ts";
 import {
+  addFolder,
+  applyPatch,
+  checkOutTree,
+  fetchFolder,
+  isFolderCopy,
+  patchesFor,
+} from "./assemble.ts";
+import type { FolderCopy } from "./assemble.ts";
+import {
   fetchCommit,
   forkDiff,
   forkOf,
@@ -69,7 +78,7 @@ const WEB_PACKAGE = "@t3tools/web";
 const SLUG = /^[a-z0-9][a-z0-9-]*$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const VERSION = /^\d+\.\d+\.\d+[\w.-]*$/u;
-const CATALOG_HEADERS = { "user-agent": "swapui-cli/1" };
+const CATALOG_HEADERS = { "user-agent": "swapui-cli/2" };
 const T3_BUNDLE_ID = "com.t3tools.t3code";
 const PID = /^\s*pid\s*=\s*(?<pid>\d+)\b/mu;
 const BUNDLE_PATH = /^\s*bundle path="(?<path>[^"]+)"/mu;
@@ -90,6 +99,8 @@ interface PlanItem extends Slotted {
   testedOn: string | null;
   brokenOn?: string | null;
   patches: string[];
+  // Folders of the author's repository to add to T3 Code, beside the patches.
+  copies?: FolderCopy[];
 }
 
 class StopError extends Error {
@@ -276,6 +287,10 @@ const isOptionalAreaList = (value: unknown) =>
   value === null ||
   (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 
+// Catalogs from before folder copies don't send `copies`.
+const isOptionalCopyList = (value: unknown) =>
+  value === undefined || (Array.isArray(value) && value.every(isFolderCopy));
+
 // The plan comes over the network, so anything that reaches a path, git or fetch gets checked first.
 const isSafe = (item: unknown): item is PlanItem => {
   if (typeof item !== "object" || item === null) {
@@ -293,6 +308,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     testedOn,
     brokenOn,
     patches,
+    copies,
   } = item as Record<keyof PlanItem, unknown>;
   return (
     typeof slug === "string" &&
@@ -311,7 +327,8 @@ const isSafe = (item: unknown): item is PlanItem => {
     isOptionalRelease(brokenOn) &&
     (commit === null || (typeof commit === "string" && COMMIT.test(commit))) &&
     Array.isArray(patches) &&
-    patches.every(isPatchUrl)
+    patches.every(isPatchUrl) &&
+    isOptionalCopyList(copies)
   );
 };
 
@@ -402,8 +419,11 @@ const describe = (item: PlanItem, version: string) => {
   say(
     item.patches.length === 0
       ? "  Ships as instructions, so an agent follows them"
-      : `  Applies ${item.patches.length} diff(s) to T3 Code`
+      : `  Applies ${patchesFor(version, item.patches).length} diff(s) to T3 Code`
   );
+  for (const { from, to } of item.copies ?? []) {
+    say(`  Copies its ${from} folder to ${to}`);
+  }
 };
 
 const prepareCheckout = (tag: string) => {
@@ -464,37 +484,31 @@ const diffAt = async (checkout: string, url: string) => {
   return diff.stdout;
 };
 
-// Like the capture: a diff that doesn't apply as is gets a three-way merge, from the fork's base
-// when it has one, so a fork that left main after this release still installs.
-const applyDiff = (checkout: string, url: string, text: string) => {
-  const plain = gitApply(checkout, text, ["--index"]);
-  if (plain.ok) {
-    return plain;
-  }
-  const base = forkOf(url)?.base;
-  if (base) {
-    must(
-      fetchCommit(checkout, "origin", base),
-      `Couldn't download T3 Code at ${short(base)}. Check your connection and try again.`
-    );
-  }
-  return gitApply(checkout, text, ["--3way"]);
+const treeOf = (checkout: string, ref: string) => {
+  const found = run("git", ["rev-parse", `${ref}^{tree}`], {
+    cwd: checkout,
+    quiet: true,
+  });
+  must(found, "Couldn't read the T3 Code checkout.");
+  return found.stdout.trim();
 };
 
-// Tries the diff on the bare release tag, in a scratch index that leaves the checkout alone.
-const appliesAlone = (checkout: string, text: string) => {
-  const env = { GIT_INDEX_FILE: path.join(checkout, ".git", "swapui-alone") };
-  try {
-    return (
-      run("git", ["read-tree", "HEAD"], { cwd: checkout, quiet: true, env })
-        .ok &&
-      (gitApply(checkout, text, ["--cached"], env).ok ||
-        gitApply(checkout, text, ["--cached", "--3way"], env).ok)
-    );
-  } finally {
-    rmSync(env.GIT_INDEX_FILE, { force: true });
-  }
-};
+// A merge needs the fork's base when it has one, so a fork that left main after this release
+// still installs.
+const applyDiff = (
+  checkout: string,
+  tree: string,
+  { url, text }: { url: string; text: string }
+) =>
+  applyPatch(checkout, tree, text, () => {
+    const base = forkOf(url)?.base;
+    if (base) {
+      must(
+        fetchCommit(checkout, "origin", base),
+        `Couldn't download T3 Code at ${short(base)}. Check your connection and try again.`
+      );
+    }
+  });
 
 interface Diff {
   item: PlanItem;
@@ -513,6 +527,29 @@ const handOffDiffs = (checkout: string, diffs: Diff[]) => {
   return diffs.map(({ file }) => file);
 };
 
+// Before any diff: the folders only add files, so an agent that takes over finds them in place.
+const addFolders = (plan: PlanItem[], checkout: string, tree: string) => {
+  let assembled = tree;
+  for (const item of plan) {
+    for (const copy of item.copies ?? []) {
+      say(`Copying ${copy.from} for ${item.title}…`);
+      must(
+        fetchFolder(checkout, copy),
+        `Couldn't download ${copy.from} from GitHub. Check your connection and try again.`
+      );
+      const added = addFolder(checkout, assembled, copy);
+      if (!added.ok) {
+        throw new StopError(`Couldn't add ${item.title}: ${added.output}`);
+      }
+      assembled = added.tree;
+    }
+  }
+  return assembled;
+};
+
+const checkOut = (checkout: string, tree: string) =>
+  must(checkOutTree(checkout, tree), "Couldn't write the frontend's files.");
+
 // Applies every diff it can; stops at the first one that doesn't apply, or after the diffs when
 // a frontend ships as instructions, with the diffs left for the agent.
 const applyPatches = async (
@@ -523,7 +560,7 @@ const applyPatches = async (
   const downloads = await Promise.all(
     plan.map((item) =>
       Promise.all(
-        item.patches.map(async (url) => ({
+        patchesFor(version, item.patches).map(async (url) => ({
           item,
           url,
           text: await diffAt(checkout, url),
@@ -532,27 +569,35 @@ const applyPatches = async (
     )
   );
   const diffs = downloads.flat();
+  const stock = treeOf(checkout, "HEAD");
+  let tree = addFolders(plan, checkout, stock);
   const applied: { title: string; paths: string[] }[] = [];
-  for (const [index, { item, url, text }] of diffs.entries()) {
+  for (const [index, diff] of diffs.entries()) {
+    const { item, text } = diff;
     say(`Applying ${item.title}…`);
-    const result = applyDiff(checkout, url, text);
+    const result = applyDiff(checkout, tree, diff);
     if (!result.ok) {
       const paths = diffPaths(text);
       const reason = applyFailureReason({
         item,
         version,
         failedPaths: paths.filter((file) => result.output.includes(file)),
-        appliesAlone: applied.length > 0 && appliesAlone(checkout, text),
+        appliesAlone: applied.length > 0 && applyDiff(checkout, stock, diff).ok,
         applied,
       });
-      const left = diffs.slice(index).map((diff, at) => ({
-        ...diff,
-        file: `${at + 1}-${diff.item.slug}.diff`,
+      checkOut(checkout, tree);
+      // Leaves its conflict markers for the agent.
+      gitApply(checkout, text, ["--3way"]);
+      const left = diffs.slice(index).map((entry, at) => ({
+        ...entry,
+        file: `${at + 1}-${entry.item.slug}.diff`,
       }));
       throw new UnfinishedError(reason, handOffDiffs(checkout, left));
     }
+    ({ tree } = result);
     applied.push({ title: item.title, paths: diffPaths(text) });
   }
+  checkOut(checkout, tree);
   const instructions = plan.filter((item) => item.patches.length === 0);
   if (instructions.length > 0) {
     throw new UnfinishedError(
