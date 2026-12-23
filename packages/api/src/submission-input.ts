@@ -2,12 +2,17 @@ import type { SubmissionSource } from "@swapui/db/catalog-values";
 import { z } from "zod";
 
 import { submissionFields } from "./listing-input";
+import { installFiles } from "./t3-frontend";
 
 export const ALREADY_LISTED = "This frontend is already on swapui.";
 export const SLUG_TAKEN =
   "Another frontend uses this slug already. Pick another one.";
 export const LINK_A_BRANCH =
   "Link a branch, or a file or folder on a branch, so the listing follows T3 Code releases.";
+
+// The submit form offers a prompt that makes the patch beside this one.
+export const NO_PATCH =
+  "Add a .patch file with all your changes to T3 Code and push it to GitHub, then check again. Your coding agent can make it.";
 
 const GITHUB_LINK =
   /^https:\/\/github\.com\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?(?:\/(?<view>tree|blob)\/(?<rest>[^?#]+?))?\/?(?:[?#].*)?$/u;
@@ -126,6 +131,14 @@ export const githubLink = z
   });
 
 export const linkInput = z.object({ url: githubLink });
-export const submitInput = submissionFields.extend(linkInput.shape);
+// patch is the one the author chose, when the repository has several.
+export const inspectInput = linkInput.extend({
+  patch: z.string().min(1).optional(),
+});
+export const submitInput = submissionFields.extend({
+  ...linkInput.shape,
+  // Only for a repository whose link doesn't say which files make the frontend.
+  install: installFiles.nullable(),
+});
 
 export type SubmitInput = z.infer<typeof submitInput>;

@@ -65,6 +65,7 @@ const submit = (url: string, slug: string) =>
     slug,
     kind: null,
     replaces: [],
+    install: null,
   });
 
 beforeEach(async () => {

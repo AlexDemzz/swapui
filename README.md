@@ -44,7 +44,9 @@ Some repositories keep their patches in another folder, or new files in a folder
 - `copy`, optional: up to 5 folders of plain files and where each goes, under `apps/web` or `packages`, where nothing is yet. A push that changes one updates the listing like a change to its patches.
 - Paths start at the root of the repository.
 
-Swapui stores what a listing is assembled from in its `source_check`, so a maintainer can seed one for a repository that has no `frontend.json`. The author's always wins.
+Without `install`, `/submit` works it out: it finds the repository's patches, and reads their added imports to tell which folders they need and where. The repository's owner, logged in with GitHub, checks the result and can change it; an organization's repository says it in `frontend.json`. Swapui stores it in the listing's `source_check`, so a maintainer can also seed one. The author's `frontend.json` always wins, also after the listing is up.
+
+When a push can't install, such as a copied folder that was renamed, the listing keeps its last commit and its author reads why at `/submissions`.
 
 Patches all named after a T3 Code version, such as `0.1.17.patch` and `0.1.18-nightly.20261223.6652.patch`, are the same frontend for each version: an install takes the newest one that isn't newer than the T3 Code it builds, or else the oldest. Swapui keeps the 3 newest releases and the 2 newest nightlies.
 

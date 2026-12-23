@@ -202,10 +202,10 @@ const plainPath = z
       value !== "" &&
       !value.includes("\\") &&
       value.split("/").every((part) => !["", ".", "..", ".git"].includes(part)),
-    "Write paths from the root of the repository, like src/patches."
+    "Enter a path from the root, like src/patches."
   );
 
-const MAX_COPIES = 5;
+export const MAX_COPIES = 5;
 
 export const installFiles = z.object({
   patches: plainPath,
@@ -215,12 +215,11 @@ export const installFiles = z.object({
         from: plainPath,
         to: plainPath.refine(
           (value) => COPY_TARGETS.some((target) => value.startsWith(target)),
-          "Copy folders to a place inside apps/web."
+          "Enter a folder inside apps/web."
         ),
       })
     )
-    .max(MAX_COPIES)
-    .default([]),
+    .max(MAX_COPIES),
 });
 
 export const frontendManifest = z.object({
@@ -241,7 +240,9 @@ export const frontendManifest = z.object({
       })
     )
     .optional(),
-  install: installFiles.optional(),
+  install: installFiles
+    .extend({ copy: installFiles.shape.copy.default([]) })
+    .optional(),
 });
 
 export const describeIssues = (error: z.ZodError) =>

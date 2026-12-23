@@ -5,12 +5,21 @@ import type {
   SubmissionSource,
 } from "@swapui/db/catalog-values";
 import { TRPCError } from "@trpc/server";
-import semver from "semver";
 import { z } from "zod";
 
+import {
+  folderChoices,
+  foldersToCopy,
+  leftOutOf,
+  likelyPatch,
+  newestVersions,
+  patchChoices,
+} from "./install-files";
+import type { InstallChoices, PatchChoice } from "./install-files";
 import type { GithubLink } from "./submission-input";
 import {
   LINK_A_BRANCH,
+  NO_PATCH,
   encodePath,
   refIsCommitPrefix,
 } from "./submission-input";
@@ -26,9 +35,6 @@ export const UPSTREAM = "pingdotgg/t3code";
 const WEB_PREFIX = "apps/web/";
 const MAX_REF_SEGMENTS = 4;
 const MAX_PATCHES = 5;
-const MAX_RELEASE_PATCHES = 3;
-// The names packages/cli/src/assemble.ts reads as a version, so 0.1.17-01-base isn't one here either.
-const T3_VERSION = /^v?\d+\.\d+\.\d+(?:-nightly\.\d+\.\d+)?$/iu;
 // GitHub resolves these like branches, but anyone can open a pull request: they aren't the owner's.
 // Nor are revisions such as pull/5/head~0: git allows none of ~ ^ : in the name of a branch or a tag.
 const FOREIGN_REF = /^(?:refs|pull)\/|[~^:]/iu;
@@ -43,7 +49,7 @@ const NOT_A_FRONTEND =
   "This link doesn't hold a T3 Code frontend. Link a branch of your fork of pingdotgg/t3code, a .patch or .diff file, or a folder that contains one. Mods that ship their own installer or background service aren't supported yet.";
 
 const repoSchema = z.object({
-  owner: z.object({ id: z.number() }),
+  owner: z.object({ id: z.number(), type: z.string().optional() }),
   default_branch: z.string(),
   description: z.string().nullable(),
   private: z.boolean(),
@@ -269,33 +275,6 @@ const patchesIn = (entries: z.infer<typeof contentsSchema>) =>
     .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
     .map((entry) => entry.path);
 
-const versionOf = (patch: string) => {
-  const name = (patch.split("/").at(-1) ?? "").replace(PATCH_FILE, "");
-  return T3_VERSION.test(name) ? semver.valid(name) : null;
-};
-
-const isRelease = ({ version }: { version: string | null }) =>
-  semver.prerelease(version ?? "") === null;
-
-// Patches all named after a T3 Code version, like 0.1.17.patch, are the same frontend for each of
-// them, and an install applies one. The newest are kept, releases apart from nightlies: a week of
-// nightlies must not push out the patch most people need.
-const newestVersions = (patches: string[]) => {
-  const named = patches.map((path) => ({ path, version: versionOf(path) }));
-  if (named.some(({ version }) => version === null)) {
-    return patches;
-  }
-  const newest = named.toSorted((a, b) =>
-    semver.rcompare(a.version ?? "", b.version ?? "")
-  );
-  return [
-    ...newest.filter(isRelease).slice(0, MAX_RELEASE_PATCHES),
-    ...newest
-      .filter((patch) => !isRelease(patch))
-      .slice(0, MAX_PATCHES - MAX_RELEASE_PATCHES),
-  ].map(({ path }) => path);
-};
-
 const treeSchema = z.object({
   truncated: z.boolean(),
   tree: z.array(
@@ -303,15 +282,7 @@ const treeSchema = z.object({
   ),
 });
 
-// Where each copied file ends up in T3 Code. Only plain files are copied, never links.
-const copiedFiles = async (
-  { link, token }: Github,
-  commit: string,
-  { copy }: InstallFiles
-) => {
-  if (copy.length === 0) {
-    return [];
-  }
+const listTree = async ({ link, token }: Github, commit: string) => {
   const listed = await api(
     token,
     `/repos/${link.owner}/${link.repo}/git/trees/${commit}?recursive=1`,
@@ -320,10 +291,21 @@ const copiedFiles = async (
   if (!listed || listed.truncated) {
     fail("That repository has too many files for us to check its folders.");
   }
+  return listed.tree.filter((entry) => entry.type !== "tree");
+};
+
+// Where each copied file ends up in T3 Code. Only plain files are copied, never links.
+const copiedFiles = async (
+  github: Github,
+  commit: string,
+  { copy }: InstallFiles
+) => {
+  if (copy.length === 0) {
+    return [];
+  }
+  const files = await listTree(github, commit);
   return copy.flatMap(({ from, to }) => {
-    const entries = listed.tree.filter(
-      (entry) => entry.type !== "tree" && entry.path.startsWith(`${from}/`)
-    );
+    const entries = files.filter((entry) => entry.path.startsWith(`${from}/`));
     if (entries.length === 0) {
       fail(`Choose a folder to copy that exists in the repository: ${from}.`);
     }
@@ -583,6 +565,128 @@ export const checkSource = async (
     checkedAt: new Date().toISOString(),
   };
   return { check, ref, path };
+};
+
+// The patches a link's folder installs without being told anything more.
+const linkedPatches = (choices: PatchChoice[], path: string) => {
+  const folders = new Set([path, path ? `${path}/patches` : "patches"]);
+  return choices.filter(({ path: found, kind }) =>
+    folders.has(
+      kind === "patch" ? found.split("/").slice(0, -1).join("/") : found
+    )
+  );
+};
+
+export interface FoundInstall extends InstallChoices {
+  owner: { id: string; isOrganization: boolean };
+  // The link already installs a patch: the folders found beside it may not be needed.
+  linkHasPatch: boolean;
+  manifest: FrontendManifest | null;
+}
+
+const isT3CodeFork = (repo: z.infer<typeof repoSchema>) =>
+  (repo.source ?? repo.parent)?.full_name.toLowerCase() === UPSTREAM;
+
+const manifestIn = (
+  github: Github,
+  { commit, path }: { commit: string; path: string },
+  files: string[]
+) => {
+  const file = path ? `${path}/${MANIFEST_FILE}` : MANIFEST_FILE;
+  return files.includes(file) ? readManifest(github, commit, file) : null;
+};
+
+// The patch to start from, and the folders it needs beside it.
+const likelyInstall = async (
+  github: Github,
+  commit: string,
+  patch: PatchChoice,
+  files: string[]
+): Promise<InstallFiles> => {
+  // Every version imports the same files, so the newest release's patch says them all.
+  const read = newestVersions(patch.patches).slice(
+    0,
+    patch.kind === "versions" ? 1 : MAX_PATCHES
+  );
+  const texts = await Promise.all(
+    read.map((file) => rawFile(github, commit, file))
+  );
+  const found = foldersToCopy(
+    texts.filter((text) => text !== null),
+    files
+  );
+  // A folder T3 Code has itself is what the patch imports from, whatever the repository calls its own.
+  const stock = await Promise.all(
+    found.map(({ to }) =>
+      api(
+        github.token,
+        `/repos/${UPSTREAM}/contents/${encodePath(to)}`,
+        z.unknown()
+      )
+    )
+  );
+  const copy = found.filter((_, index) => stock[index] === null);
+  return { patches: patch.path, copy };
+};
+
+// For a repository whose link doesn't say enough: its patches are somewhere else, or need folders
+// copied beside them. Null when the link, or its frontend.json, already says it all. picked is
+// the patch its author chose among several.
+export const findInstall = async (
+  link: GithubLink,
+  token: string,
+  picked?: string
+): Promise<FoundInstall | null> => {
+  const github = { link, token };
+  const repo = await api(
+    token,
+    `/repos/${link.owner}/${link.repo}`,
+    repoSchema
+  );
+  // A patch, or a fork's branch: checkSource reads those, and says what's wrong with the others.
+  if (!repo || repo.private || link.view === "blob" || isT3CodeFork(repo)) {
+    return null;
+  }
+  const resolved = await resolveRef(github, repo.default_branch);
+  if (!resolved) {
+    return null;
+  }
+  const { commit, path } = resolved;
+  const tree = await listTree(github, commit);
+  const files = tree.map((entry) => entry.path);
+  const manifest = await manifestIn(github, resolved, files);
+  if (manifest?.install) {
+    return null;
+  }
+  const patches = patchChoices(
+    path ? files.filter((file) => file.startsWith(`${path}/`)) : files
+  );
+  if (patches.length === 0) {
+    fail(NO_PATCH);
+  }
+  const linked = linkedPatches(patches, path);
+  const patch =
+    patches.find((choice) => choice.path === picked) ??
+    likelyPatch(linked.length > 0 ? linked : patches);
+  const install = patch
+    ? await likelyInstall(github, commit, patch, files)
+    : null;
+  if (!picked && linked.length > 0 && !install?.copy.length) {
+    return null;
+  }
+  return {
+    install,
+    patches,
+    folders: folderChoices(files),
+    leftOut: install ? leftOutOf(files, install) : [],
+    problem: null,
+    owner: {
+      id: String(repo.owner.id),
+      isOrganization: repo.owner.type === "Organization",
+    },
+    linkHasPatch: linked.length > 0,
+    manifest,
+  };
 };
 
 const releaseSchema = z.object({ tag_name: z.string() });

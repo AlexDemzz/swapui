@@ -146,6 +146,7 @@ const moveTo = async (
       scope: check.outsideWeb.length > 0 ? "web-and-repo" : "web-only",
       sourceCheck: check,
       sourceHead: check.commit,
+      sourceError: null,
       // Whether the new commit works is unknown until it's captured.
       brokenOn: null,
       brokenReason: null,
@@ -215,7 +216,7 @@ export const refreshSource = async (
     }
     await db
       .update(frontend)
-      .set({ sourceHead: head })
+      .set({ sourceHead: head, sourceError: null })
       .where(eq(frontend.slug, listing.slug));
     return listing;
   } catch (error) {
@@ -225,7 +226,7 @@ export const refreshSource = async (
     if (error instanceof TRPCError && error.code === "BAD_REQUEST") {
       await db
         .update(frontend)
-        .set({ sourceHead: head })
+        .set({ sourceHead: head, sourceError: error.message })
         .where(eq(frontend.slug, listing.slug));
     }
     return listing;

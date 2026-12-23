@@ -227,6 +227,11 @@ const ListingRow = ({ item, state }: { item: Listing; state: State }) => {
           </span>
           {releaseToShow ? <ReleaseBadge status={releaseToShow} /> : null}
         </RowMeta>
+        {item.sourceError ? (
+          <ItemDescription>
+            Your last push isn&apos;t installed yet. {item.sourceError}
+          </ItemDescription>
+        ) : null}
         {item.release?.state === "broken" && item.brokenReason ? (
           <ItemDescription>{item.brokenReason}</ItemDescription>
         ) : null}

@@ -1,0 +1,1 @@
+ALTER TABLE `frontend` ADD `source_error` text;

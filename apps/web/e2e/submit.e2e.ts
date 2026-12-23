@@ -6,7 +6,7 @@ import { test } from "./support/fixtures";
 
 const NOT_GITHUB =
   "Only GitHub links work: a repository, a branch, a folder or a .patch file.";
-const NOT_A_FRONTEND = /^This link doesn't hold a T3 Code frontend\./u;
+const NO_PATCH = /^Add a \.patch file with all your changes to T3 Code/u;
 
 test("a signed-out visitor is asked to sign in before submitting", async ({
   app,
@@ -53,12 +53,64 @@ test("submit refuses a GitHub repository that isn't a T3 Code frontend", async (
 
   await screen.getByRole("button", "Check link").tap();
   // The server checks the repository on GitHub before it accepts anything.
-  await expect(screen.getByText(NOT_A_FRONTEND)).toBeVisible({
+  await expect(screen.getByText(NO_PATCH)).toBeVisible({
     timeout: 30_000,
   });
   await expect(link).toHaveAttribute("aria-invalid", "true");
   await expect(browser).toHaveURL("/submit");
   await expect(screen.getByRole("button", "Check link")).toBeEnabled();
+  expect(submissionCount(githubUser.id)).toBe(0);
+});
+
+// HiteshRohira/t3-frontends keeps one frontend per folder: its root alone doesn't say which.
+const SEVERAL_FRONTENDS = "https://github.com/HiteshRohira/t3-frontends";
+
+test("the owner of a repository with several patches chooses what gets installed", async ({
+  app,
+  screen,
+  catalogOwner,
+}) => {
+  await app.open("/submit");
+  await screen.getByLabel("GitHub link").fill(SEVERAL_FRONTENDS);
+  await screen.getByRole("button", "Check link").tap();
+
+  const quiet = screen.getByRole("radio", "frontends/quiet/quiet.patch");
+  await expect(quiet).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByLabel("Title")).toBeHidden();
+  await screen.getByRole("button", "Continue").tap();
+  await expect(screen.getByText("Choose a patch.")).toBeVisible();
+
+  await quiet.tap();
+  await screen.getByRole("button", "Continue").tap();
+  await expect(screen.getByLabel("Title")).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByText("frontends/quiet/quiet.patch")).toBeVisible();
+
+  await screen.getByRole("button", "Change what gets installed").tap();
+  await expect(quiet).toBeChecked();
+  await screen.getByRole("button", "Cancel").tap();
+  await expect(screen.getByLabel("Title")).toBeVisible();
+  expect(submissionCount(catalogOwner.id)).toBe(0);
+});
+
+test("anyone else is sent to log in with the repository's GitHub account", async ({
+  app,
+  screen,
+  githubUser,
+}) => {
+  await app.open("/submit");
+  await screen.getByLabel("GitHub link").fill(SEVERAL_FRONTENDS);
+  await screen.getByRole("button", "Check link").tap();
+  await expect(
+    screen.getByText(
+      "Log in with the GitHub account that owns HiteshRohira/t3-frontends."
+    )
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByRole("button", "Log in with GitHub")).toBeVisible();
+  // Another link gets its own check.
+  await screen
+    .getByLabel("GitHub link")
+    .fill("https://github.com/AlexDemzz/t3code/tree/nord");
+  await expect(screen.getByRole("button", "Check link")).toBeVisible();
   expect(submissionCount(githubUser.id)).toBe(0);
 });
 

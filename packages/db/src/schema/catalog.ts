@@ -53,6 +53,8 @@ export const frontend = sqliteTable(
     sourceCheckedAt: integer("source_checked_at", { mode: "timestamp_ms" }),
     // The source's head commit at that check: a check only runs again once it changes.
     sourceHead: text("source_head"),
+    // Why the source's head can't install, shown to its author; the listing keeps its commit.
+    sourceError: text("source_error"),
     // The submission check of commitSha, which a recapture builds from.
     sourceCheck: text("source_check", {
       mode: "json",
