@@ -1,4 +1,5 @@
 const { atelier, harbor, lumen } = globalThis.swapuiDemo.projects;
+globalThis.swapuiDemo.focus = "[data-sidebar-profile-bar]";
 
 localStorage.setItem(
   "t3code:sidebar-profiles:v1",

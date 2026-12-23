@@ -63,6 +63,7 @@ localStorage.setItem(
 - It's a classic script that runs in the page before the frontend loads, on every page load of the capture. Storage is cleared before each scene, so write everything the feature reads.
 - `globalThis.swapuiDemo.projects` holds each demo project's `key`, the one T3 Code's sidebar gives it.
 - A feature that reads a service gets its data from the script too: replace `fetch` there, or have the frontend load sample data when `globalThis.swapuiDemo` exists. Only the capture sets it.
+- `globalThis.swapuiDemo.focus`, optional: a CSS selector of the element the cover frames, such as `"[data-my-groups]"`. It counts in the scenes where the frontend changed something there.
 - It only runs in the capture and never installs. When it throws, the capture goes on without the rest of it.
 - Pushing a change to it captures the listing again, like any change to the frontend.
 

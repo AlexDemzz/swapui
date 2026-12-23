@@ -28,6 +28,7 @@ import {
   changeBox,
   crop,
   dominantColor,
+  focusIn,
   frameCover,
   movedPopovers,
 } from "./crop.mjs";
@@ -96,7 +97,7 @@ const readPng = (file) => PNG.sync.read(readFileSync(file));
 const readLayout = (dir, scene) =>
   JSON.parse(readFileSync(path.join(dir, `${scene}.json`), "utf-8"));
 
-// Also counts the scenes whose background colour changed: a theme repaints most of them.
+// A scene showing the demo script's focus goes before any other. Also counts the scenes whose background colour changed: a theme repaints most of them.
 const mostChangedScene = (scenes, stockDir, listingDir) => {
   let best = null;
   let recolored = 0;
@@ -113,8 +114,13 @@ const mostChangedScene = (scenes, stockDir, listingDir) => {
     if (dominantColor(before) !== dominantColor(after)) {
       recolored += 1;
     }
-    if (change.box && (!best || change.share > best.share)) {
-      best = { scene, after, ...change };
+    const focused = Boolean(
+      focusIn({ after, ...change }, readLayout(listingDir, scene))
+    );
+    const better =
+      !best || (focused === best.focused ? change.share > best.share : focused);
+    if (change.box && better) {
+      best = { scene, after, focused, ...change };
     }
   }
   return { best, recolored: recolored * 2 > scenes.length };
