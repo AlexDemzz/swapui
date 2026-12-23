@@ -139,7 +139,13 @@ test("copies a folder of plain files, and only where nothing is yet", () => {
   assert.ok(!addFolder(repo, added.tree, copy).ok);
   assert.ok(!addFolder(repo, base, { ...copy, from: "src/missing" }).ok);
   // T3 Code's own files stay, whether the place is a file, a folder or below a file.
-  for (const to of [APP, "apps/web/src", `${APP}/bots`]) {
+  for (const to of [
+    APP,
+    "apps/web/src",
+    `${APP}/bots`,
+    "apps/web/SRC/bots",
+    "apps/web/src/App.ts",
+  ]) {
     assert.ok(!addFolder(repo, base, { ...copy, to }).ok, to);
   }
 

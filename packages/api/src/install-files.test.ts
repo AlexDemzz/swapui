@@ -162,10 +162,14 @@ test("a series named after one version keeps its order, whole", async () => {
 });
 
 test("a pull request's branch isn't one of the repository's", async () => {
-  const pull = parseGithubLink(`${REPO}/tree/refs/pull/5/head`);
-  await expect(
-    pull && checkSource(pull, "test-token", INSTALL)
-  ).rejects.toThrow("wasn't found");
+  for (const ref of ["refs/pull/5/head", "pull/5/head", "pull/5/head~0"]) {
+    const pull = parseGithubLink(`${REPO}/tree/${ref}`);
+    // oxlint-disable-next-line no-await-in-loop -- one answer at a time reads better in a failure
+    await expect(
+      pull && checkSource(pull, "test-token", INSTALL),
+      ref
+    ).rejects.toThrow("wasn't found");
+  }
 });
 
 test("a folder that is gone, holds a link, or goes to the server is refused", async () => {

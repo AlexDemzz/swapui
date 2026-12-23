@@ -329,18 +329,26 @@ export const fetchFolder = (checkout: string, { repo, commit }: FolderCopy) =>
   fetchCommit(checkout, `https://github.com/${repo}.git`, commit);
 
 // Whether the folder can go there: T3 Code and the frontends before it have nothing at that path,
-// and no file where one of its parent folders would be.
+// and only folders above it. Case is ignored like on macOS, where Components/ is components/.
 const isFree = (checkout: string, tree: string, to: string) => {
-  const typeAt = (place: string) =>
-    git(checkout, ["cat-file", "-t", `${tree}:${place}`]).stdout.trim();
+  const taken = new Map(
+    git(checkout, ["ls-tree", "-r", "-t", "-z", tree])
+      .stdout.split("\0")
+      .filter(Boolean)
+      .map((entry) => {
+        const [info = "", name = ""] = entry.split("\t");
+        const place = info.startsWith("040000 ") ? name : null;
+        return [name.toLowerCase(), place] as const;
+      })
+  );
   const parts = to.split("/");
   return (
-    typeAt(to) === "" &&
-    parts
-      .slice(0, -1)
-      .every((_, index) =>
-        ["", "tree"].includes(typeAt(parts.slice(0, index + 1).join("/")))
-      )
+    !taken.has(to.toLowerCase()) &&
+    parts.slice(0, -1).every((_, index) => {
+      const parent = parts.slice(0, index + 1).join("/");
+      const known = parent.toLowerCase();
+      return !taken.has(known) || taken.get(known) === parent;
+    })
   );
 };
 

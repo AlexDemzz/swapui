@@ -30,7 +30,8 @@ const MAX_RELEASE_PATCHES = 3;
 // The names packages/cli/src/assemble.ts reads as a version, so 0.1.17-01-base isn't one here either.
 const T3_VERSION = /^v?\d+\.\d+\.\d+(?:-nightly\.\d+\.\d+)?$/iu;
 // GitHub resolves these like branches, but anyone can open a pull request: they aren't the owner's.
-const FOREIGN_REF = /^refs\/|^pull\/\d+\/(?:head|merge)$/u;
+// Nor are revisions such as pull/5/head~0: git allows none of ~ ^ : in the name of a branch or a tag.
+const FOREIGN_REF = /^(?:refs|pull)\/|[~^:]/iu;
 const PLAIN_FILE_MODES = new Set(["100644", "100755"]);
 // GitHub's compare lists at most this many files: past it, the rest of the change can't be checked.
 const MAX_COMPARE_FILES = 300;

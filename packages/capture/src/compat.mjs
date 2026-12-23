@@ -127,6 +127,8 @@ const filesOf = (item, texts) =>
       [...text.matchAll(DIFF_HEADER)].map((match) => match.groups.file)
     ),
     ...(item.install ? (item.changedFiles ?? []) : []),
+    // Two listings can't both copy to one place, whatever their files are called.
+    ...copiesOf(item).map(({ to }) => to),
   ]);
 
 const shareAFile = (a, b) => [...a].some((file) => b.has(file));
@@ -181,15 +183,21 @@ const targetOf = (release) => {
 
 // The tree with the listing on it, as the CLI puts it there, or null when it doesn't apply.
 const withListing = (checkout, tag, tree, { item, texts }) => {
-  let assembled = { ok: true, tree };
-  for (const copy of copiesOf(item)) {
-    assembled = assembled.ok && addFolder(checkout, assembled.tree, copy);
+  const steps = [
+    ...copiesOf(item).map((copy) => (from) => addFolder(checkout, from, copy)),
+    ...patchesFor(versionOf(tag), item.patchUrls).map(
+      (url) => (from) => applyPatch(checkout, from, texts.get(url))
+    ),
+  ];
+  let current = tree;
+  for (const step of steps) {
+    const assembled = step(current);
+    if (!assembled.ok) {
+      return null;
+    }
+    current = assembled.tree;
   }
-  for (const url of patchesFor(versionOf(tag), item.patchUrls)) {
-    assembled =
-      assembled.ok && applyPatch(checkout, assembled.tree, texts.get(url));
-  }
-  return assembled.ok ? assembled.tree : null;
+  return current;
 };
 
 // Two themes never install together: the newer one takes the other's place.
