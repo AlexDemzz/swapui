@@ -164,22 +164,52 @@ export const restoreListing = (slug: string) =>
 export const deleteListing = (slug: string) =>
   withDb((db) => db.prepare("delete from frontend where slug = ?").run(slug));
 
+// Conflicts are read for the newest release a compat run reported on. No run has reported on a fresh
+// database, so its newest release counts as checked until the cleanup.
+const checkedRelease = (db: DatabaseSync) => {
+  const releases = db
+    .prepare("select version, compat_at from t3_release")
+    .all() as { version: string; compat_at: number | null }[];
+  const newestFirst = releases.toSorted((a, b) =>
+    b.version.localeCompare(a.version, "en", { numeric: true })
+  );
+  const checked = newestFirst.find((release) => release.compat_at !== null);
+  const version = (checked ?? newestFirst[0])?.version;
+  if (!version) {
+    throw new Error("The local database has no T3 Code release.");
+  }
+  return { version, markedHere: !checked };
+};
+
+const setChecked = (db: DatabaseSync, version: string, at: number | null) =>
+  db
+    .prepare("update t3_release set compat_at = ? where version = ?")
+    .run(at, version);
+
 // Records that two listings' patches don't apply together; returns a cleanup.
 export const recordConflict = (first: string, second: string) => {
   const [a, b] = [first, second].toSorted();
-  withDb((db) =>
-    db
-      .prepare(
-        "insert or replace into frontend_conflict (a, b, t3_version, checked_at) values (?, ?, '1.0.0', ?)"
-      )
-      .run(a, b, Date.now())
-  );
+  const now = Date.now();
+  const { version, markedHere } = withDb((db) => {
+    const release = checkedRelease(db);
+    if (release.markedHere) {
+      setChecked(db, release.version, now);
+    }
+    db.prepare(
+      "insert or replace into frontend_conflict (a, b, t3_version, checked_at) values (?, ?, ?, ?)"
+    ).run(a, b, release.version, now);
+    return release;
+  });
   return () =>
-    withDb((db) =>
-      db
-        .prepare("delete from frontend_conflict where a = ? and b = ?")
-        .run(a, b)
-    );
+    withDb((db) => {
+      db.prepare("delete from frontend_conflict where a = ? and b = ?").run(
+        a,
+        b
+      );
+      if (markedHere) {
+        setChecked(db, version, null);
+      }
+    });
 };
 
 export const listingRemovedAt = (slug: string) =>
