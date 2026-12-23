@@ -14,10 +14,18 @@ import {
 import path from "node:path";
 
 import {
+  addFolder,
+  applyPatch,
+  checkOutTree,
+  fetchFolder,
+  patchesFor,
+} from "../../cli/src/assemble.ts";
+import {
   checkoutDir,
   cleanEnv,
   lowResourceEnv,
   T3CODE_REPO,
+  versionOf,
   WORKERS,
 } from "./config.mjs";
 import { run, runChecked, runOwnedChecked } from "./processes.mjs";
@@ -155,11 +163,11 @@ export const forkPatch = ({ repo, commit, base }, dir) => {
   return git(dir, ["diff-tree", "-p", "-M", "--binary", base, commit]);
 };
 
-const patchesOf = async (dir, source) =>
+const patchesOf = async (dir, tag, source) =>
   source.kind === "fork"
     ? [{ name: source.repo, text: forkPatch(source, dir) }]
     : await Promise.all(
-        source.urls.map(async (url) => ({
+        patchesFor(versionOf(tag), source.urls).map(async (url) => ({
           name: url,
           text: await download(url),
         }))
@@ -194,36 +202,46 @@ const assertFrontendOnly = (dir, file, name) => {
   }
 };
 
-// The same files `npx swapui use` applies, so the preview shows what installs.
-const INSTALLED = [
-  "--include=apps/web/*",
-  "--include=packages/*",
-  "--include=pnpm-lock.yaml",
-];
+const must = (result) => {
+  if (!result.ok) {
+    throw new Error(result.output.trim());
+  }
+};
 
-const applyPatch = (dir, file) =>
-  run("git", ["apply", "--3way", ...INSTALLED, file], { cwd: dir }).status ===
-    0 ||
-  run("git", ["apply", "--whitespace=nowarn", ...INSTALLED, file], {
-    cwd: dir,
-  }).status === 0;
+const addFolders = (dir, tree, copies) => {
+  let assembled = tree;
+  for (const copy of copies) {
+    must(fetchFolder(dir, copy));
+    const added = addFolder(dir, assembled, copy);
+    if (!added.ok) {
+      throw new ListingError(added.output);
+    }
+    assembled = added.tree;
+  }
+  return assembled;
+};
 
 // Applies the listing and builds apps/web into dest; the checkout is back to its tag after.
 export const buildListing = async ({ dir, tag, source, runDir, dest }) => {
   resetCheckout(dir);
   let dependenciesChanged = false;
   try {
-    const patches = await patchesOf(dir, source);
+    const patches = await patchesOf(dir, tag, source);
+    const stock = git(dir, ["rev-parse", "HEAD^{tree}"]).trim();
+    let tree = addFolders(dir, stock, source.copies ?? []);
     for (const [index, patch] of patches.entries()) {
       const file = path.join(runDir, `listing-${index}.patch`);
       writeFileSync(file, patch.text);
       assertFrontendOnly(dir, file, patch.name);
-      if (!applyPatch(dir, file)) {
+      const applied = applyPatch(dir, tree, patch.text);
+      if (!applied.ok) {
         throw new ListingError(
           `patch doesn't apply to T3 Code ${tag}: ${patch.name}`
         );
       }
+      ({ tree } = applied);
     }
+    must(checkOutTree(dir, tree));
     const changed = git(dir, ["status", "--porcelain", "--untracked-files=all"])
       .split("\n")
       .filter(Boolean)

@@ -9,7 +9,7 @@ import type { frontend, submission } from "@swapui/db/schema/catalog";
 import { UPSTREAM } from "./github";
 import { replacesFor } from "./listing-input";
 import { verifiedOn } from "./release-status";
-import { encodePath } from "./submission-input";
+import { encodePath, parseGithubLink } from "./submission-input";
 
 const raw = (repo: string, sha: string, path: string) =>
   `https://raw.githubusercontent.com/${repo}/${sha}/${encodePath(path)}`;
@@ -32,11 +32,24 @@ export const patchUrlsFor = (
     : [];
 };
 
+export interface FolderCopy {
+  repo: string;
+  commit: string;
+  from: string;
+  to: string;
+}
+
+const copiesFor = (
+  repo: string,
+  { install, commit }: Pick<SubmissionCheck, "install" | "commit">
+): FolderCopy[] =>
+  (install?.copy ?? []).map(({ from, to }) => ({ repo, commit, from, to }));
+
 // demo is the author's demo script. Without one, the capture looks for Swapui's own under the
 // slug: packages/capture/demos/<slug>.js.
 export type CapturePlan = { slug: string | null; demo: string | null } & (
   | { kind: "fork"; repo: string; commit: string; base: string }
-  | { kind: "patches"; urls: string[] }
+  | { kind: "patches"; urls: string[]; copies: FolderCopy[] }
 );
 
 // Exactly what the submission check validated, so the capture runner never asks GitHub again.
@@ -56,6 +69,7 @@ export const capturePlan = ({
       ...demoScript,
       kind: "patches",
       urls: patchUrlsFor(owner, repo, check, check.commit),
+      copies: copiesFor(`${owner}/${repo}`, check),
     };
   }
   return check.base
@@ -88,6 +102,8 @@ export interface PlanItem {
   brokenOn: string | null;
   /** Diff URLs to apply onto T3 Code, in order. */
   patches: string[];
+  /** Folders of the author's repository to add to T3 Code. */
+  copies: FolderCopy[];
 }
 
 // Without patches, swapui hands the frontend to the user's agent.
@@ -95,16 +111,23 @@ export interface PlanItem {
 export const planFor = (
   row: FrontendRow,
   conflictsWith: string[] = []
-): PlanItem => ({
-  slug: row.slug,
-  title: row.title,
-  kind: row.kind,
-  area: row.area,
-  replaces: replacesFor(row.kind, row.replaces),
-  conflictsWith,
-  sourceUrl: row.sourceUrl ?? "",
-  testedOn: verifiedOn(row),
-  brokenOn: row.brokenOn,
-  commit: row.commitSha,
-  patches: row.commitSha ? (row.patchUrls ?? []) : [],
-});
+): PlanItem => {
+  const link = parseGithubLink(row.sourceUrl ?? "");
+  const check = row.sourceCheck;
+  const pinned = check && check.commit === row.commitSha ? check : null;
+  return {
+    slug: row.slug,
+    title: row.title,
+    kind: row.kind,
+    area: row.area,
+    replaces: replacesFor(row.kind, row.replaces),
+    conflictsWith,
+    sourceUrl: row.sourceUrl ?? "",
+    testedOn: verifiedOn(row),
+    brokenOn: row.brokenOn,
+    commit: row.commitSha,
+    patches: row.commitSha ? (row.patchUrls ?? []) : [],
+    copies:
+      link && pinned ? copiesFor(`${link.owner}/${link.repo}`, pinned) : [],
+  };
+};

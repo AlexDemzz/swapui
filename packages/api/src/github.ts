@@ -1,9 +1,11 @@
 import type {
   FrontendManifest,
+  InstallFiles,
   SubmissionCheck,
   SubmissionSource,
 } from "@swapui/db/catalog-values";
 import { TRPCError } from "@trpc/server";
+import semver from "semver";
 import { z } from "zod";
 
 import type { GithubLink } from "./submission-input";
@@ -24,6 +26,8 @@ export const UPSTREAM = "pingdotgg/t3code";
 const WEB_PREFIX = "apps/web/";
 const MAX_REF_SEGMENTS = 4;
 const MAX_PATCHES = 5;
+const MAX_RELEASE_PATCHES = 3;
+const PLAIN_FILE_MODES = new Set(["100644", "100755"]);
 // GitHub's compare lists at most this many files: past it, the rest of the change can't be checked.
 const MAX_COMPARE_FILES = 300;
 // GitHub answers 422 instead of 404 when a ref doesn't exist.
@@ -243,27 +247,130 @@ const readManifest = async (
     : fail(`frontend.json: ${describeIssues(parsed.error)}`);
 };
 
-const folderFrontend = async (github: Github, commit: string, path: string) => {
-  const { link, token } = github;
-  const list = async (folder: string) =>
-    (await api(
-      token,
-      `/repos/${link.owner}/${link.repo}/contents/${encodePath(folder)}?ref=${commit}`,
-      contentsSchema
-    )) ?? [];
-  const entries = await list(path);
+const listFolder = async (
+  { link, token }: Github,
+  commit: string,
+  folder: string
+) =>
+  (await api(
+    token,
+    `/repos/${link.owner}/${link.repo}/contents/${encodePath(folder)}?ref=${commit}`,
+    contentsSchema
+  )) ?? [];
+
+const patchesIn = (entries: z.infer<typeof contentsSchema>) =>
+  entries
+    .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
+    .map((entry) => entry.path);
+
+const versionOf = (patch: string) =>
+  semver.valid((patch.split("/").at(-1) ?? "").replace(PATCH_FILE, ""));
+
+const isRelease = ({ version }: { version: string | null }) =>
+  semver.prerelease(version ?? "") === null;
+
+// Patches all named after a T3 Code version, like 0.1.17.patch, are the same frontend for each of
+// them, and an install applies one. The newest are kept, releases apart from nightlies: a week of
+// nightlies must not push out the patch most people need.
+const newestVersions = (patches: string[]) => {
+  const named = patches.map((path) => ({ path, version: versionOf(path) }));
+  if (named.some(({ version }) => version === null)) {
+    return patches;
+  }
+  const newest = named.toSorted((a, b) =>
+    semver.rcompare(a.version ?? "", b.version ?? "")
+  );
+  return [
+    ...newest.filter(isRelease).slice(0, MAX_RELEASE_PATCHES),
+    ...newest
+      .filter((patch) => !isRelease(patch))
+      .slice(0, MAX_PATCHES - MAX_RELEASE_PATCHES),
+  ].map(({ path }) => path);
+};
+
+const treeSchema = z.object({
+  truncated: z.boolean(),
+  tree: z.array(
+    z.object({ path: z.string(), mode: z.string(), type: z.string() })
+  ),
+});
+
+// Where each copied file ends up in T3 Code. Only plain files are copied, never links.
+const copiedFiles = async (
+  { link, token }: Github,
+  commit: string,
+  { copy }: InstallFiles
+) => {
+  if (copy.length === 0) {
+    return [];
+  }
+  const listed = await api(
+    token,
+    `/repos/${link.owner}/${link.repo}/git/trees/${commit}?recursive=1`,
+    treeSchema
+  );
+  if (!listed || listed.truncated) {
+    fail("That repository has too many files for us to check its folders.");
+  }
+  return copy.flatMap(({ from, to }) => {
+    const entries = listed.tree.filter(
+      (entry) => entry.type !== "tree" && entry.path.startsWith(`${from}/`)
+    );
+    if (entries.length === 0) {
+      fail(`Choose a folder to copy that exists in the repository: ${from}.`);
+    }
+    if (!entries.every((entry) => PLAIN_FILE_MODES.has(entry.mode))) {
+      fail(`Keep only plain files in ${from}.`);
+    }
+    return entries.map((entry) => `${to}${entry.path.slice(from.length)}`);
+  });
+};
+
+const patchPaths = async (
+  github: Github,
+  commit: string,
+  path: string,
+  install: InstallFiles | null
+) => {
+  if (install && PATCH_FILE.test(install.patches)) {
+    return [install.patches];
+  }
+  if (install) {
+    const entries = await listFolder(github, commit, install.patches);
+    return patchesIn(entries).toSorted();
+  }
+  const entries = await listFolder(github, commit, path);
   const patchesFolder = entries.find(
     (entry) => entry.type === "dir" && entry.name === "patches"
   );
-  const candidates = [
-    ...entries,
-    ...(patchesFolder ? await list(patchesFolder.path) : []),
-  ];
   // The order every capture and install applies them in.
-  const patches = candidates
-    .filter((entry) => entry.type === "file" && PATCH_FILE.test(entry.name))
-    .map((entry) => entry.path)
-    .toSorted();
+  return [
+    ...patchesIn(entries),
+    ...(patchesFolder
+      ? patchesIn(await listFolder(github, commit, patchesFolder.path))
+      : []),
+  ].toSorted();
+};
+
+// chosen is what swapUI already knows of the frontend's files; the author's frontend.json wins.
+const folderFrontend = async (
+  github: Github,
+  commit: string,
+  path: string,
+  chosen: InstallFiles | null
+) => {
+  const entries = await listFolder(github, commit, path);
+  const fileNamed = (name: string) =>
+    entries.find((entry) => entry.type === "file" && entry.name === name)
+      ?.path ?? null;
+  const manifestPath = fileNamed(MANIFEST_FILE);
+  const manifest = manifestPath
+    ? await readManifest(github, commit, manifestPath)
+    : null;
+  const install = manifest?.install ?? chosen;
+  const patches = newestVersions(
+    await patchPaths(github, commit, path, install)
+  );
   if (patches.length === 0) {
     fail(NOT_A_FRONTEND);
   }
@@ -272,20 +379,12 @@ const folderFrontend = async (github: Github, commit: string, path: string) => {
       `That folder holds ${patches.length} patch files. A frontend can have up to ${MAX_PATCHES}: merge some of them.`
     );
   }
-  const read = await Promise.all(
-    patches.map((patch) => readPatch(github, commit, patch))
-  );
-  const files = new Set(read.flat());
-  const manifestEntry = entries.find(
-    (entry) => entry.type === "file" && entry.name === MANIFEST_FILE
-  );
-  const manifest = manifestEntry
-    ? await readManifest(github, commit, manifestEntry.path)
-    : null;
-  const demo =
-    entries.find((entry) => entry.type === "file" && entry.name === DEMO_FILE)
-      ?.path ?? null;
-  return { patches, files: [...files], manifest, demo };
+  const [read, copied] = await Promise.all([
+    Promise.all(patches.map((patch) => readPatch(github, commit, patch))),
+    install ? copiedFiles(github, commit, install) : [],
+  ]);
+  const files = validateFiles([...new Set([...read.flat(), ...copied])]);
+  return { patches, files, manifest, demo: fileNamed(DEMO_FILE), install };
 };
 
 // The fork's own commits: from where it left T3 Code's main branch to the commit captured.
@@ -320,12 +419,14 @@ interface Found {
   manifest: FrontendManifest | null;
   demo: string | null;
   base: string | null;
+  install: InstallFiles | null;
 }
 
 const findFrontend = async (
   github: Github,
   resolved: { ref: string; commit: string; path: string },
-  isFork: boolean
+  isFork: boolean,
+  chosen: InstallFiles | null
 ): Promise<Found> => {
   const { commit, path } = resolved;
   if (github.link.view === "blob") {
@@ -340,6 +441,7 @@ const findFrontend = async (
       manifest: null,
       demo: null,
       base: null,
+      install: null,
     };
   }
   if (isFork && (path === "" || `${path}/`.startsWith(WEB_PREFIX))) {
@@ -350,6 +452,7 @@ const findFrontend = async (
     return {
       source: "fork-branch",
       patches: [],
+      install: null,
       manifest,
       demo: branch.files.includes(DEMO_FILE) ? DEMO_FILE : null,
       ...branch,
@@ -358,7 +461,7 @@ const findFrontend = async (
   return {
     source: "folder",
     base: null,
-    ...(await folderFrontend(github, commit, path)),
+    ...(await folderFrontend(github, commit, path, chosen)),
   };
 };
 
@@ -385,7 +488,8 @@ export const filesChanged = async (
   token: string,
   repo: { owner: string; repo: string },
   range: { from: string; to: string },
-  paths: string[]
+  paths: string[],
+  folders: string[] = []
 ) => {
   const compare = await api(
     token,
@@ -401,11 +505,14 @@ export const filesChanged = async (
     return true;
   }
   const watched = new Set(paths);
+  const isWatched = (file: string) =>
+    watched.has(file) ||
+    folders.some((folder) => file.startsWith(`${folder}/`));
   return compare.files.some(
     (file) =>
-      watched.has(file.filename) ||
+      isWatched(file.filename) ||
       (file.previous_filename !== undefined &&
-        watched.has(file.previous_filename))
+        isWatched(file.previous_filename))
   );
 };
 
@@ -418,7 +525,11 @@ export const repoDescription = async (
   return found?.description?.trim() || null;
 };
 
-export const checkSource = async (link: GithubLink, token: string) => {
+export const checkSource = async (
+  link: GithubLink,
+  token: string,
+  chosen: InstallFiles | null = null
+) => {
   const github = { link, token };
   const repo = await api(
     token,
@@ -440,7 +551,8 @@ export const checkSource = async (link: GithubLink, token: string) => {
   const found = await findFrontend(
     github,
     resolved,
-    forkOf?.toLowerCase() === UPSTREAM
+    forkOf?.toLowerCase() === UPSTREAM,
+    chosen
   );
   const { ref, commit } = resolved;
   // Any link inside a fork's apps/web builds the same branch.
@@ -459,6 +571,7 @@ export const checkSource = async (link: GithubLink, token: string) => {
     ),
     manifest: found.manifest,
     demo: found.demo,
+    install: found.install,
     checkedAt: new Date().toISOString(),
   };
   return { check, ref, path };

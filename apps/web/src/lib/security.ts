@@ -45,7 +45,7 @@ const commonFolder = (paths: string[]) => {
   return first.slice(0, split === -1 ? undefined : split).join("/");
 };
 
-const rawFolderUrl = (urls: string[], commit: string) => {
+const rawFolderUrl = (urls: string[], commit: string, copied: string[]) => {
   const patches = urls.map((url) => RAW_PATCH.exec(url)?.groups);
   const [first] = patches;
   const pinned = patches.every(
@@ -54,10 +54,13 @@ const rawFolderUrl = (urls: string[], commit: string) => {
   if (!(first && pinned)) {
     return null;
   }
-  if (patches.length === 1) {
+  if (patches.length === 1 && copied.length === 0) {
     return `https://github.com/${first.repo}/blob/${commit}/${first.path}`;
   }
-  const folder = commonFolder(patches.map((patch) => patch?.path ?? ""));
+  const folder = commonFolder([
+    ...patches.map((patch) => patch?.path ?? ""),
+    ...copied.map((from) => `${from}/`),
+  ]);
   return `https://github.com/${first.repo}/tree/${commit}${folder ? `/${folder}` : ""}`;
 };
 
@@ -73,7 +76,11 @@ export const installedCodeUrl = (item: Frontend) => {
       ? fork.compare
       : null;
   }
-  return rawFolderUrl(urls, item.commitSha);
+  return rawFolderUrl(
+    urls,
+    item.commitSha,
+    item.install?.copy.map(({ from }) => from) ?? []
+  );
 };
 
 export const installedFiles = (item: Frontend) =>

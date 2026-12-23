@@ -13,6 +13,8 @@ import { getDb, githubAccess, linkCheckLimiter } from "@/services";
 const SPEC = /^[a-z0-9][a-z0-9-]*(?:\+[a-z0-9][a-z0-9-]*){0,7}$/u;
 // Only keeps casual scripts and browsers out of the counts: any client can send this header.
 const CLI_USER_AGENT = /^swapui-cli\//u;
+// It applies a plan's patches and leaves out the folders it copies: half a frontend.
+const PATCHES_ONLY_CLI = /^swapui-cli\/1$/u;
 const headers = { "cache-control": "no-store" };
 
 const respond = async (
@@ -53,10 +55,19 @@ const caller = () =>
 export const Route = createFileRoute("/api/install/$spec")({
   server: {
     handlers: {
-      GET: ({ params }) =>
-        respond(params.spec, async (slugs) => ({
-          plan: await caller().frontend.installPlan({ slugs }),
-        })),
+      GET: ({ params, request }) =>
+        respond(params.spec, async (slugs) => {
+          const plan = await caller().frontend.installPlan({ slugs });
+          const copying = plan.find((item) => item.copies.length > 0);
+          const agent = request.headers.get("user-agent") ?? "";
+          if (copying && PATCHES_ONLY_CLI.test(agent)) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: `${copying.title} needs a newer swapui. Run npx swapui@latest add ${copying.slug}.`,
+            });
+          }
+          return { plan };
+        }),
       POST: ({ params, request }) => {
         if (!CLI_USER_AGENT.test(request.headers.get("user-agent") ?? "")) {
           return Response.json(

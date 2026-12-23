@@ -51,8 +51,8 @@ export const forkDiff = (checkout: string, { remote, base, commit }: Fork) => {
 };
 
 // --index keeps the index in step with the files, which a later --3way apply needs; --cached
-// applies to the index alone.
-type ApplyMode = "--index" | "--3way" | "--cached";
+// applies to the index alone. git takes the first of these and SCOPE_INCLUDES that matches a file.
+type ApplyMode = "--index" | "--3way" | "--cached" | `--exclude=${string}`;
 
 export const gitApply = (
   checkout: string,
