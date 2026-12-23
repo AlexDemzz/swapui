@@ -21,6 +21,7 @@ import { startCaptures, utcDay } from "./capture";
 import {
   REFRESH_CAPTURES_PER_DAY,
   RELEASE_CAPTURES_PER_DAY,
+  RELEASE_CAPTURES_PER_RUN,
 } from "./capture-limits";
 import { checkSource, filesChanged, headCommit } from "./github";
 import type { GithubAccess } from "./github";
@@ -38,7 +39,7 @@ const MINUTE_MS = 60_000;
 // A listing's source is checked at most this often, by an install or the scheduled refresh.
 const RECHECK_AFTER_MS = 10 * MINUTE_MS;
 // Each scheduled run checks the listings checked longest ago, a few at a time.
-const LISTINGS_PER_RUN = 6;
+const LISTINGS_PER_RUN = 20;
 // A full check costs up to ~15 GitHub calls; a request runs this many, so it stays well under
 // the Worker's subrequest limit. The others wait for the next request.
 const FULL_CHECKS_PER_REQUEST = 2;
@@ -417,14 +418,19 @@ const queueRecapture = async (
   return true;
 };
 
-// Queues one by one, each reservation seeing the previous one, until today's budget runs out.
+// Queues one by one, each reservation seeing the previous one, until today's budget or this run's
+// limit runs out.
 const queueEach = async (
   db: Database,
   listings: Listing[],
-  forRelease: string | null = null
+  forRelease: string | null = null,
+  limit = Infinity
 ) => {
   let queued = 0;
   for (const listing of listings) {
+    if (queued >= limit) {
+      break;
+    }
     try {
       // oxlint-disable-next-line no-await-in-loop -- each reservation must see the previous one
       if (await queueRecapture(db, listing, forRelease)) {
@@ -468,7 +474,7 @@ export const recaptureListing = async (db: Database, slug: string) => {
 
 // Verifies the catalog on a swept release: every listing the sweep found applying, whose commit
 // wasn't built on that release yet, gets a recapture there, most installed first, within the
-// release recaptures' daily budget. The hourly refresh queues what's left on later days.
+// release recaptures' daily budget. The hourly refresh queues what's left.
 export const queueReleaseRecaptures = async (db: Database, release: string) => {
   const rows = await db
     .select()
@@ -478,7 +484,7 @@ export const queueReleaseRecaptures = async (db: Database, release: string) => {
   const due = rows.filter(
     (row) => row.brokenOn !== release && !verifiedSince(row, release)
   );
-  return queueEach(db, due, release);
+  return queueEach(db, due, release, RELEASE_CAPTURES_PER_RUN);
 };
 
 // The scheduled refresh: follows the sources checked longest ago, then queues a recapture for

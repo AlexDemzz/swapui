@@ -14,14 +14,18 @@ export const CAPTURE_STALE_AFTER_MS =
   MINUTE_MS;
 
 export const MAX_RUNNING_CAPTURES = 6;
-// A safety net, not a quota: past it, the queue waits for the next UTC day.
-export const CAPTURE_STARTS_PER_DAY = 200;
+// A safety net, not a quota: past it, the queue waits for the next UTC day. Above the two recapture
+// budgets together, so a T3 Code release never uses up the starts people's submissions need.
+export const CAPTURE_STARTS_PER_DAY = 500;
 // Recaptures of listings whose source moved on, on a budget of their own.
-export const REFRESH_CAPTURES_PER_DAY = 6;
+export const REFRESH_CAPTURES_PER_DAY = 30;
 // Recaptures that verify listings on a new T3 Code release, on a budget of their own so a release
-// never holds back a listing whose source moved. Enough for the whole catalog (22 listings in
-// December 2026) in one UTC day; past it, the rest go the next day.
-export const RELEASE_CAPTURES_PER_DAY = 50;
+// never holds back a listing whose source moved. MAX_RUNNING_RECAPTURES at a time, 300 take about
+// nine hours; past it, the rest go the next day.
+export const RELEASE_CAPTURES_PER_DAY = 300;
+// Each one queued takes a few database calls, and a Worker request has a limit on those: the hourly
+// refresh queues the next ones, well before the runners are done with these.
+export const RELEASE_CAPTURES_PER_RUN = 100;
 // Recaptures of either kind running at once: the other slots stay free for people's submissions.
 export const MAX_RUNNING_RECAPTURES = 4;
 // Against spam only: anyone can queue as many frontends as they like below it.

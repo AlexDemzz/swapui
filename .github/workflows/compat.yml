@@ -21,8 +21,9 @@ jobs:
   # no CAPTURE_TOKEN.
   check:
     runs-on: ubuntu-latest
-    # A single listing takes seconds on a fresh clone; a sweep tests every pair that shares a file.
-    timeout-minutes: ${{ inputs.only != '' && 10 || 30 }}
+    # A single listing takes a minute or two; a sweep tests every pair that shares a file, so its
+    # time grows with the square of the catalog: under 2 minutes for 26 listings.
+    timeout-minutes: ${{ inputs.only != '' && 20 || 120 }}
     concurrency:
       group: ${{ inputs.only != '' && format('compat-{0}', inputs.only) || 'compat-sweep' }}
     steps:
