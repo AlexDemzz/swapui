@@ -158,6 +158,8 @@ const api = async <T extends z.ZodType>(
 // Public files only: the token is for the API and never goes to raw.githubusercontent.com.
 // At a branch root or in a frontend folder, it sets the listing title and description.
 const MANIFEST_FILE = "frontend.json";
+// Beside it, a script the capture runs to give the frontend data to show. It never installs.
+const DEMO_FILE = "demo.js";
 
 const rawFile = async ({ link }: Github, commit: string, path: string) => {
   const response = await request(
@@ -280,7 +282,10 @@ const folderFrontend = async (github: Github, commit: string, path: string) => {
   const manifest = manifestEntry
     ? await readManifest(github, commit, manifestEntry.path)
     : null;
-  return { patches, files: [...files], manifest };
+  const demo =
+    entries.find((entry) => entry.type === "file" && entry.name === DEMO_FILE)
+      ?.path ?? null;
+  return { patches, files: [...files], manifest, demo };
 };
 
 // The fork's own commits: from where it left T3 Code's main branch to the commit captured.
@@ -313,6 +318,7 @@ interface Found {
   patches: string[];
   files: string[];
   manifest: FrontendManifest | null;
+  demo: string | null;
   base: string | null;
 }
 
@@ -332,6 +338,7 @@ const findFrontend = async (
       patches: [path],
       files,
       manifest: null,
+      demo: null,
       base: null,
     };
   }
@@ -340,7 +347,13 @@ const findFrontend = async (
       forkBranchFrontend(github, commit),
       readManifest(github, commit, MANIFEST_FILE),
     ]);
-    return { source: "fork-branch", patches: [], manifest, ...branch };
+    return {
+      source: "fork-branch",
+      patches: [],
+      manifest,
+      demo: branch.files.includes(DEMO_FILE) ? DEMO_FILE : null,
+      ...branch,
+    };
   }
   return {
     source: "folder",
@@ -441,8 +454,11 @@ export const checkSource = async (link: GithubLink, token: string) => {
     forkOf,
     patches: found.patches,
     files: found.files,
-    outsideWeb: found.files.filter((file) => !file.startsWith(WEB_PREFIX)),
+    outsideWeb: found.files.filter(
+      (file) => !file.startsWith(WEB_PREFIX) && file !== found.demo
+    ),
     manifest: found.manifest,
+    demo: found.demo,
     checkedAt: new Date().toISOString(),
   };
   return { check, ref, path };

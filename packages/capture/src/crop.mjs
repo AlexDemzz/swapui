@@ -12,6 +12,8 @@ export const HEIGHT = 800;
 export const SCALE = 2;
 export const CELL = 16 * SCALE;
 export const MIN_CROP_WIDTH = 480 * SCALE;
+// A demo script's focus is framed closer: it says what to look at.
+const FOCUS_CROP_WIDTH = 320 * SCALE;
 const CELL_SHARE = 0.08;
 const PAD = 24 * SCALE;
 // A change across most of the page keeps the whole frame rather than a near-full crop.
@@ -161,11 +163,11 @@ const covers = (outer, inner) =>
   inner.right <= outer.right + CELL &&
   inner.bottom <= outer.bottom + CELL;
 
-export const crop = (image, box, outPath) => {
+export const crop = (image, box, outPath, minWidth = MIN_CROP_WIDTH) => {
   const { width, height } = image;
   let left = Math.max(0, box.left - PAD);
   let top = Math.max(0, box.top - PAD);
-  let w = Math.max(MIN_CROP_WIDTH, Math.min(width, box.right + PAD) - left);
+  let w = Math.max(minWidth, Math.min(width, box.right + PAD) - left);
   let h = Math.min(height, box.bottom + PAD) - top;
   const maxTallHeight = Math.round(height * TALL_CROP_SHARE);
   const tall =
@@ -257,10 +259,21 @@ export const isolate = (image, subject, outPath) => {
   };
 };
 
-// The scene that changed most, framed: a change inside an open popover or a floating panel shows
-// that whole element; anything else is cropped around the change and the element holding it.
+// What the demo script asks to frame, only where the listing changed something.
+export const focusIn = (change, { focus }) => {
+  const rect = focus && toPixels(focus, change.after);
+  return rect && change.box && intersects(rect, change.box) ? rect : null;
+};
+
+// The scene that changed most, framed around the demo script's focus when it has one. Otherwise a
+// change inside an open popover or a floating panel shows that whole element, and anything else is
+// cropped around the change and the element holding it.
 export const frameCover = (best, layout, outPath) => {
   const { overlays, container, surface } = layout;
+  const focus = focusIn(best, layout);
+  if (focus) {
+    return crop(best.after, focus, outPath, FOCUS_CROP_WIDTH);
+  }
   // A change as wide as the page is framed whole, even in a scene with a popover open.
   if (spansPage(best.box, best.after)) {
     return crop(best.after, best.box, outPath);

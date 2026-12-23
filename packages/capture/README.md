@@ -1,6 +1,6 @@
 # @swapui/capture
 
-Generates a listing's cover from its GitHub link, the same way for every listing. No step knows which listing it's running. Authors never supply covers, and a listing without a generated cover isn't shown.
+Generates a listing's cover from its GitHub link, the same way for every listing. No step knows which listing it's running; only its demo script is its own. Authors never supply covers, and a listing without a generated cover isn't shown.
 
 ## Run it
 
@@ -8,12 +8,15 @@ Generates a listing's cover from its GitHub link, the same way for every listing
 pnpm install --filter @swapui/capture
 node packages/capture/src/cli.mjs --source <github-url> --out <dir>
 node packages/capture/src/cli.mjs --plan <plan.json> --out <dir>
+node packages/capture/src/cli.mjs --source <github-url> --demo <demo.js> --out <dir>
 ```
 
 `--plan` builds exactly what Swapui validated, without calling the GitHub API. `GET /api/capture/<id>` returns it:
 
 - `{ "kind": "fork", "repo": "<owner>/<repo>", "commit": "<sha>", "base": "<sha>" }`: the fork's diff from `base` (where it left T3 Code's `main`) to `commit`.
 - `{ "kind": "patches", "urls": ["https://raw.githubusercontent.com/…", …] }`: patches at the validated commit, applied in that order.
+
+Both also take `demo`, the raw URL of the author's `demo.js` or null, and `slug`, the listing's slug or null.
 
 On success it exits 0 and writes:
 
@@ -24,6 +27,7 @@ On failure it exits non-zero, and the last line of stderr is the reason in one l
 
 Options:
 
+- `--demo <file>`: the demo script to use, to try one out before pushing it. Otherwise it's the author's `demo.js`, or else `demos/<slug>.js` here (with `--plan`, which names the slug).
 - `--work <dir>`: the work dir shared between runs. It defaults to `$SWAPUI_CAPTURE_HOME`, else `~/.cache/swapui-capture`. It holds the T3 Code checkout with its dependencies, the cached stock build, the pinned Chrome, the demo's Claude Code and Codex CLIs and one folder per run. One run at a time per work dir.
 - `--keep`: keeps the run folder (stock and listing screenshots of every scene, logs) and prints where it is.
 
@@ -48,8 +52,9 @@ The capture builds submitted code, so run it where no secret is reachable: in `.
 1. **Source.** The link, or the plan, becomes a list of patches or a fork commit and its base (`src/source.mjs`).
 2. **Build.** The patches are applied to the newest stable T3 Code release (its newest `vX.Y.Z` tag) and `apps/web` is built (`src/t3code.mjs`). When they don't apply or the build fails, the run tries once more on the newest nightly of a newer release (`vX.Y.Z-nightly.YYYYMMDD.N`), and `builtFor` in `result.json` is then that nightly. When the nightly fails too, the run fails with the stable release's reason. The checkout is shallow and lives in the work dir; dependencies are installed once, and again only for a listing that changes them. The checkout is reset after every build.
 3. **Demo environment.** An isolated T3 Code server is seeded with the demo world (`src/demo-server.mjs`, `src/demo-world.mjs`, `src/environment.mjs`). It runs with a clean environment and its own HOME: the real Claude Code and Codex CLIs talk to a local fake LLM backend that also serves a fake quota hub (`src/fake-llm.mjs`), and fake usage logs give the usage views months of history (`src/fake-usage.mjs`). A local proxy serves the web build from a symlink, so stock and listing run against the same server and the same threads.
-4. **Capture.** agent-browser drives a pinned Chrome for Testing, so a cover renders the same on a Mac and on a CI runner (`src/browser.mjs`). The clock is frozen, the page is dark with reduced motion, and the same scenes are captured for stock and for the listing (`src/scenes.mjs`): the hero thread, one thread per other provider, the new-thread page, the Usage page, Settings, the command palette, the model picker (and its Favorites tab), the diff panel (the hero's project has an uncommitted change) and the thread details panel.
-5. **Crop.** Every scene is pixel-diffed against stock in 32px cells, and the scene that changed most becomes the cover (`src/crop.mjs`). A change inside an open popover or a floating panel shows that whole element, centred on the page background. Anything else is cropped to 16:10 around the change and the element that holds it, and a tall, narrow change (a restyled sidebar) shows its top rather than the whole page. A change across most of the page keeps the full frame.
+4. **Demo script.** The listing's demo script, when it has one, is added to its build's `index.html`, before every other script, with `globalThis.swapuiDemo` (`src/demo-script.mjs`). Stock never gets it, so what it brings counts as the listing's change. The root README says how to write one.
+5. **Capture.** agent-browser drives a pinned Chrome for Testing, so a cover renders the same on a Mac and on a CI runner (`src/browser.mjs`). The clock is frozen, the page is dark with reduced motion, and the same scenes are captured for stock and for the listing (`src/scenes.mjs`): the hero thread, one thread per other provider, the new-thread page, the Usage page, Settings, the command palette, the model picker (and its Favorites tab), the diff panel (the hero's project has an uncommitted change) and the thread details panel.
+6. **Crop.** Every scene is pixel-diffed against stock in 32px cells, and the scene that changed most becomes the cover (`src/crop.mjs`). A change inside an open popover or a floating panel shows that whole element, centred on the page background. Anything else is cropped to 16:10 around the change and the element that holds it, and a tall, narrow change (a restyled sidebar) shows its top rather than the whole page. A change across most of the page keeps the full frame. A demo script's `focus` goes before all of this, except for a listing that recolours the page: the scene that changed most among those showing it, cropped closer around it.
 
 ## Resource use and cleanup
 

@@ -21,6 +21,8 @@ const REF_LINE =
   /^(?<sha>[0-9a-f]{40})\trefs\/(?:heads|tags)\/(?<name>.+?)(?:\^\{\})?$/u;
 const HEAD_LINE = /^ref: refs\/heads\/(?<name>\S+)\tHEAD$/u;
 const REPO = /^[\w.-]+\/[\w.-]+$/u;
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const DEMO_FILE = "demo.js";
 const RAW_URL = /^https:\/\/raw\.githubusercontent\.com\/\S+$/u;
 
 export const github = async (path, accept = "application/vnd.github+json") => {
@@ -96,6 +98,18 @@ const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
 const rawUrl = (owner, repo, sha, path) =>
   `https://raw.githubusercontent.com/${owner}/${repo}/${sha}/${encodePath(path)}`;
 
+// The author's demo script beside the frontend, as Swapui's submission check finds it.
+const demoIn = async (owner, repo, sha, folder) => {
+  const url = rawUrl(
+    owner,
+    repo,
+    sha,
+    [folder, DEMO_FILE].filter(Boolean).join("/")
+  );
+  const response = await fetch(url, { method: "HEAD" });
+  return response.ok ? url : null;
+};
+
 const patchFilesIn = async (owner, repo, sha, path) => {
   const list = async (folder) => {
     const entries = await github(
@@ -140,7 +154,8 @@ const mergeBase = async (owner, repo, commit) => {
   return compare.merge_base_commit.sha;
 };
 
-// { kind: "patches", urls } or { kind: "fork", repo: "<owner>/<repo>", commit, base }
+// { source, demo }: source is { kind: "patches", urls } or
+// { kind: "fork", repo: "<owner>/<repo>", commit, base }, demo the author's demo.js URL or null.
 export const resolveSource = async (url) => {
   const link = GITHUB_URL.exec(url.trim())?.groups;
   if (!link) {
@@ -166,24 +181,33 @@ export const resolveSource = async (url) => {
         `a blob link must point to a .patch or .diff file: ${url}`
       );
     }
-    return { kind: "patches", urls: [rawUrl(owner, repo, sha, path)] };
+    return {
+      source: { kind: "patches", urls: [rawUrl(owner, repo, sha, path)] },
+      demo: null,
+    };
   }
   // A fork's root has T3 Code's own patches/ folder (dependency patches): it's never a patch set.
   // Like swapui's submission check, a link inside a fork's apps/web stands for the whole branch.
   const forkLink = path === "" || `${path}/`.startsWith(WEB_APP);
   if (forkLink && (await isT3CodeFork(owner, repo))) {
     return {
-      kind: "fork",
-      repo: `${owner}/${repo}`,
-      commit: sha,
-      base: await mergeBase(owner, repo, sha),
+      source: {
+        kind: "fork",
+        repo: `${owner}/${repo}`,
+        commit: sha,
+        base: await mergeBase(owner, repo, sha),
+      },
+      demo: await demoIn(owner, repo, sha, ""),
     };
   }
   const files = await patchFilesIn(owner, repo, sha, path);
   if (files.length > 0) {
     return {
-      kind: "patches",
-      urls: files.map((file) => rawUrl(owner, repo, sha, file)),
+      source: {
+        kind: "patches",
+        urls: files.map((file) => rawUrl(owner, repo, sha, file)),
+      },
+      demo: await demoIn(owner, repo, sha, path),
     };
   }
   throw new Error(
@@ -225,5 +249,9 @@ export const readPlan = (file) => {
   } catch {
     throw new Error(`can't read the capture plan in ${file}`);
   }
-  return parsePlan(json);
+  return {
+    source: parsePlan(json),
+    demo: RAW_URL.test(json.demo ?? "") ? json.demo : null,
+    slug: SLUG.test(json.slug ?? "") ? json.slug : null,
+  };
 };

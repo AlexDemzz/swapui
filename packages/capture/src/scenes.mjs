@@ -72,7 +72,8 @@ export const sceneDriver = (ab) => {
   Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" });
   const style = document.createElement("style");
   style.textContent = "*,*::before,*::after{caret-color:transparent!important}";
-  document.documentElement.append(style);
+  // The parser replaces the document element this script starts with.
+  document.addEventListener("DOMContentLoaded", () => document.head.append(style));
 })();
 `
     );
@@ -205,6 +206,23 @@ export const sceneDriver = (ab) => {
         .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })))`)
     );
 
+  // The element the listing's demo script asks the cover to frame, when the scene shows it.
+  const focusRect = () =>
+    JSON.parse(
+      evaluate(`(() => {
+        const selector = globalThis.swapuiDemo?.focus;
+        if (typeof selector !== "string") return "null";
+        try {
+          const rect = document.querySelector(selector)?.getBoundingClientRect();
+          return JSON.stringify(rect?.width && rect.height
+            ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+            : null);
+        } catch {
+          return "null";
+        }
+      })()`)
+    );
+
   // The largest element around a change that still fits the smallest crop, such as the panel
   // section or the toolbar it sits in, so a small change keeps its context. A change too large
   // for that gets the smallest element holding it instead, such as a docked composer whose
@@ -326,6 +344,7 @@ export const sceneDriver = (ab) => {
         container: change?.box ? containerRect(change.box) : null,
         surface: change?.box ? surfaceRect(change.box) : null,
         region: change?.box ? regionAt(change.box) : null,
+        focus: focusRect(),
       };
       writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(layout));
     }

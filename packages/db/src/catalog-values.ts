@@ -77,5 +77,7 @@ export interface SubmissionCheck {
   files: string[];
   outsideWeb: string[];
   manifest: FrontendManifest | null;
+  // The author's demo.js, which only the capture runs. Checks from before demo scripts have none.
+  demo?: string | null;
   checkedAt: string;
 }

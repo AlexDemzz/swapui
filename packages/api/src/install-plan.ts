@@ -32,24 +32,35 @@ export const patchUrlsFor = (
     : [];
 };
 
-export type CapturePlan =
+// demo is the author's demo script. Without one, the capture looks for Swapui's own under the
+// slug: packages/capture/demos/<slug>.js.
+export type CapturePlan = { slug: string | null; demo: string | null } & (
   | { kind: "fork"; repo: string; commit: string; base: string }
-  | { kind: "patches"; urls: string[] };
+  | { kind: "patches"; urls: string[] }
+);
 
 // Exactly what the submission check validated, so the capture runner never asks GitHub again.
 export const capturePlan = ({
   owner,
   repo,
   check,
+  updatesSlug,
+  slug: chosenSlug,
 }: typeof submission.$inferSelect): CapturePlan | null => {
+  const demoScript = {
+    slug: updatesSlug ?? chosenSlug,
+    demo: check.demo ? raw(`${owner}/${repo}`, check.commit, check.demo) : null,
+  };
   if (check.source !== "fork-branch") {
     return {
+      ...demoScript,
       kind: "patches",
       urls: patchUrlsFor(owner, repo, check, check.commit),
     };
   }
   return check.base
     ? {
+        ...demoScript,
         kind: "fork",
         repo: `${owner}/${repo}`,
         commit: check.commit,
