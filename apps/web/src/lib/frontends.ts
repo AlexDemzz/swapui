@@ -166,6 +166,15 @@ const dateFormat = new Intl.DateTimeFormat("en", {
 
 export const formatDay = (date: Date) => dateFormat.format(date);
 
+// In UTC with its year: the server and every browser render the same day, and an old commit
+// can't pass for a recent one.
+const commitDateFormat = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+export const formatCommitDate = (date: Date) => commitDateFormat.format(date);
+
 export const timeAgo = (date: Date, now = Date.now()) => {
   const seconds = Math.round((date.getTime() - now) / 1000);
   const steps: [Intl.RelativeTimeFormatUnit, number][] = [

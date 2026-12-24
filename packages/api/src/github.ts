@@ -59,6 +59,15 @@ const repoSchema = z.object({
 
 const commitSchema = z.object({ sha: z.string() });
 
+const datedCommitSchema = commitSchema.extend({
+  commit: z.object({
+    committer: z.object({ date: z.iso.datetime() }).nullable(),
+  }),
+});
+
+const committedAtOf = ({ commit }: z.infer<typeof datedCommitSchema>) =>
+  commit.committer?.date ?? null;
+
 const compareSchema = z.object({
   status: z.string(),
   ahead_by: z.number(),
@@ -190,9 +199,16 @@ const resolveRef = async ({ link, token }: Github, defaultBranch: string) => {
     const head = await api(
       token,
       `/repos/${link.owner}/${link.repo}/commits/${encodeURIComponent(defaultBranch)}`,
-      commitSchema
+      datedCommitSchema
     );
-    return head ? { ref: defaultBranch, commit: head.sha, path: "" } : null;
+    return head
+      ? {
+          ref: defaultBranch,
+          commit: head.sha,
+          committedAt: committedAtOf(head),
+          path: "",
+        }
+      : null;
   }
   const longest = Math.min(
     MAX_REF_SEGMENTS,
@@ -204,7 +220,7 @@ const resolveRef = async ({ link, token }: Github, defaultBranch: string) => {
       api(
         token,
         `/repos/${link.owner}/${link.repo}/commits/${encodeURIComponent(link.segments.slice(0, size).join("/"))}`,
-        commitSchema
+        datedCommitSchema
       )
     )
   );
@@ -218,6 +234,7 @@ const resolveRef = async ({ link, token }: Github, defaultBranch: string) => {
   return {
     ref,
     commit: head.sha,
+    committedAt: committedAtOf(head),
     path: link.segments.slice(size).join("/"),
   };
 };
@@ -455,22 +472,27 @@ const findFrontend = async (
   };
 };
 
-// The commit a branch or tag points to now, in one cheap call.
+// The commit a branch or tag points to now, in one cheap call: unlike /commits/<ref>, the list
+// leaves out the files the commit changed.
 export const headCommit = async (
   token: string,
   repo: { owner: string; repo: string },
   ref: string
 ) => {
-  const response = await request(
-    `https://api.github.com/repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(ref)}`,
-    "application/vnd.github.sha",
-    token
+  const commits = await api(
+    token,
+    `/repos/${repo.owner}/${repo.repo}/commits?sha=${encodeURIComponent(ref)}&per_page=1`,
+    z.array(datedCommitSchema)
   );
-  if (!response) {
+  const [head] = commits ?? [];
+  if (!head) {
     return null;
   }
-  const sha = await response.text();
-  return sha.trim();
+  const committedAt = committedAtOf(head);
+  return {
+    sha: head.sha,
+    committedAt: committedAt ? new Date(committedAt) : null,
+  };
 };
 
 // Whether a commit range touched any of these files; an answer GitHub can't give counts as yes.
@@ -544,13 +566,14 @@ export const checkSource = async (
     forkOf?.toLowerCase() === UPSTREAM,
     chosen
   );
-  const { ref, commit } = resolved;
+  const { ref, commit, committedAt } = resolved;
   // Any link inside a fork's apps/web builds the same branch.
   const path = found.source === "fork-branch" ? "" : resolved.path;
 
   const check: SubmissionCheck = {
     source: found.source,
     commit,
+    committedAt,
     base: found.base,
     ownerId: String(repo.owner.id),
     forkOf,

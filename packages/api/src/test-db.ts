@@ -7,6 +7,12 @@ import { drizzle } from "drizzle-orm/libsql";
 
 const MIGRATIONS = `${import.meta.dirname}/../../db/src/migrations/`;
 
+// A commit as GitHub's API answers it.
+export const githubCommit = (sha: string, date = "2026-12-01T00:00:00Z") => ({
+  sha,
+  commit: { committer: { date } },
+});
+
 // Rows a test writes right before one migration runs, as production data would be.
 interface DataBefore {
   migration: string;

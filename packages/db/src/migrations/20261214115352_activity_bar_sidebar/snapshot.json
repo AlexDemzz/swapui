@@ -1,8 +1,6 @@
 {
   "id": "acefe34d-1a29-4b30-9859-180b3c7a6507",
-  "prevIds": [
-    "702578f6-0b37-4edf-9907-784ae609b4bd"
-  ],
+  "prevIds": ["702578f6-0b37-4edf-9907-784ae609b4bd"],
   "version": "7",
   "dialect": "sqlite",
   "ddl": [
@@ -933,13 +931,9 @@
     {
       "table": "account",
       "name": "fk_account_user_id_user_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -948,13 +942,9 @@
     {
       "table": "session",
       "name": "fk_session_user_id_user_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -963,13 +953,9 @@
     {
       "table": "frontend_conflict",
       "name": "fk_frontend_conflict_a_frontend_slug_fk",
-      "columns": [
-        "a"
-      ],
+      "columns": ["a"],
       "tableTo": "frontend",
-      "columnsTo": [
-        "slug"
-      ],
+      "columnsTo": ["slug"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -978,13 +964,9 @@
     {
       "table": "frontend_conflict",
       "name": "fk_frontend_conflict_b_frontend_slug_fk",
-      "columns": [
-        "b"
-      ],
+      "columns": ["b"],
       "tableTo": "frontend",
-      "columnsTo": [
-        "slug"
-      ],
+      "columnsTo": ["slug"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -993,13 +975,9 @@
     {
       "table": "submission",
       "name": "fk_submission_user_id_user_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1008,92 +986,70 @@
     {
       "table": "capture_usage",
       "name": "capture_usage_pk",
-      "columns": [
-        "day",
-        "user_id"
-      ],
+      "columns": ["day", "user_id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "frontend_conflict",
       "name": "frontend_conflict_pk",
-      "columns": [
-        "a",
-        "b"
-      ],
+      "columns": ["a", "b"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "account",
       "name": "account_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "session",
       "name": "session_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "user",
       "name": "user_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "verification",
       "name": "verification_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "frontend",
       "name": "frontend_pk",
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "submission",
       "name": "submission_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "session",
       "name": "session_token_unique",
-      "columns": [
-        "token"
-      ],
+      "columns": ["token"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "user",
       "name": "user_email_unique",
-      "columns": [
-        "email"
-      ],
+      "columns": ["email"],
       "nameExplicit": false,
       "entityType": "uniques"
     }

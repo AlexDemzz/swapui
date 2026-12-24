@@ -8,7 +8,7 @@ import { checkSource, findInstall } from "./github";
 import { patchUrlsFor, planFor } from "./install-plan";
 import { checkBudget, refreshSource } from "./refresh-listing";
 import { parseGithubLink } from "./submission-input";
-import { migratedDb } from "./test-db";
+import { githubCommit, migratedDb } from "./test-db";
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
@@ -32,7 +32,7 @@ let changed: string[];
 let files: Record<string, string>;
 let manifest: string | null;
 
-const answer = (url: string, init?: RequestInit) => {
+const answer = (url: string) => {
   const { hostname, pathname } = new URL(url);
   if (hostname === "raw.githubusercontent.com") {
     if (pathname.endsWith("/frontend.json") && manifest !== null) {
@@ -46,8 +46,10 @@ const answer = (url: string, init?: RequestInit) => {
     if (pathname.endsWith("%2Fdist")) {
       return new Response(null, { status: 404 });
     }
-    const wantsSha = new Headers(init?.headers).get("accept")?.endsWith(".sha");
-    return wantsSha ? new Response(head) : Response.json({ sha: head });
+    return Response.json(githubCommit(head));
+  }
+  if (pathname.endsWith("/commits")) {
+    return Response.json([githubCommit(head)]);
   }
   if (pathname.includes("/contents/")) {
     const folder = pathname.split("/contents/")[1] ?? "";
@@ -114,9 +116,7 @@ beforeEach(async () => {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn((url: string, init?: RequestInit) =>
-      Promise.resolve(answer(url, init))
-    )
+    vi.fn((url: string) => Promise.resolve(answer(url)))
   );
 });
 afterEach(() => vi.unstubAllGlobals());

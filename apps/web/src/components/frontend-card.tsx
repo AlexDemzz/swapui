@@ -10,7 +10,7 @@ import {
   markCoverTransition,
   useCoverTransitionSlug,
 } from "@/lib/cover-transition";
-import { avatarUrl } from "@/lib/frontends";
+import { avatarUrl, formatCommitDate } from "@/lib/frontends";
 import type { Frontend } from "@/lib/frontends";
 
 import { CoverFrame } from "./cover-frame";
@@ -47,11 +47,21 @@ export const AuthorAvatar = ({
   </Avatar>
 );
 
-// The card's byline: the author as the detail page names them, at caption size.
-export const AuthorLine = ({ item }: { item: Frontend }) => (
+export const CommitDate = ({ date }: { date: Date }) => (
+  <time dateTime={date.toISOString()}>{formatCommitDate(date)}</time>
+);
+
+// The card's byline: the author as the detail page names them, at caption size, and when their
+// source last changed.
+export const CardByline = ({ item }: { item: Frontend }) => (
   <span className="text-muted-foreground mt-1.5 flex min-w-0 items-center gap-1.5 text-xs">
     <AuthorAvatar item={item} size="sm" className="data-[size=sm]:size-4" />
     <span className="truncate">@{item.authorHandle}</span>
+    {item.sourceCommittedAt ? (
+      <span className="ms-auto shrink-0 ps-2 tabular-nums">
+        Last update <CommitDate date={item.sourceCommittedAt} />
+      </span>
+    ) : null}
   </span>
 );
 
@@ -90,7 +100,7 @@ export const FrontendCard = ({
         <p className="text-muted-foreground truncate text-sm">
           {item.description}
         </p>
-        <AuthorLine item={item} />
+        <CardByline item={item} />
       </div>
     </article>
   );

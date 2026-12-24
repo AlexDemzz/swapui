@@ -11,7 +11,7 @@ import {
   refreshSource,
 } from "./refresh-listing";
 import { parseGithubLink } from "./submission-input";
-import { migratedDb } from "./test-db";
+import { githubCommit, migratedDb } from "./test-db";
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
@@ -31,7 +31,7 @@ let head: string;
 let changed: string[];
 let folder: string[];
 
-const answer = (url: string, init?: RequestInit) => {
+const answer = (url: string) => {
   const { hostname, pathname } = new URL(url);
   if (hostname === "raw.githubusercontent.com") {
     return pathname.endsWith(".patch")
@@ -42,8 +42,10 @@ const answer = (url: string, init?: RequestInit) => {
     if (!pathname.endsWith("/main") && !pathname.endsWith("/bots")) {
       return new Response(null, { status: 404 });
     }
-    const wantsSha = new Headers(init?.headers).get("accept")?.endsWith(".sha");
-    return wantsSha ? new Response(head) : Response.json({ sha: head });
+    return Response.json(githubCommit(head));
+  }
+  if (pathname.endsWith("/commits")) {
+    return Response.json([githubCommit(head)]);
   }
   if (pathname.includes("/contents/")) {
     return Response.json(
@@ -118,9 +120,7 @@ beforeEach(async () => {
   folder = ["bots.patch"];
   vi.stubGlobal(
     "fetch",
-    vi.fn((url: string, init?: RequestInit) =>
-      Promise.resolve(answer(url, init))
-    )
+    vi.fn((url: string) => Promise.resolve(answer(url)))
   );
 });
 

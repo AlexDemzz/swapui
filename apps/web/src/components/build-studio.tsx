@@ -29,7 +29,7 @@ import { useTRPC } from "@/utils/trpc";
 import { CopyButton } from "./copy-button";
 import { CoverFrame } from "./cover-frame";
 import { EmptyIcon } from "./empty-icon";
-import { AuthorLine } from "./frontend-card";
+import { CardByline } from "./frontend-card";
 
 type CurrentBuild = ReturnType<typeof useCurrentBuild>;
 
@@ -328,7 +328,7 @@ const StepOptions = ({
               title={item.title}
               cover={item.coverUrl}
               selected={selected}
-              byline={<AuthorLine item={item} />}
+              byline={<CardByline item={item} />}
               note={
                 <span className="text-muted-foreground truncate text-sm">
                   {item.description}
