@@ -127,9 +127,15 @@ export interface FixtureListing {
 export const createListing = ({
   githubId,
   removed = false,
+  committedAt = null,
+  changedFiles = null,
 }: {
   githubId: string;
   removed?: boolean;
+  /** When its source's newest commit was made; null until a refresh reads it. */
+  committedAt?: Date | null;
+  /** The builder only offers listings whose changed files are known. */
+  changedFiles?: string[] | null;
 }): FixtureListing => {
   const slug = uniqueId("e2e-listing");
   const title = `E2E fixture ${slug.slice(-10)}`;
@@ -138,9 +144,10 @@ export const createListing = ({
     db
       .prepare(
         `insert into frontend (slug, title, description, kind, area, scope, author_handle, author_github_id,
-          cover_url, cover_state, source_url, commit_sha, built_for, patch_urls, added_at, removed_at)
+          cover_url, cover_state, source_url, commit_sha, built_for, patch_urls, added_at, removed_at,
+          source_committed_at, changed_files)
          values (?, ?, ?, 'component', 'home', 'web-only', 'e2e-bot', ?, '/generated/usage-rings.png', 'generated',
-          ?, ?, '1.0.0', ?, ?, ?)`
+          ?, ?, '1.0.0', ?, ?, ?, ?, ?)`
       )
       .run(
         slug,
@@ -153,7 +160,9 @@ export const createListing = ({
           `https://raw.githubusercontent.com/e2e-bot/${slug}/${commit}/frontend.patch`,
         ]),
         FIXTURE_ADDED_AT,
-        removed ? Date.now() : null
+        removed ? Date.now() : null,
+        committedAt?.getTime() ?? null,
+        changedFiles && JSON.stringify(changedFiles)
       )
   );
   return { slug, title };

@@ -362,6 +362,7 @@ export const publishListing = async (
       patchUrls: patchUrlsFor(item.owner, item.repo, check, check.commit),
       coverCommit: check.commit,
       sourceHead: check.commit,
+      sourceCommittedAt: check.committedAt ? new Date(check.committedAt) : null,
       sourceCheck: check,
       addedAt: new Date(),
     });

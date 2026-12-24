@@ -165,6 +165,21 @@ const moveTo = async (
   return moved ?? listing;
 };
 
+// Dates the source's newest commit, whether or not the listing can move to it.
+const recordCommitDate = async (
+  db: Database,
+  listing: Listing,
+  committedAt: Date | null
+) => {
+  if (committedAt?.getTime() === listing.sourceCommittedAt?.getTime()) {
+    return;
+  }
+  await db
+    .update(frontend)
+    .set({ sourceCommittedAt: committedAt })
+    .where(eq(frontend.slug, listing.slug));
+};
+
 // Follows the listing's source: when its head moved, the head is checked like a submission and
 // the listing moves to it if it passes. One call answers while the head stays put; a check that
 // fails or times out keeps the commit the listing has.
@@ -198,7 +213,9 @@ export const refreshSource = async (
   let head: string | null = null;
   try {
     const ref = refOf(listing, link);
-    head = ref ? await headCommit(token, link, ref) : null;
+    const newest = ref ? await headCommit(token, link, ref) : null;
+    await recordCommitDate(db, listing, newest?.committedAt ?? null);
+    head = newest?.sha ?? null;
     if (head && head === listing.sourceHead) {
       return listing;
     }

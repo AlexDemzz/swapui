@@ -44,7 +44,7 @@ import {
 } from "@/lib/security";
 
 import { DetailPage, DetailPageBody, DetailPageMedia } from "./detail-page";
-import { AuthorAvatar, FrontendCover } from "./frontend-card";
+import { AuthorAvatar, CommitDate, FrontendCover } from "./frontend-card";
 import { GithubLogo } from "./github-logo";
 import { OwnerEdit } from "./manage-listing";
 import { CheckBadge } from "./security-checks";
@@ -266,6 +266,11 @@ const Facts = ({ item }: { item: Frontend }) => (
       </Row>
     ) : null}
     <Row term="Added">{formatDay(item.addedAt)}</Row>
+    {item.sourceCommittedAt ? (
+      <Row term="Last update">
+        <CommitDate date={item.sourceCommittedAt} />
+      </Row>
+    ) : null}
   </dl>
 );
 

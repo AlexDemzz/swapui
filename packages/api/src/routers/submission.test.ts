@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { ALREADY_LISTED, SLUG_TAKEN } from "../submission-input";
-import { migratedDb } from "../test-db";
+import { githubCommit, migratedDb } from "../test-db";
 import { appRouter } from "./index";
 
 const HEAD = "a".repeat(40);
@@ -37,7 +37,7 @@ const fakeGithub = (url: string) => {
     });
   }
   if (pathname.endsWith("/commits/main")) {
-    return Response.json({ sha: HEAD });
+    return Response.json(githubCommit(HEAD));
   }
   if (pathname.includes("/commits/")) {
     return new Response(null, { status: 404 });
