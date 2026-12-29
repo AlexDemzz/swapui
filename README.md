@@ -92,7 +92,7 @@ localStorage.setItem(
 
 Swapui's maintainers can add one for a listing whose author has none: `packages/capture/demos/<slug>.js`. The author's `demo.js` always goes first. Pushing one to `main` runs `.github/workflows/recapture.yml`, which captures the listing again through `/api/recapture/<slug>`, authenticated with `CAPTURE_TOKEN`; run it by hand with a slug to capture any listing again.
 
-Authors follow their submissions at `/submissions`. They edit the title, description, slug, kind and replaces until a submission is listed, then edit the listing (all but the slug) or remove it there, signed in with the GitHub account that owns the repository. `/listings` redirects to it.
+Authors follow their submissions at `/submissions`. They edit the title, description, slug, kind and replaces until a submission is listed, then edit the listing (all but the slug) or remove it there, signed in with the GitHub account that owns the repository. **Refresh**, on a listing's page or a failed submission's, runs everything again at once from the branch's newest commit: the submission checks, the capture on the newest T3 Code release and the conflict check. The title, description and kind stay as the author set them. A person can refresh listings 20 times a day (`OWNER_CAPTURES_PER_DAY`), one update at a time per listing, and the queue serves those before the refresh's own recaptures. `/listings` redirects to it.
 
 ## CLI
 

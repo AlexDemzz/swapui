@@ -19,6 +19,8 @@ export const MAX_RUNNING_CAPTURES = 6;
 export const CAPTURE_STARTS_PER_DAY = 500;
 // Recaptures of listings whose source moved on, on a budget of their own.
 export const REFRESH_CAPTURES_PER_DAY = 30;
+// Refreshes one person can ask for from their listings' pages.
+export const OWNER_CAPTURES_PER_DAY = 20;
 // Recaptures that verify listings on a new T3 Code release, on a budget of their own so a release
 // never holds back a listing whose source moved. MAX_RUNNING_RECAPTURES at a time, 300 take about
 // nine hours; past it, the rest go the next day.

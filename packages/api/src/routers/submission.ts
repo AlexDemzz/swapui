@@ -19,10 +19,10 @@ import { z } from "zod";
 
 import { nextQueuePosition, queuePositions, startCaptures } from "../capture";
 import { MAX_IN_REVIEW_PER_USER } from "../capture-limits";
-import type { RateLimiter } from "../context";
 import { checkSource, findInstall } from "../github";
 import type { FoundInstall } from "../github";
 import { protectedProcedure, router } from "../index";
+import { assertLinkCheckAllowed } from "../link-checks";
 import { replacesFor, submissionFields } from "../listing-input";
 import type { GithubLink, SubmitInput } from "../submission-input";
 import {
@@ -51,17 +51,6 @@ const assertUnderCeiling = async (db: Database, userId: string) => {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message: `You have ${MAX_IN_REVIEW_PER_USER} frontends waiting or in progress. Send another once one of them is ready.`,
-    });
-  }
-};
-
-// Shared by inspect and create, per user, and spent only by a check that is about to reach GitHub.
-const assertLinkCheckAllowed = async (limiter: RateLimiter, userId: string) => {
-  const { success } = await limiter.limit({ key: userId });
-  if (!success) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: "Too many tries in a minute. Wait a minute, then try again.",
     });
   }
 };
@@ -308,7 +297,13 @@ export const submissionRouter = router({
     const rows = await ctx.db
       .select()
       .from(submission)
-      .where(eq(submission.userId, ctx.session.user.id))
+      .where(
+        and(
+          eq(submission.userId, ctx.session.user.id),
+          // A recapture shows on its listing.
+          isNull(submission.updatesSlug)
+        )
+      )
       .orderBy(desc(submission.createdAt));
     // The header asks on every page: the queue is only read for someone waiting in it.
     const positions = rows.some(isQueued) ? await queuePositions(ctx.db) : null;
@@ -463,6 +458,63 @@ export const submissionRouter = router({
         throw listedNow;
       }
       return updated;
+    }),
+
+  // A failed submission is checked again at its branch's newest commit, then goes back in the queue.
+  refresh: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const failed = and(
+        eq(submission.id, input.id),
+        eq(submission.userId, userId),
+        eq(submission.status, "not-selected"),
+        isNull(submission.frontendSlug),
+        isNull(submission.updatesSlug)
+      );
+      const notFailed = new TRPCError({
+        code: "NOT_FOUND",
+        message: "Only a submission whose preview failed can be refreshed.",
+      });
+      const [current] = await ctx.db.select().from(submission).where(failed);
+      if (!current) {
+        throw notFailed;
+      }
+      await assertUnderCeiling(ctx.db, userId);
+      // Its slug was free to take while it had failed.
+      if (current.slug) {
+        await assertSlugFree(ctx.db, current.slug, current.id);
+      }
+      await assertLinkCheckAllowed(ctx.linkCheckLimiter, userId);
+      const { check, ref, path, key } = await inspectSource(
+        ctx.db,
+        ctx.github.token,
+        linkFrom(current.sourceUrl),
+        current.check.install
+      );
+      const [queued] = await ctx.db
+        .update(submission)
+        .set({
+          check,
+          ref,
+          path,
+          sourceKey: key,
+          status: "in-review",
+          coverState: "pending",
+          coverUrl: null,
+          captureStartedAt: null,
+          reviewerNote: null,
+        })
+        .where(failed)
+        .returning()
+        .catch((error: unknown) => {
+          throw takenSlugError(error);
+        });
+      if (!queued) {
+        throw notFailed;
+      }
+      await startCaptures(ctx.db, ctx.github);
+      return queued;
     }),
 
   // Only a failed submission: one in progress is still on its way to a listing.

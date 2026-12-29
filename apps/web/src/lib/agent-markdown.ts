@@ -1,4 +1,7 @@
-import { MAX_IN_REVIEW_PER_USER } from "@swapui/api/capture-limits";
+import {
+  MAX_IN_REVIEW_PER_USER,
+  OWNER_CAPTURES_PER_DAY,
+} from "@swapui/api/capture-limits";
 import {
   DESCRIPTION_MAX,
   SLUG_MAX,
@@ -112,6 +115,7 @@ export const catalogMarkdown = (origin: string, items: Frontend[]) => {
     `- The slug is the name in \`${CLI} add <slug>\` and the listing's address: ${SLUG_MIN} to ${SLUG_MAX} lowercase letters, digits and single hyphens, like orca-model-picker, that no other frontend uses. Without one in frontend.json, the form derives it from the title. It can change until the submission is listed, then stays fixed.`,
     `- There's no daily limit: submissions wait in line for a preview, and people are served in turn, so someone's first frontend goes ahead of someone else's tenth. A person can have up to ${MAX_IN_REVIEW_PER_USER} waiting or in progress at once, and send about 5 a minute.`,
     `- Until it's listed, the author edits the title, description, slug, kind and replaces of a submission at ${origin}/submissions. After that, they edit the listing there (all but the slug) or remove it, logged in with the GitHub account that owns the repository.`,
+    `- A listing follows its branch by itself, usually within the hour. To update it at once, its owner presses Refresh on its page: ${SITE_NAME} checks the branch's newest commit, builds it on the newest T3 Code release and captures a new preview. The title, description and kind stay. Refresh is also on a failed submission's page: push the fix, then press it. A person can refresh listings ${OWNER_CAPTURES_PER_DAY} times a day.`,
     "",
     release
       ? `## Frontends, with their status on T3 Code ${release}`

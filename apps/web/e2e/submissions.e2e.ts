@@ -101,8 +101,9 @@ test("a failed submission shows the reviewer's note", async ({
     "The build failed: apps/web didn't compile (e2e note)."
   );
   await expect(page).toContainText(
-    "Fix what stopped the preview, then submit it again."
+    "Fix what stopped the preview, push it, then refresh."
   );
+  await expect(page.getByRole("button", "Refresh")).toBeEnabled();
 });
 
 test("a new account has no submissions", async ({ app, screen, xUser }) => {
