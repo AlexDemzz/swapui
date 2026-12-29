@@ -28,7 +28,7 @@ import { markNotWorking } from "./release-status";
 
 const WORKFLOW = "capture.yml";
 const STALE_REASON =
-  "The preview took too long to build, so we stopped it. Check that your frontend builds, then submit it again.";
+  "The preview took too long to build, so we stopped it. Check that your frontend builds.";
 
 export const utcDay = (date = new Date()) => date.toISOString().slice(0, 10);
 

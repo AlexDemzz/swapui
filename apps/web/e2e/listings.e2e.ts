@@ -1,6 +1,12 @@
 import { expect } from "e2e";
 
-import { listingRemovedAt, restoreListing } from "./support/db";
+import {
+  captureToken,
+  deleteSubmission,
+  listingRemovedAt,
+  restoreListing,
+  startRunningCapture,
+} from "./support/db";
 import { test } from "./support/fixtures";
 
 test("the GitHub owner's listings link to their pages, which they can edit", async ({
@@ -58,6 +64,37 @@ test("an owner edits a listing's title from its page", async ({
   await expect(
     screen.getByRole("heading", ownedListing.title, { level: 1 })
   ).toBeVisible();
+});
+
+test("an owner follows an update of their listing, and can refresh it again once it fails", async ({
+  app,
+  screen,
+  request,
+  ownedListing,
+}) => {
+  const { slug, title, user } = ownedListing;
+  const id = startRunningCapture(user, title, slug);
+  try {
+    await app.open(`/f/${slug}`);
+    await expect(
+      screen.getByText("Updating from the latest commit", { exact: false })
+    ).toBeVisible();
+    const refresh = screen.getByRole("button", "Refresh");
+    await expect(refresh).toBeDisabled();
+
+    const reported = await request.post(`/api/capture/${id}`, {
+      headers: { authorization: `Bearer ${captureToken()}` },
+      json: { error: "nothing visible changed in any demo scene" },
+    });
+    expect(reported).toBeOK();
+    // The page polls every 10 seconds.
+    await expect(
+      screen.getByText("nothing visible changed", { exact: false })
+    ).toBeVisible();
+    await expect(refresh).toBeEnabled();
+  } finally {
+    deleteSubmission(id);
+  }
 });
 
 test("an owner removes a listing and it leaves the catalog", async ({

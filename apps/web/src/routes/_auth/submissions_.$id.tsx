@@ -49,6 +49,7 @@ import {
 import { EditDetails } from "@/components/edit-details";
 import { QuietIcon } from "@/components/frontend-detail";
 import { GithubLogo } from "@/components/github-logo";
+import { RefreshButton } from "@/components/manage-listing";
 import { CheckBadge, SectionLabel } from "@/components/security-checks";
 import {
   SubmissionPreview,
@@ -124,7 +125,6 @@ const EditSubmission = ({ item }: { item: Submission }) => {
   );
 };
 
-// A failed submission can't be fixed in place: the author submits again, so it only goes away.
 const DeleteSubmission = ({ item }: { item: Submission }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -198,6 +198,29 @@ const DeleteSubmission = ({ item }: { item: Submission }) => {
   );
 };
 
+const FailedActions = ({ item }: { item: Submission }) => {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const refresh = useMutation(
+    trpc.submission.refresh.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: trpc.submission.pathKey() }),
+    })
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <RefreshButton
+          pending={refresh.isPending}
+          onClick={() => refresh.mutate({ id: item.id })}
+        />
+        <DeleteSubmission item={item} />
+      </div>
+      {refresh.error ? <FieldError>{refresh.error.message}</FieldError> : null}
+    </div>
+  );
+};
+
 const SubmissionAction = ({ item }: { item: Submission }) => {
   if (item.frontendSlug !== null) {
     return null;
@@ -206,7 +229,7 @@ const SubmissionAction = ({ item }: { item: Submission }) => {
     return <EditSubmission item={item} />;
   }
   if (item.status === "not-selected") {
-    return <DeleteSubmission item={item} />;
+    return <FailedActions item={item} />;
   }
   return null;
 };

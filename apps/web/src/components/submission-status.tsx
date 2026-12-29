@@ -131,7 +131,7 @@ const previewCopy = (
   if (phase === "failed") {
     return {
       title: "Preview failed",
-      text: `${item.reviewerNote ?? "We couldn't build it or capture it."} Fix what stopped the preview, then submit it again.`,
+      text: `${item.reviewerNote ?? "We couldn't build it or capture it."} Fix what stopped the preview, push it, then refresh.`,
     };
   }
   return { title: "Preview ready", text: "It goes live in a moment." };

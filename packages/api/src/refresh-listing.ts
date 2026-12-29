@@ -8,17 +8,20 @@ import {
   desc,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
   lt,
+  max,
   or,
   sql,
 } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import { startCaptures, utcDay } from "./capture";
 import {
+  OWNER_CAPTURES_PER_DAY,
   REFRESH_CAPTURES_PER_DAY,
   RELEASE_CAPTURES_PER_DAY,
   RELEASE_CAPTURES_PER_RUN,
@@ -30,7 +33,7 @@ import { sweptRelease, verifiedSince } from "./release-status";
 import { parseGithubLink, sourceKey } from "./submission-input";
 import type { GithubLink } from "./submission-input";
 
-// Recaptures belong to this user, seeded by a migration: nobody can sign in as it.
+// Recaptures nobody asked for belong to this user, seeded by a migration: nobody can sign in as it.
 export const REFRESH_USER_ID = "swapui-refresh";
 // The capture_usage row that counts release recaptures, apart from the refresh's.
 const RELEASE_BUDGET_ID = "swapui-release";
@@ -104,9 +107,9 @@ const patchesChanged = async (
   );
 };
 
-// The newest commit, if it passes the submission checks and still belongs to the listing's
-// author, and changes what installs. Anything else leaves the listing where it is.
-const checkNewest = async (
+// The source's newest commit, if it passes the submission checks and still belongs to the
+// listing's author.
+const checkOwnSource = async (
   token: string,
   listing: Listing,
   link: GithubLink
@@ -120,12 +123,18 @@ const checkNewest = async (
     sourceKey({ ...link, ref, path, source: check.source }) ===
     listing.sourceKey;
   const pinnable = check.source !== "fork-branch" || Boolean(check.base);
-  if (
-    !sameSource ||
-    !pinnable ||
-    check.ownerId !== listing.authorGithubId ||
-    check.commit === listing.commitSha
-  ) {
+  const sameOwner = check.ownerId === listing.authorGithubId;
+  return sameSource && pinnable && sameOwner ? check : null;
+};
+
+// That commit when it changes what installs. Anything else leaves the listing where it is.
+const checkNewest = async (
+  token: string,
+  listing: Listing,
+  link: GithubLink
+): Promise<SubmissionCheck | null> => {
+  const check = await checkOwnSource(token, listing, link);
+  if (!check || check.commit === listing.commitSha) {
     return null;
   }
   return (await patchesChanged(token, listing, link, check)) ? check : null;
@@ -148,9 +157,10 @@ const moveTo = async (
       sourceCheck: check,
       sourceHead: check.commit,
       sourceError: null,
-      // Whether the new commit works is unknown until it's captured.
-      brokenOn: null,
-      brokenReason: null,
+      // Whether a new commit works is unknown until it's captured.
+      ...(check.commit === listing.commitSha
+        ? {}
+        : { brokenOn: null, brokenReason: null }),
     })
     .where(
       and(
@@ -360,7 +370,7 @@ const reserveRecapture = async (
   if (reserved.length === 0) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message: `${budget.perDay} recaptures were queued today.`,
+      message: `${budget.perDay} listings were refreshed today. Refresh this one tomorrow.`,
     });
   }
   return { day, budget };
@@ -380,7 +390,11 @@ const refundRecapture = (db: Database, { day, budget }: RecaptureReservation) =>
 
 // The submission a recapture of the listing's commit runs as, or null when its source can't be
 // built from.
-const recaptureOf = (listing: Listing, forRelease: string | null = null) => {
+const recaptureOf = (
+  listing: Listing,
+  forRelease: string | null = null,
+  userId = REFRESH_USER_ID
+) => {
   const check = listing.sourceCheck;
   const link = parseGithubLink(listing.sourceUrl ?? "");
   if (
@@ -391,7 +405,7 @@ const recaptureOf = (listing: Listing, forRelease: string | null = null) => {
   }
   return {
     id: crypto.randomUUID(),
-    userId: REFRESH_USER_ID,
+    userId,
     owner: link.owner,
     repo: link.repo,
     sourceUrl: listing.sourceUrl ?? "",
@@ -487,6 +501,103 @@ export const recaptureListing = async (db: Database, slug: string) => {
     .onConflictDoNothing()
     .returning({ id: submission.id });
   return queued.length > 0 ? "queued" : "in-progress";
+};
+
+const inProgress = () =>
+  new TRPCError({
+    code: "CONFLICT",
+    message: "This listing is already being updated.",
+  });
+
+// Everything a new submission goes through, for a listing: its source's newest commit is checked
+// from scratch and becomes what installs, whatever it changed, then it's captured, which verifies it
+// on the newest T3 Code release and checks its conflicts again. Its title, description and kind stay
+// the owner's. The capture belongs to the owner, so the queue serves it before the recaptures nobody
+// waits for.
+export const refreshOwnListing = async (
+  db: Database,
+  token: string,
+  listing: Listing,
+  userId: string
+) => {
+  const [running] = await db
+    .select({ id: submission.id })
+    .from(submission)
+    .where(
+      and(
+        eq(submission.updatesSlug, listing.slug),
+        eq(submission.status, "in-review")
+      )
+    )
+    .limit(1);
+  if (running) {
+    throw inProgress();
+  }
+  const link = parseGithubLink(listing.sourceUrl ?? "");
+  const check = link && (await checkOwnSource(token, listing, link));
+  if (!check) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "This listing's link leads to another frontend or owner on GitHub now. Put its branch or files back, then refresh.",
+    });
+  }
+  const reservation = await reserveRecapture(db, {
+    id: userId,
+    perDay: OWNER_CAPTURES_PER_DAY,
+  });
+  const moved = await moveTo(db, listing, link, check);
+  await recordCommitDate(
+    db,
+    listing,
+    check.committedAt ? new Date(check.committedAt) : null
+  );
+  const recapture = recaptureOf(moved, null, userId);
+  const queued = recapture
+    ? await db
+        .insert(submission)
+        .values(recapture)
+        .onConflictDoNothing()
+        .returning({ id: submission.id })
+    : [];
+  if (queued.length === 0) {
+    await refundRecapture(db, reservation);
+    throw inProgress();
+  }
+};
+
+export interface RecaptureState {
+  state: "queued" | "running" | "failed";
+  reason: string | null;
+}
+
+// Where the latest recapture of each listing the query selects stands, unless it succeeded: the
+// cover shows that.
+export const recaptureStates = async (db: Database, slugs: SQLWrapper) => {
+  const rows = await db
+    .select({
+      slug: submission.updatesSlug,
+      coverState: submission.coverState,
+      startedAt: submission.captureStartedAt,
+      reason: submission.reviewerNote,
+      // SQLite reads the other columns from the row that holds the max.
+      createdAt: max(submission.createdAt),
+    })
+    .from(submission)
+    .where(inArray(submission.updatesSlug, slugs))
+    .groupBy(submission.updatesSlug);
+  const states = new Map<string, RecaptureState>();
+  for (const { slug, coverState, startedAt, reason } of rows) {
+    if (slug && coverState === "failed") {
+      states.set(slug, { state: "failed", reason });
+    } else if (slug && coverState === "pending") {
+      states.set(slug, {
+        state: startedAt ? "running" : "queued",
+        reason: null,
+      });
+    }
+  }
+  return states;
 };
 
 // Verifies the catalog on a swept release: every listing the sweep found applying, whose commit

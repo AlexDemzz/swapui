@@ -187,7 +187,7 @@ export const submission = sqliteTable(
   ]
 );
 
-// Captures queued per UTC day and user. Only the refresh draws from it, for its recapture budget.
+// Recaptures queued per UTC day, against a budget: the refresh's own, and each owner's.
 export const captureUsage = sqliteTable(
   "capture_usage",
   {
