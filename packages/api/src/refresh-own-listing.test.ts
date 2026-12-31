@@ -8,8 +8,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { failCapture, startCaptures, utcDay } from "./capture";
 import { OWNER_CAPTURES_PER_DAY } from "./capture-limits";
+import { planFor } from "./install-plan";
 import { publishListing } from "./publish-listing";
 import { REFRESH_USER_ID } from "./refresh-listing";
+import { recordRelease } from "./release-status";
 import { appRouter } from "./routers/index";
 import { githubCommit, migratedDb } from "./test-db";
 
@@ -199,6 +201,35 @@ test("refreshing a listing installs the newest commit at once and captures it, k
     coverCommit: PUSHED,
     recapture: null,
   });
+});
+
+test("a listing that needs a nightly keeps naming it when it moves to a commit no capture has built", async () => {
+  const nightly = "0.1.19-nightly.20261231.7058";
+  await addListing();
+  await recordRelease(db, "0.1.18");
+  await db.update(frontend).set({ builtFor: nightly, brokenOn: "0.1.18" });
+  await as("ada").listing.refresh({ slug: SLUG });
+
+  const moved = await listing();
+  expect(moved.release).toEqual({
+    state: "unverified",
+    release: "0.1.18",
+    builtOn: { nightly, needs: "0.1.19" },
+  });
+  expect(planFor(moved)).toMatchObject({
+    commit: PUSHED,
+    testedOn: null,
+    lastBuiltOn: nightly,
+  });
+
+  await publishListing(db, "", await running(), {
+    scene: "thread",
+    fullFrame: false,
+    changedFiles: 1,
+    builtFor: "0.1.18",
+  });
+  const built = await listing();
+  expect(built.release).toEqual({ state: "works", release: "0.1.18" });
 });
 
 test("refreshing without a new push checks and captures the same commit again", async () => {

@@ -37,10 +37,19 @@ export const releaseVerdict = (status: ReleaseStatus) => {
   return `Doesn't work on ${status.release} yet`;
 };
 
+const builtFor = (build: { nightly: string; needs: string }) =>
+  `built for a ${build.needs} test version (${build.nightly})`;
+
 // Whether the commit that installs works on the newest T3 Code release, as facts about the listing.
 export const releaseLabel = (status: ReleaseStatus) => {
   if (status.state === "nightly") {
     return `Works on ${status.nightly}, not ${status.release}`;
+  }
+  if (status.state === "broken" && status.builtOn) {
+    return `${releaseVerdict(status)}, ${builtFor(status.builtOn)}`;
+  }
+  if (status.state === "unverified" && status.builtOn) {
+    return `${releaseVerdict(status)}, last ${builtFor(status.builtOn)}`;
   }
   const lastWorked = lastWorkedBefore(status);
   return lastWorked
@@ -48,14 +57,29 @@ export const releaseLabel = (status: ReleaseStatus) => {
     : releaseVerdict(status);
 };
 
-// The listing page leads with a release it works on, in the foreground, and keeps the rest muted.
+const testVersion = (release: string) => `a ${release} test version (nightly)`;
+
+// The listing page leads with the version to have, in the foreground, and keeps the rest muted. One
+// marked as failing only says what it was built for: it may not install on that nightly either.
 export const releaseSummary = (
   status: ReleaseStatus
 ): { fact: string | null; rest: string | null } => {
   if (status.state === "nightly") {
     return {
-      fact: `Works on the ${status.needs} nightly`,
-      rest: `not ${status.release}`,
+      fact: `Needs ${testVersion(status.needs)}`,
+      rest: `doesn't work on ${status.release} yet`,
+    };
+  }
+  if (status.state === "broken" && status.builtOn) {
+    return {
+      fact: `Built for ${testVersion(status.builtOn.needs)}`,
+      rest: `doesn't work on ${status.release} yet`,
+    };
+  }
+  if (status.state === "unverified" && status.builtOn) {
+    return {
+      fact: `Last built for ${testVersion(status.builtOn.needs)}`,
+      rest: `not yet verified on ${status.release}`,
     };
   }
   const lastWorked = lastWorkedBefore(status);

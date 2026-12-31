@@ -1,5 +1,6 @@
 import { expect } from "e2e";
 
+import { createListing, deleteListing, uniqueId } from "./support/db";
 import { test } from "./support/fixtures";
 
 const OG_IMAGE_TAG =
@@ -98,4 +99,52 @@ test("the feed card opens its listing page", async ({
     screen.getByRole("heading", "Usage rings in the sidebar", { level: 1 })
   ).toBeVisible();
   await expect(screen.getByText("npx swapui add usage-rings")).toBeVisible();
+});
+
+const add = (fields: Partial<Parameters<typeof createListing>[0]>) =>
+  createListing({ githubId: uniqueId("e2e-gh"), ...fields });
+
+test("a listing that needs a nightly names its version, also before its new commit is checked", async ({
+  app,
+  screen,
+}) => {
+  // Later than any release the local database knows.
+  const nightly = "99.0.0-nightly.20990101.1";
+  const checked = add({ builtFor: nightly, coverIsCurrent: true });
+  const moved = add({ builtFor: nightly });
+  const olderNightly = add({
+    builtFor: nightly,
+    brokenOn: "99.0.0",
+    coverIsCurrent: true,
+  });
+  const unknown = add({ builtFor: null, brokenOn: "99.0.0" });
+  try {
+    await app.open(`/f/${checked.slug}`);
+    await expect(
+      screen.getByText("Needs a 99.0.0 test version (nightly)")
+    ).toBeVisible();
+
+    await app.open(`/f/${moved.slug}`);
+    await expect(
+      screen.getByText("Last built for a 99.0.0 test version (nightly)")
+    ).toBeVisible();
+    await expect(screen.getByText(/not yet verified on/u)).toBeVisible();
+    await app.open(`/security/${moved.slug}`);
+    await expect(
+      screen.getByText(
+        /^Not yet verified on .+, last built for a 99\.0\.0 test version \(99\.0\.0-nightly\.20990101\.1\)$/u
+      )
+    ).toBeVisible();
+
+    for (const { slug } of [olderNightly, unknown]) {
+      // oxlint-disable-next-line no-await-in-loop -- one browser page
+      await app.open(`/f/${slug}`);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(screen.getByText(/^Doesn't work on .+ yet$/u)).toBeVisible();
+    }
+  } finally {
+    for (const { slug } of [checked, moved, olderNightly, unknown]) {
+      deleteListing(slug);
+    }
+  }
 });
