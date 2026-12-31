@@ -176,8 +176,13 @@ test("a sweep marks the listings that don't apply and recaptures only the ones t
   expect(queued).toBe(1);
   expect(await recapturesQueued()).toEqual([`pinned-models@${NEW}`]);
   expect(await catalogStatus()).toEqual({
-    "ledger-sidebar": { state: "broken", release: NEW, lastWorked: OLD },
-    "pinned-models": { state: "unverified", release: NEW },
+    "ledger-sidebar": {
+      state: "broken",
+      release: NEW,
+      lastWorked: OLD,
+      builtOn: null,
+    },
+    "pinned-models": { state: "unverified", release: NEW, builtOn: null },
     "fresh-theme": { state: "works", release: NEW },
   });
   // Queued once per commit and release, however often the refresh asks.
@@ -210,6 +215,7 @@ test("a failed release recapture keeps the listing and its cover, and tells the 
     state: "broken",
     release: NEW,
     lastWorked: OLD,
+    builtOn: null,
   });
 });
 
@@ -367,6 +373,7 @@ test("a listing that builds in its capture but doesn't apply the way the CLI app
     state: "broken",
     release: NEW,
     lastWorked: NEW,
+    builtOn: null,
   });
   // A run --only one listing marks only that one.
   expect(status["pinned-models"]).toEqual({ state: "works", release: NEW });
@@ -439,6 +446,7 @@ test("a listing whose patches couldn't be downloaded isn't marked, and gets its 
   expect(status["ledger-sidebar"]).toEqual({
     state: "unverified",
     release: NEW,
+    builtOn: null,
   });
   expect(status["orca-model-picker"]).toMatchObject({ state: "broken" });
   expect(await recapturesQueued()).toEqual([`ledger-sidebar@${NEW}`]);
@@ -515,6 +523,7 @@ test("a listing whose commit moved since its cover only claims the release it la
     state: "broken",
     release: NEW,
     lastWorked: null,
+    builtOn: null,
   });
 });
 
@@ -567,6 +576,7 @@ test("a recapture after the author pushed that doesn't build on the release mark
     state: "broken",
     release: NEW,
     lastWorked: null,
+    builtOn: null,
   });
 });
 
@@ -629,6 +639,7 @@ test("a listing built on a nightly of the next release says so until that releas
     state: "broken",
     release: NEW,
     lastWorked: null,
+    builtOn: { nightly: NIGHTLY, needs: "0.1.18" },
   });
 
   await storeCompat(db, sweep({ t3Version: "0.1.18" }));
@@ -636,9 +647,53 @@ test("a listing built on a nightly of the next release says so until that releas
   expect(shipped["summit-shell"]).toEqual({
     state: "unverified",
     release: "0.1.18",
+    builtOn: null,
   });
   await queueReleaseRecaptures(db, "0.1.18");
   expect(await recapturesQueued()).toContain("summit-shell@0.1.18");
+});
+
+test("a mark on a release only names a nightly that comes after it", async () => {
+  await addListing("ledger-sidebar", { builtFor: "0.1.17-nightly.20261201.1" });
+  await addListing("pinned-models");
+  await db.update(frontend).set({ brokenOn: NEW });
+  await db
+    .update(frontend)
+    .set({ builtFor: null })
+    .where(eq(frontend.slug, "pinned-models"));
+  await storeCompat(db, sweep());
+
+  const broken = {
+    state: "broken",
+    release: NEW,
+    lastWorked: null,
+    builtOn: null,
+  };
+  expect(await catalogStatus()).toEqual({
+    "ledger-sidebar": broken,
+    "pinned-models": broken,
+  });
+});
+
+// The Plugins listing once its description's migration ran on a changed row.
+const pluginsAfter = async (sql: string) => {
+  db = await migratedDb({ migration: "_plugins_description", sql });
+  return listingOf("plugins");
+};
+
+test("the Plugins migration rewrites its seeded description and leaves an edited one", async () => {
+  const moved = await pluginsAfter(
+    "UPDATE frontend SET commit_sha = 'moved', built_for = NULL WHERE slug = 'plugins'"
+  );
+  expect(moved?.description).toContain(
+    "JavaScript plugins get full app access once you accept them"
+  );
+  expect(moved).toMatchObject({ commitSha: "moved", builtFor: null });
+
+  const edited = await pluginsAfter(
+    "UPDATE frontend SET description = 'Mine.' WHERE slug = 'plugins'"
+  );
+  expect(edited?.description).toBe("Mine.");
 });
 
 test("the migration keeps reading the conflicts compat stored before it", async () => {

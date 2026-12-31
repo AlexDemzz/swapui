@@ -56,7 +56,7 @@ import {
   noDiffReason,
 } from "./handoff.ts";
 import { run } from "./process.ts";
-import { notUpdatedNote } from "./release.ts";
+import { lastBuiltNote, notUpdatedNote } from "./release.ts";
 import {
   KINDS,
   inApplyOrder,
@@ -98,6 +98,7 @@ interface PlanItem extends Slotted {
   commit: string | null;
   testedOn: string | null;
   brokenOn?: string | null;
+  lastBuiltOn?: string | null;
   patches: string[];
   // Folders of the author's repository to add to T3 Code, beside the patches.
   copies?: FolderCopy[];
@@ -277,7 +278,7 @@ const isPatchUrl = (value: unknown) => {
 const isOptionalString = (value: unknown) =>
   value === null || typeof value === "string";
 
-// Older catalogs don't send `brokenOn`.
+// Older catalogs don't send `brokenOn` or `lastBuiltOn`.
 const isOptionalRelease = (value: unknown) =>
   value === undefined || isOptionalString(value);
 
@@ -307,6 +308,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     commit,
     testedOn,
     brokenOn,
+    lastBuiltOn,
     patches,
     copies,
   } = item as Record<keyof PlanItem, unknown>;
@@ -324,7 +326,7 @@ const isSafe = (item: unknown): item is PlanItem => {
     ) &&
     typeof sourceUrl === "string" &&
     isOptionalString(testedOn) &&
-    isOptionalRelease(brokenOn) &&
+    [brokenOn, lastBuiltOn].every(isOptionalRelease) &&
     (commit === null || (typeof commit === "string" && COMMIT.test(commit))) &&
     Array.isArray(patches) &&
     patches.every(isPatchUrl) &&
@@ -412,8 +414,12 @@ const describe = (item: PlanItem, version: string) => {
   if (item.testedOn && !sameVersion) {
     say(`  Tested on T3 Code ${item.testedOn}, you have ${version}`);
   }
-  const note = notUpdatedNote(item, version);
-  if (note) {
+  // Without testedOn, no capture has built this commit yet.
+  const notes = [
+    item.testedOn ? null : lastBuiltNote(item, version),
+    notUpdatedNote(item, version),
+  ];
+  for (const note of notes.filter((line) => line !== null)) {
     say(note);
   }
   say(

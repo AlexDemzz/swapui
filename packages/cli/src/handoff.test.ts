@@ -58,6 +58,51 @@ test("blames the release when the diff doesn't apply on its own", () => {
   );
 });
 
+const plugins = {
+  title: "Plugins",
+  brokenOn: null,
+  lastBuiltOn: "0.1.19-nightly.20261231.7058",
+};
+
+test("names the newer T3 Code a listing needs before the files that conflict", () => {
+  assert.equal(
+    applyFailureReason({
+      item: plugins,
+      version: "0.1.18",
+      failedPaths: [sidebar],
+      appliesAlone: false,
+      applied: [],
+    }),
+    `Plugins needs a newer T3 Code than 0.1.18: its last checked commit was built on 0.1.19-nightly.20261231.7058, a test version (nightly). Its diff conflicts in ${sidebar}.`
+  );
+});
+
+test("a clash with another frontend never asks for a newer T3 Code", () => {
+  assert.equal(
+    applyFailureReason({
+      item: plugins,
+      version: "0.1.18",
+      failedPaths: [sidebar],
+      appliesAlone: true,
+      applied: [{ title: "Nord", paths: [sidebar] }],
+    }),
+    `Plugins and Nord both change ${sidebar}, so their diffs conflict.`
+  );
+});
+
+test("a diff that fails on the version it was built on or a later one never asks for a newer T3 Code", () => {
+  assert.equal(
+    applyFailureReason({
+      item: { title: "Quiet", lastBuiltOn: "0.1.17" },
+      version: "0.1.18",
+      failedPaths: [sidebar],
+      appliesAlone: false,
+      applied: [],
+    }),
+    `Quiet doesn't apply to T3 Code 0.1.18: its diff conflicts in ${sidebar}.`
+  );
+});
+
 test("shortens a long list of conflicting files", () => {
   const files = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"].map(
     (name) => `apps/web/src/${name}`

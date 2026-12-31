@@ -27,6 +27,7 @@ const PlanItem = z.object({
   sourceUrl: z.string().url(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
   testedOn: z.string().nullable(),
+  lastBuiltOn: z.string().nullable(),
   patches: z.array(z.string().url().startsWith("https://")).min(1),
 });
 const InstallPlan = z.object({ plan: z.array(PlanItem) });

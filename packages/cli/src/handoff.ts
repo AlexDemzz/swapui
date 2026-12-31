@@ -1,4 +1,4 @@
-import { notUpdatedFor } from "./release.ts";
+import { needsNewerReason, notUpdatedFor } from "./release.ts";
 import type { ReleaseMarked } from "./release.ts";
 
 // A stop an agent can finish in the checkout: a diff that doesn't apply, a failing build, or a
@@ -93,6 +93,12 @@ export const applyFailureReason = ({
     const titles = list([item.title, ...clashing.map((other) => other.title)]);
     const verb = clashing.length === 1 ? "both change" : "all change";
     return `${titles} ${verb} ${fileList(files)}, so their diffs conflict.`;
+  }
+  const needsNewer = needsNewerReason(item, version);
+  if (needsNewer) {
+    return failedPaths.length > 0
+      ? `${needsNewer} Its diff conflicts in ${fileList(failedPaths)}.`
+      : needsNewer;
   }
   const where =
     failedPaths.length > 0

@@ -129,6 +129,9 @@ export const createListing = ({
   removed = false,
   committedAt = null,
   changedFiles = null,
+  builtFor = "1.0.0",
+  brokenOn = null,
+  coverIsCurrent = false,
 }: {
   githubId: string;
   removed?: boolean;
@@ -136,6 +139,11 @@ export const createListing = ({
   committedAt?: Date | null;
   /** The builder only offers listings whose changed files are known. */
   changedFiles?: string[] | null;
+  /** The T3 Code version its last capture ran on. */
+  builtFor?: string | null;
+  brokenOn?: string | null;
+  /** Whether that capture built the commit that installs. */
+  coverIsCurrent?: boolean;
 }): FixtureListing => {
   const slug = uniqueId("e2e-listing");
   const title = `E2E fixture ${slug.slice(-10)}`;
@@ -145,9 +153,9 @@ export const createListing = ({
       .prepare(
         `insert into frontend (slug, title, description, kind, area, scope, author_handle, author_github_id,
           cover_url, cover_state, source_url, commit_sha, built_for, patch_urls, added_at, removed_at,
-          source_committed_at, changed_files)
+          source_committed_at, changed_files, broken_on, cover_commit)
          values (?, ?, ?, 'component', 'home', 'web-only', 'e2e-bot', ?, '/generated/usage-rings.png', 'generated',
-          ?, ?, '1.0.0', ?, ?, ?, ?, ?)`
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         slug,
@@ -156,13 +164,16 @@ export const createListing = ({
         githubId,
         `https://github.com/e2e-bot/${slug}`,
         commit,
+        builtFor,
         JSON.stringify([
           `https://raw.githubusercontent.com/e2e-bot/${slug}/${commit}/frontend.patch`,
         ]),
         FIXTURE_ADDED_AT,
         removed ? Date.now() : null,
         committedAt?.getTime() ?? null,
-        changedFiles && JSON.stringify(changedFiles)
+        changedFiles && JSON.stringify(changedFiles),
+        brokenOn,
+        coverIsCurrent ? commit : null
       )
   );
   return { slug, title };

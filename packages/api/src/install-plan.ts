@@ -100,6 +100,8 @@ export interface PlanItem {
   testedOn: string | null;
   /** A T3 Code release this commit doesn't apply or build on. */
   brokenOn: string | null;
+  /** The T3 Code version its last capture ran on, maybe with an older commit. */
+  lastBuiltOn: string | null;
   /** Diff URLs to apply onto T3 Code, in order. */
   patches: string[];
   /** Folders of the author's repository to add to T3 Code. */
@@ -133,6 +135,7 @@ export const planFor = (
     sourceUrl: row.sourceUrl ?? "",
     testedOn: verifiedOn(row),
     brokenOn: row.brokenOn,
+    lastBuiltOn: row.builtFor,
     commit: row.commitSha,
     patches: row.commitSha ? (row.patchUrls ?? []) : [],
     copies:

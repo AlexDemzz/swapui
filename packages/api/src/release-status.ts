@@ -64,14 +64,42 @@ export const verifiedSince = (listing: ReleaseFields, release: string) => {
   return verified !== null && semver.gte(verified, release);
 };
 
+// A build on a nightly, and the release that nightly leads up to.
+export interface NightlyBuild {
+  nightly: string;
+  needs: string;
+}
+
 export type ReleaseStatus =
   | { state: "works"; release: string }
-  | { state: "unverified"; release: string }
-  | { state: "broken"; release: string; lastWorked: string | null }
-  | { state: "nightly"; release: string; nightly: string; needs: string };
+  | { state: "unverified"; release: string; builtOn: NightlyBuild | null }
+  | {
+      state: "broken";
+      release: string;
+      lastWorked: string | null;
+      builtOn: NightlyBuild | null;
+    }
+  | ({ state: "nightly"; release: string } & NightlyBuild);
+
+// Null unless the version is a nightly that comes after the release.
+const nightlyAfter = (
+  version: string | null,
+  release: string
+): NightlyBuild | null => {
+  const parsed = semver.parse(version);
+  return parsed && parsed.prerelease.length > 0 && semver.gt(parsed, release)
+    ? {
+        nightly: parsed.version,
+        needs: `${parsed.major}.${parsed.minor}.${parsed.patch}`,
+      }
+    : null;
+};
 
 // Whether the commit that installs works on the current release. A known failure wins over an
-// older verification; lastWorked is only claimed for a release that built this very commit.
+// older verification; lastWorked is only claimed for a release that built this very commit, and
+// builtOn for a nightly that did and comes after the failure. That doesn't say it installs there:
+// compat also marks a listing whose patches don't apply on its own nightly. While unverified,
+// builtOn is the later nightly its last capture ran on, maybe with an older commit.
 export const releaseStatus = (
   listing: ReleaseFields,
   release: string | null
@@ -83,21 +111,25 @@ export const releaseStatus = (
   if (listing.brokenOn && semver.gte(listing.brokenOn, release)) {
     const lastWorked =
       verified && STABLE_RELEASE.test(verified) ? verified : null;
-    return { state: "broken", release, lastWorked };
+    return {
+      state: "broken",
+      release,
+      lastWorked,
+      builtOn: nightlyAfter(verified, listing.brokenOn),
+    };
   }
-  const version = semver.parse(verified);
-  if (!(version && semver.gte(version, release))) {
-    return { state: "unverified", release };
+  if (!(verified && semver.valid(verified) && semver.gte(verified, release))) {
+    return {
+      state: "unverified",
+      release,
+      builtOn: nightlyAfter(listing.builtFor, release),
+    };
   }
   // A capture only builds on a nightly when the listing fails on the newest release: it needs the
   // release that nightly leads up to.
-  return version.prerelease.length > 0
-    ? {
-        state: "nightly",
-        release,
-        nightly: version.version,
-        needs: `${version.major}.${version.minor}.${version.patch}`,
-      }
+  const build = nightlyAfter(verified, release);
+  return build
+    ? { state: "nightly", release, ...build }
     : { state: "works", release };
 };
 

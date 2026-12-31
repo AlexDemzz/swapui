@@ -241,14 +241,14 @@ const Row = ({
   </div>
 );
 
-// Breaks only between the release it works on and the rest, never inside either.
+// Breaks between the version and the rest first, and inside one only when it's wider than the row.
 const ReleaseValue = ({ status }: { status: ReleaseStatus }) => {
   const { fact, rest } = releaseSummary(status);
   return (
     <>
-      {fact ? <span className="whitespace-nowrap">{fact}</span> : null}
+      {fact ? <span>{fact}</span> : null}
       {rest ? (
-        <span className="text-muted-foreground whitespace-nowrap">
+        <span className="text-muted-foreground">
           {fact ? `· ${rest}` : rest}
         </span>
       ) : null}
@@ -261,7 +261,10 @@ const Facts = ({ item }: { item: Frontend }) => (
     <Trust item={item} />
     <Row term="Installs">{numberFormat.format(item.installs)}</Row>
     {item.release ? (
-      <Row term="T3 Code" className="flex flex-wrap justify-end gap-x-1.5">
+      <Row
+        term="T3 Code"
+        className="flex flex-wrap justify-end gap-x-1.5 text-end"
+      >
         <ReleaseValue status={item.release} />
       </Row>
     ) : null}
