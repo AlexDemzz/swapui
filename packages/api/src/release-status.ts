@@ -72,7 +72,12 @@ export interface NightlyBuild {
 
 export type ReleaseStatus =
   | { state: "works"; release: string }
-  | { state: "unverified"; release: string; builtOn: NightlyBuild | null }
+  | {
+      state: "unverified";
+      release: string;
+      lastWorked: string | null;
+      builtOn: NightlyBuild | null;
+    }
   | {
       state: "broken";
       release: string;
@@ -108,9 +113,9 @@ export const releaseStatus = (
     return null;
   }
   const verified = verifiedOn(listing);
+  const lastWorked =
+    verified && STABLE_RELEASE.test(verified) ? verified : null;
   if (listing.brokenOn && semver.gte(listing.brokenOn, release)) {
-    const lastWorked =
-      verified && STABLE_RELEASE.test(verified) ? verified : null;
     return {
       state: "broken",
       release,
@@ -122,6 +127,8 @@ export const releaseStatus = (
     return {
       state: "unverified",
       release,
+      // The compat check can fail a listing on the very release that built it.
+      lastWorked: lastWorked === listing.brokenOn ? null : lastWorked,
       builtOn: nightlyAfter(listing.builtFor, release),
     };
   }

@@ -182,7 +182,12 @@ test("a sweep marks the listings that don't apply and recaptures only the ones t
       lastWorked: OLD,
       builtOn: null,
     },
-    "pinned-models": { state: "unverified", release: NEW, builtOn: null },
+    "pinned-models": {
+      state: "unverified",
+      release: NEW,
+      lastWorked: OLD,
+      builtOn: null,
+    },
     "fresh-theme": { state: "works", release: NEW },
   });
   // Queued once per commit and release, however often the refresh asks.
@@ -446,6 +451,7 @@ test("a listing whose patches couldn't be downloaded isn't marked, and gets its 
   expect(status["ledger-sidebar"]).toEqual({
     state: "unverified",
     release: NEW,
+    lastWorked: OLD,
     builtOn: null,
   });
   expect(status["orca-model-picker"]).toMatchObject({ state: "broken" });
@@ -647,6 +653,7 @@ test("a listing built on a nightly of the next release says so until that releas
   expect(shipped["summit-shell"]).toEqual({
     state: "unverified",
     release: "0.1.18",
+    lastWorked: null,
     builtOn: null,
   });
   await queueReleaseRecaptures(db, "0.1.18");

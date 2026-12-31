@@ -94,6 +94,40 @@ export const releaseSummary = (
     : { fact: null, rest: releaseVerdict(status) };
 };
 
+const NIGHTLY_SUFFIX = "-nightly";
+
+// The T3 Code version the feed files a listing under: the newest one the commit that installs is
+// known to work on. Null when none is.
+export const worksOnVersion = ({
+  release: status,
+}: Pick<Frontend, "release">) => {
+  if (!status) {
+    return null;
+  }
+  if (status.state === "works") {
+    return status.release;
+  }
+  if (status.state === "nightly") {
+    return `${status.needs}${NIGHTLY_SUFFIX}`;
+  }
+  return status.lastWorked === status.release ? null : status.lastWorked;
+};
+
+export const versionLabel = (version: string) =>
+  version.replace(NIGHTLY_SUFFIX, " nightly");
+
+const versionOrder = new Intl.Collator("en", { numeric: true });
+
+// Newest first. The newest release is always there, even before a listing is verified on it.
+export const versionsOf = (items: Frontend[]) =>
+  [
+    ...new Set(
+      items.flatMap((item) => [item.release?.release, worksOnVersion(item)])
+    ),
+  ]
+    .filter((version) => typeof version === "string")
+    .toSorted((a, b) => versionOrder.compare(b, a));
+
 export const feedKinds = ["theme", "layout", "component"] as const;
 export type FeedKind = (typeof feedKinds)[number];
 
@@ -107,6 +141,7 @@ export const feedSearchSchema = z.object({
   sort: z.enum(feedSorts).optional().catch(undefined),
   kind: z.enum(feedKinds).optional().catch(undefined),
   area: z.enum(frontendAreas).optional().catch(undefined),
+  version: z.string().optional().catch(undefined),
 });
 
 export type FeedSearch = z.infer<typeof feedSearchSchema>;
@@ -160,6 +195,7 @@ export const filterFrontends = (items: Frontend[], search: FeedSearch) =>
     (item) =>
       matchesQuery(item, search.q) &&
       (!search.kind || feedKindOf(item) === search.kind) &&
+      (!search.version || worksOnVersion(item) === search.version) &&
       // Areas describe components: a Theme or a Layout sits in none of them.
       (!search.area || (item.kind === "component" && item.area === search.area))
   );
