@@ -151,6 +151,10 @@ test("a build saved before a listing changed kind puts each pick in its kind's s
   await screen
     .getByRole("button", "Layout: Summit workspace with five layouts", visible)
     .tap();
+  // The Theme step has a Stock preview too, so the Layout step must be on screen first.
+  await expect(
+    screen.getByRole("heading", "Layout", { level: 2 })
+  ).toBeVisible();
   await screen.getByRole("button", /^Preview of Stock T3 Code/u).tap();
   await expect(command).toHaveValue("npx swapui use quiet+usage-rings");
 });
