@@ -113,8 +113,10 @@ export const ensureCheckout = async (work, tag) => {
   return dir;
 };
 
+// vp only builds a checkout that has its own exact version, and each T3 Code release pins another
+// one: the build uses the checkout's.
 const buildWeb = async (dir, dest) => {
-  await runOwnedChecked("nice", ["-n", "10", "vp", "build"], {
+  await runOwnedChecked("nice", ["-n", "10", "node_modules/.bin/vp", "build"], {
     cwd: path.join(dir, "apps", "web"),
     env: cleanEnv(lowResourceEnv),
   });

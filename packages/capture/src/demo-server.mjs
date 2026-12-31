@@ -315,7 +315,7 @@ const main = async () => {
       ]);
     } catch (error) {
       // The server registers the folder it starts in by itself.
-      if (!String(error.message).includes("ProjectAlreadyExistsError")) {
+      if (!String(error.message).includes("An active project already exists")) {
         throw error;
       }
     }
