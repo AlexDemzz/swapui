@@ -49,3 +49,14 @@ jobs:
           SWAPUI_GITHUB_TOKEN: ${{ secrets.SWAPUI_GITHUB_TOKEN }}
           CAPTURE_REPO: ${{ github.repository }}
         run: pnpm exec alchemy deploy --yes --no-input
+
+  # Only a push says which commits it brought, and only a deployed one has its new listings' rows.
+  recapture:
+    needs: deploy
+    if: github.event_name == 'push' && needs.deploy.result == 'success'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/recapture.yml
+    secrets:
+      CAPTURE_TOKEN: ${{ secrets.CAPTURE_TOKEN }}
+      SWAPUI_URL: ${{ secrets.SWAPUI_URL }}

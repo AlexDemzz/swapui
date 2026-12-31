@@ -1,11 +1,16 @@
-# Captures listings again now: the ones whose demo script (packages/capture/demos/<slug>.js)
-# changed on main, or the one given by hand. The capture then runs like any other, in capture.yml.
+# Captures listings again: the ones whose demo script (packages/capture/demos/<slug>.js) changed in
+# a push to main, or the one given by hand. deploy.yml calls it once the push is deployed, because
+# the same push can add the listing. The capture then runs like any other, in capture.yml.
 name: Recapture
 
 on:
-  push:
-    branches: [main]
-    paths: [packages/capture/demos/*.js]
+  # The github context is the caller's: event.before and sha are the push's.
+  workflow_call:
+    secrets:
+      CAPTURE_TOKEN:
+        required: true
+      SWAPUI_URL:
+        required: true
   workflow_dispatch:
     inputs:
       slug:
@@ -37,8 +42,11 @@ jobs:
           if [ -n "$SLUG" ]; then
             slugs=$SLUG
           else
-            slugs=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" -- 'packages/capture/demos/*.js' \
-              | xargs -r -n 1 basename -s .js)
+            # Every commit of the push, not only its last one.
+            git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" -- 'packages/capture/demos/*.js' \
+              > "$RUNNER_TEMP/demos" \
+              || { echo "Can't read what changed since '$BEFORE': run Recapture by hand with a slug" >&2; exit 1; }
+            slugs=$(xargs -r -n 1 basename -s .js < "$RUNNER_TEMP/demos")
           fi
           failed=0
           for slug in $slugs; do
