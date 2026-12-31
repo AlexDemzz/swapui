@@ -184,6 +184,98 @@ test("on a phone, the kind tabs and area chips filter the feed", async ({
   }
 });
 
+// Later than any release the local database knows, so no catalog listing is filed under them.
+const listOnFutureVersions = () => {
+  const githubId = uniqueId("e2e-gh");
+  const onRelease = createListing({
+    githubId,
+    builtFor: "98.0.0",
+    brokenOn: "99.0.0",
+    coverIsCurrent: true,
+  });
+  const onNightly = createListing({
+    githubId,
+    builtFor: "99.1.0-nightly.20261231.1",
+    coverIsCurrent: true,
+  });
+  // Its cover shows an older commit, so nothing says the one that installs works on 98.0.0.
+  const unknown = createListing({ githubId, builtFor: "98.0.0" });
+  return {
+    onRelease,
+    onNightly,
+    unknown,
+    remove: () => {
+      for (const { slug } of [onRelease, onNightly, unknown]) {
+        deleteListing(slug);
+      }
+    },
+  };
+};
+
+test("the rail's versions keep the listings that work on one, within the chosen kind", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  const { onRelease, onNightly, unknown, remove } = listOnFutureVersions();
+  try {
+    await app.open("/?kind=component");
+    const feed = screen.getByRole("region", "Themes and components");
+    const rail = screen.getByRole("navigation", "Browse the catalog");
+    await expect(feed.getByRole("link", unknown.title)).toBeVisible();
+
+    await rail.getByRole("link", /^98\.0\.0/u).click();
+    await expect(browser).toHaveURL("/?kind=component&version=98.0.0");
+    await expect(rail.getByRole("link", /^98\.0\.0/u)).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    await expect(feed.getByRole("link", onRelease.title)).toBeVisible();
+    await expect(feed.getByRole("article")).toHaveCount(1);
+
+    await rail.getByRole("link", /^99\.1\.0 nightly/u).click();
+    await expect(browser).toHaveURL("/?kind=component&version=99.1.0-nightly");
+    await expect(feed.getByRole("link", onNightly.title)).toBeVisible();
+    await expect(feed.getByRole("article")).toHaveCount(1);
+
+    // The kinds count what they return on that version.
+    await rail.getByRole("link", /^Themes\s*0$/u).click();
+    await expect(browser).toHaveURL("/?kind=theme&version=99.1.0-nightly");
+    await expect(screen.getByText("Nothing matches")).toBeVisible();
+
+    await rail.getByRole("link", /^Any version/u).click();
+    await expect(browser).toHaveURL("/?kind=theme");
+    await expect(feed.getByRole("link", "Quiet")).toBeVisible();
+  } finally {
+    remove();
+  }
+});
+
+test("on a phone, the version menu filters the feed, and Any version clears it", async ({
+  app,
+  screen,
+  browser,
+}) => {
+  const { onRelease, remove } = listOnFutureVersions();
+  try {
+    await browser.setViewport(PHONE);
+    await app.open("/");
+    await screen.getByRole("button", "Version").tap();
+    await screen.getByRole("menuitemradio", /^98\.0\.0/u).tap();
+    await expect(browser).toHaveURL("/?version=98.0.0");
+    const feed = screen.getByRole("region", "Themes and components");
+    await expect(feed.getByRole("link", onRelease.title)).toBeVisible();
+    await expect(feed.getByRole("article")).toHaveCount(1);
+
+    await screen.getByRole("button", "Works on T3 Code 98.0.0").tap();
+    await screen.getByRole("menuitemradio", /^Any version/u).tap();
+    await expect(browser).toHaveURL("/");
+    await expect(feed.getByRole("link", "Quiet")).toBeVisible();
+  } finally {
+    remove();
+  }
+});
+
 test("search filters the feed and drives ?q=", async ({
   app,
   screen,

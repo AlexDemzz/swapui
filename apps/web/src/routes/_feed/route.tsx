@@ -2,6 +2,7 @@ import {
   ArrowDown01Icon,
   Layers01Icon,
   SearchRemoveIcon,
+  Sorting05Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { FrontendArea } from "@swapui/db/catalog-values";
@@ -9,6 +10,8 @@ import { Button } from "@swapui/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -31,6 +34,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { EmptyIcon } from "@/components/empty-icon";
 import { FeedRail } from "@/components/feed-rail";
+import type { FeedVersions } from "@/components/feed-rail";
 import { FeedSearch } from "@/components/feed-search";
 import { FrontendCard } from "@/components/frontend-card";
 import {
@@ -43,16 +47,20 @@ import {
   filterFrontends,
   labelFor,
   sortFrontends,
+  versionLabel,
+  versionsOf,
 } from "@/lib/frontends";
 import type {
   FeedKind,
   FeedSearch as FeedSearchParams,
   FeedSort,
+  Frontend,
 } from "@/lib/frontends";
 import { useTRPC } from "@/utils/trpc";
 
 const ALL = "all";
 const ANY_AREA = "any";
+const ANY_VERSION = "any";
 const kindOptions: { value: FeedKind | typeof ALL; label: string }[] = [
   { value: ALL, label: "All" },
   { value: "theme", label: "Themes" },
@@ -104,6 +112,7 @@ const sortLabels: Record<FeedSort, string> = {
   popular: "Popular",
 };
 
+// From lg the rail's sort tabs and versions take over from these two menus.
 const SortMenu = ({
   sort,
   onSortChange,
@@ -112,17 +121,18 @@ const SortMenu = ({
   onSortChange: (sort: FeedSort) => void;
 }) => (
   <DropdownMenu>
-    {/* From lg the rail's sort tabs take over. */}
     <DropdownMenuTrigger
-      render={<Button variant="nav" shape="pill" className="lg:hidden" />}
+      render={
+        <Button
+          variant={sort === DEFAULT_SORT ? "nav" : "secondary"}
+          shape="pill"
+          size="icon"
+          className="lg:hidden"
+        />
+      }
     >
-      <span className="sr-only">Sort by </span>
-      {sortLabels[sort]}
-      <HugeiconsIcon
-        icon={ArrowDown01Icon}
-        strokeWidth={2}
-        data-icon="inline-end"
-      />
+      <span className="sr-only">Sort by {sortLabels[sort]}</span>
+      <HugeiconsIcon icon={Sorting05Icon} strokeWidth={2} />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-40">
       <DropdownMenuRadioGroup
@@ -130,7 +140,12 @@ const SortMenu = ({
         onValueChange={(next) => onSortChange(next as FeedSort)}
       >
         {feedSorts.map((option) => (
-          <DropdownMenuRadioItem key={option} value={option} closeOnSelect>
+          <DropdownMenuRadioItem
+            key={option}
+            value={option}
+            closeOnSelect
+            className="min-h-11"
+          >
             {sortLabels[option]}
           </DropdownMenuRadioItem>
         ))}
@@ -138,6 +153,83 @@ const SortMenu = ({
     </DropdownMenuContent>
   </DropdownMenu>
 );
+
+const VersionMenu = ({
+  versions: { any, versions },
+  version,
+  onVersionChange,
+}: {
+  versions: FeedVersions;
+  version: string | undefined;
+  onVersionChange: (version: string | undefined) => void;
+}) => {
+  const options = [
+    { value: ANY_VERSION, label: "Any version", count: any },
+    ...versions.map((entry) => ({
+      value: entry.version,
+      label: versionLabel(entry.version),
+      count: entry.count,
+    })),
+  ];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant={version ? "secondary" : "nav"}
+            shape="pill"
+            className="lg:hidden"
+          />
+        }
+      >
+        {version ? (
+          <>
+            <span className="sr-only">Works on T3 Code </span>
+            <span className="tabular-nums">{versionLabel(version)}</span>
+          </>
+        ) : (
+          "Version"
+        )}
+        <HugeiconsIcon
+          icon={ArrowDown01Icon}
+          strokeWidth={2}
+          data-icon="inline-end"
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Works on T3 Code</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={version ?? ANY_VERSION}
+            onValueChange={(next: string) =>
+              onVersionChange(next === ANY_VERSION ? undefined : next)
+            }
+          >
+            {options.map((option) => (
+              <DropdownMenuRadioItem
+                key={option.value}
+                value={option.value}
+                closeOnSelect
+                className="min-h-11"
+              >
+                <span
+                  className={
+                    option.count === 0 ? "text-muted-foreground" : undefined
+                  }
+                >
+                  {option.label}
+                </span>
+                <span className="text-muted-foreground ms-auto pe-1 text-xs font-normal tabular-nums">
+                  {option.count}
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
 const isFeedSort = (value: unknown): value is FeedSort =>
   feedSorts.some((option) => option === value);
@@ -167,6 +259,48 @@ const SortTabs = ({
   </Tabs>
 );
 
+// What the URL's filters leave of the catalog, and what each other filter would.
+const feedView = (items: Frontend[], search: FeedSearchParams) => {
+  const area = componentAreaOf(search);
+  const knownVersions = versionsOf(items);
+  // An old link to a version nothing is filed under anymore filters nothing.
+  const version = knownVersions.find((entry) => entry === search.version);
+  const visible = sortFrontends(
+    filterFrontends(items, { ...search, area, version }),
+    search.sort
+  );
+  // Counts promise what a filter returns, so they follow the search and the other filter.
+  const matched = filterFrontends(items, { q: search.q, version });
+  const ofAnyVersion = filterFrontends(items, {
+    q: search.q,
+    kind: search.kind,
+    area,
+  });
+  const versions = {
+    any: ofAnyVersion.length,
+    versions: knownVersions.map((entry) => ({
+      version: entry,
+      count: filterFrontends(ofAnyVersion, { version: entry }).length,
+    })),
+  };
+  const countOf = (kind: FeedKind) =>
+    matched.filter((item) => feedKindOf(item) === kind).length;
+  const counts = {
+    all: matched.length,
+    theme: countOf("theme"),
+    layout: countOf("layout"),
+    component: countOf("component"),
+  };
+  const components = matched.filter((item) => feedKindOf(item) === "component");
+  const areas = componentAreas.map((value) => ({
+    area: value,
+    count: components.filter((item) => item.area === value).length,
+  }));
+  // An area nobody has built for yet, rather than a search or a version that matched nothing.
+  const emptyArea = !search.q && ofAnyVersion.length === 0 ? area : undefined;
+  return { area, version, visible, counts, areas, versions, emptyArea };
+};
+
 const FeedLayout = () => {
   const trpc = useTRPC();
   const { data: items } = useSuspenseQuery(trpc.frontend.list.queryOptions());
@@ -184,31 +318,8 @@ const FeedLayout = () => {
     }
   }
 
-  const area = componentAreaOf(search);
-  const visible = sortFrontends(
-    filterFrontends(items, { ...search, area }),
-    search.sort
-  );
-  // Counts promise what a filter returns, so they follow the search.
-  const matched = filterFrontends(items, { q: search.q });
-  const countOf = (kind: FeedKind) =>
-    matched.filter((item) => feedKindOf(item) === kind).length;
-  const counts = {
-    all: matched.length,
-    theme: countOf("theme"),
-    layout: countOf("layout"),
-    component: countOf("component"),
-  };
-  const components = matched.filter((item) => feedKindOf(item) === "component");
-  const areas = componentAreas.map((value) => ({
-    area: value,
-    count: components.filter((item) => item.area === value).length,
-  }));
-  // An area nobody has built for yet, rather than a search that matched nothing.
-  const emptyArea =
-    area && !search.q && areas.find((entry) => entry.area === area)?.count === 0
-      ? area
-      : undefined;
+  const { area, version, visible, counts, areas, versions, emptyArea } =
+    feedView(items, search);
   const emptyAreaState = emptyArea ? (
     <Empty className="min-h-[50vh]">
       <EmptyHeader>
@@ -271,6 +382,13 @@ const FeedLayout = () => {
     });
   };
 
+  const showVersion = (next: string | undefined) => {
+    navigate({
+      search: (prev) => ({ ...prev, version: next }),
+      resetScroll: false,
+    });
+  };
+
   const showKind = (kind: FeedKind | undefined) => {
     navigate({
       search: (prev) => ({
@@ -312,12 +430,19 @@ const FeedLayout = () => {
           </Tabs>
         </div>
         {/* On a phone the search leads, so the kinds sit right above their areas. */}
-        <div className="flex w-full items-center gap-2 max-sm:order-first md:ms-auto md:w-auto lg:ms-0">
+        <div className="flex w-full items-center gap-2 max-sm:order-first max-sm:gap-1 md:w-auto md:flex-1 md:justify-end lg:flex-none">
           <FeedSearch
             query={query}
             onQueryChange={setQuery}
-            className="min-w-0 flex-1 md:w-64 md:flex-none lg:-ms-3 lg:w-[calc(13rem+0.75rem)]"
+            className="min-w-0 flex-1 md:max-w-64 lg:-ms-3 lg:w-[calc(13rem+0.75rem)] lg:max-w-none lg:flex-none"
           />
+          {versions.versions.length > 0 ? (
+            <VersionMenu
+              versions={versions}
+              version={version}
+              onVersionChange={showVersion}
+            />
+          ) : null}
           <SortMenu sort={sort} onSortChange={showSort} />
         </div>
         {/* On phones and tablets the rail's areas become a row of chips under the tabs, in the same sticky bar so the rows keep one gap. */}
@@ -368,8 +493,10 @@ const FeedLayout = () => {
       <div className="pt-3 pb-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 lg:pt-1">
         <FeedRail
           counts={{ ...counts, areas }}
+          versions={versions}
           kind={search.kind}
           area={area}
+          version={version}
           className="max-lg:hidden"
         >
           <SortTabs sort={sort} onSortChange={showSort} />
@@ -398,7 +525,9 @@ const FeedLayout = () => {
                       : "Nothing matches"}
                   </EmptyTitle>
                   <EmptyDescription>
-                    Try a shorter search, or show everything.
+                    {version && versions.any > 0
+                      ? "Switch to Any version, or show everything."
+                      : "Try a shorter search, or show everything."}
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>

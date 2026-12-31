@@ -214,6 +214,7 @@ test("a listing that needs a nightly keeps naming it when it moves to a commit n
   expect(moved.release).toEqual({
     state: "unverified",
     release: "0.1.18",
+    lastWorked: null,
     builtOn: { nightly, needs: "0.1.19" },
   });
   expect(planFor(moved)).toMatchObject({
