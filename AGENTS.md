@@ -1,3 +1,11 @@
+## Project Guides
+
+- UI work: read `DESIGN.md` first.
+- Copy, errors, README and llms.txt say what is accepted and what to do.
+- A change to `frontend.json`, the submission rules or the CLI updates `README.md`, `apps/web/src/routes/llms[.]txt.ts` and `apps/web/src/lib/agent-markdown.ts` in the same PR.
+- Every listing, palettes included, installs as patches to `apps/web`, not through `t3 theme` or Open VSX.
+- An outdated listing waits for its author's own update, with a truthful `broken_on`; agents never message an author (issue, PR, DM, reply).
+
 # Ultracite Code Standards
 
 This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.
